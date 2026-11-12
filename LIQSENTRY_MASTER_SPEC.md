@@ -1,6 +1,6 @@
 # LIQSENTRY — MASTER SPECIFICATION
 
-**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.3-DRAFT** · **Ngày cập nhật: 13/11/2026**  
+**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.4-DRAFT** · **Ngày cập nhật: 13/11/2026**\
 **Tên file cố định:** `LIQSENTRY_MASTER_SPEC.md`  
 **Project workspace đã kiểm tra:** `/home/tienm/blockchain/liqsentry`  
 **Trạng thái:** Thiết kế đang hoàn thiện; **chưa phê duyệt G0A/G0B**, chưa có bằng chứng triển khai code.
@@ -39,7 +39,7 @@
 | **§5** | Team workflow, engineering guardrails | Đề xuất làm quy tắc vận hành |
 | **§6** | P0-03 — System Architecture and Trust Boundaries | **PASS_CANDIDATE ở mức thiết kế — chờ Owner review; decisions còn OPEN** |
 | **§7** | P0-04 — Threat Model, Known Limitations, Adversarial Test Plan | **PASS_CANDIDATE ở mức thiết kế — chờ Owner review; chưa executable tests** |
-| **§8** | P0-05 — ADR 0001..0005 | PENDING Owner / TODO |
+| **§8** | P0-05 — ADR 0001..0005 và implementation readiness | **PASS_CANDIDATE thiết kế; cả năm ADR PROPOSED, Owner decisions OPEN; chưa build/runtime proof** |
 | **§9** | P0-07 — API, Database, Indexer Model | Chưa đặc tả chi tiết / TODO |
 | **§10** | P0-08 — Test Strategy & Traceability | Chưa đặc tả chi tiết / TODO |
 | **§11** | Decision Register & Phase Status | Mở, chưa được phê duyệt |
@@ -53,6 +53,7 @@
 | 13/11/2026 | **v2.1-DRAFT** | Hợp nhất nội dung P0-02 PRD vào cùng **một Master Spec**, làm rõ chính sách không tạo file đặc tả riêng; ghi nhận P0-01 đã có hai báo cáo | **Chưa Owner sign-off** |
 | 13/11/2026 | **v2.2-DRAFT** | P0-03: bổ sung §6 architecture, source snapshots, contract/approval/swap/LP/TradeGuard/indexer/FE contracts, sáu Mermaid diagrams, FR traceability và architectural risks; cập nhật §0/§11. Giữ nguyên PRD, tám phase và decision history | **PASS_CANDIDATE / Owner review pending; chưa G0A/G0B** |
 | 13/11/2026 | **v2.3-DRAFT** | P0-04: thay placeholder §7 bằng asset/actor/boundary model, 48 threats, 37 adversarial scenarios (36 baseline + 1 conditional), severity/evidence rubric, ba phản ví dụ định lượng, A/B analysis, assumptions/limitations, security traceability và SEC-O queue; cập nhật header/§0/§11 metadata. Giữ nguyên nội dung P0-02/P0-03 và ADR history | **PASS_CANDIDATE / Owner review pending; application tests NOT RUN; chưa G0A/G0B** |
+| 13/11/2026 | **v2.4-DRAFT** | P0-05: tích hợp năm ADR PROPOSED tại §8, source compatibility/profile matrix, exact math/domain/boundary vectors, A/B guard và A/B/C fee analysis, Router/approval/settlement invariants, conceptual manifest và toàn bộ security/FR/FE/decision mappings; readiness bảy phases. Tạo local baseline Git checkpoint theo quyền task; cập nhật §0/§11, sửa duy nhất pipe escape cũ ở bảng §3.D | **PASS_CANDIDATE design / Owner review pending; no ADR ACCEPTED; no dependency/build/deploy; G0A/G0B chưa approved** |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
@@ -65,6 +66,7 @@
 - Đã có exact source snapshots theo SHA tại §6.1; chưa có approved dependency lockfile/build, deployment ABI/address verification, frontend implementation hoặc CI evidence.
 - P0-04 threat/scenario handoff tại §7 đã được thiết kế; mitigations chưa có executable evidence. SEC-O01..09 liên kết existing ARC/Owner/ADR decisions, không đóng hoặc tự phê duyệt quyết định nào.
 - Counterexamples về overshoot, fee/recovery sensitivity và MockUSDC basis tại §7.7 là phân tích định lượng, không là on-chain test/audit/profitability proof. Known Limitations ở §7.2 vẫn là giới hạn bắt buộc công bố.
+- P0-05 tại §8 đã cụ thể hóa recommendations và experiments, không đóng các lựa chọn trên: graph/profile/runtime mapping, bounded-domain liveness, M/maxAge/feed, A/B guard, fee economics, fixed-input proof, approvals và LP/FE/data defaults vẫn Owner/implementation queue. Git docs-only được cấp riêng trong task P0-05; không mở quyền scaffold/spike/code/deploy.
 
 ---
 
@@ -928,7 +930,7 @@ Không dùng chart giá để che nội dung giao dịch. Nếu thêm chart ở 
 | `WalletConnectButton` | connect/disconnect, account, chainId | Không yêu cầu private key |
 | `TokenAmountField` | raw decimal string, token decimals, balance | Validate bằng string/bigint; không `Number()` vào calldata |
 | `TokenPairSelector` | fixed allowlist | Không cho arbitrary address trong v1 |
-| `SwapModeSwitch` | `exactIn|exactOut` | Hai mode không dùng nhầm min/max |
+| `SwapModeSwitch` | `exactIn\|exactOut` | Hai mode không dùng nhầm min/max |
 | `SwapQuoteCard` | quote, blockNumber, quoteTime, fee, limit | Hiển thị `estimated` không phải guaranteed |
 | `GuardStatusCard` | oracle age, deviation, fee tier, preview verdict | Luôn ghi preview != execution guarantee |
 | `SwapReviewDialog` | raw amounts, spender, deadline, fee, slippage | Yêu cầu người dùng xác nhận, không auto-sign |
@@ -2404,19 +2406,624 @@ NFR security mapping: NFR-01→M03/M06/M08/ADV-012..022; 02→M01/M02/M12/ADV-00
 
 **Handoff/stop:** Owner review P0-04 và SEC-O queue; next recommended task là **P0-05 — ADR design/decisions** sau Owner giao việc (các quyết định FE/data giữ đúng task P0-06/P0-07). P0-04 dừng ở tài liệu này, không tự mở spike/code/tests/scaffold/CI/Git/deploy hoặc giao việc cho reviewer khác; independent review chưa có thì ghi pending.
 
-## 8. P0-05 — Architecture Decision Records (PENDING OWNER)
+## 8. P0-05 — Architecture Decisions & Implementation Readiness
 
-Tất cả ADR sẽ được viết **ngay trong §8** (không có file ADR rời):
+**Design revision:** P0-05 / v2.4-DRAFT / 13/11/2026. Năm ADR là **PROPOSED**, Owner disposition **OPEN**; không có ADR ACCEPTED/REJECTED. P0-05 chuẩn bị freeze để Owner review, **chưa là technical design freeze đã phê duyệt**, G0A/G0B hoặc implementation PASS. Chỉ thị P0-05 cấp quyền Git cục bộ và sửa tài liệu; không cấp quyền dependencies, spike/code, build stack hoặc deployment.
 
-| ADR | Decision area | State |
+Chương này cụ thể hóa §6/§7, không thay FR hoặc tự đóng ARC-D/SEC-O. Khi có khác biệt giữa mô tả baseline và đề xuất mới, áp dụng decision queue §8.9/§11; trước Owner approval vẫn là đề xuất. Các checkpoint/next-task statements trong §2/§6/§7 là lịch sử của nhiệm vụ tương ứng.
+
+| Decision ID | Decision area | Recommended Option | Status | Owner Approval Required |
+|---|---|---|---|---|
+| ADR-0001 | Uniswap v4 Integration Strategy (§8.1) | Official stack theo một source graph; AMM lab độc lập | PROPOSED | YES — source/toolchain/build/deployment strategy |
+| ADR-0002 | Pool, Oracle & Price Guard (§8.2) | Canonical integer price, bounded domain, beforeSwap-only A | PROPOSED | YES — domain/liveness, M, oracle config, guarantee/permissions |
+| ADR-0003 | Dynamic Fee Policy (§8.3) | A: 10/30/60 bps theo pre-deviation, không direction discount | PROPOSED | YES — economic/LP fee policy |
+| ADR-0004 | Router, Settlement & Approvals (§8.4) | Official Router; fixed-input fail-on-partial; two finite approval layers | PROPOSED | YES — spending/settlement/expiry/recipient policy |
+| ADR-0005 | Chain, Oracle Fixtures & Deployment Manifest (§8.5) | Isolated Anvil; verified Sepolia integration, immutable adapter config | PROPOSED | YES — environment, source trust, manifest, exact future actions |
+
+**Evidence vocabulary:** SOURCE_VERIFIED = đã đọc đúng official source snapshot, không là build/security proof. DOC_VERIFIED = nội dung trang chính thức tại ngày đọc, có thể đổi. MATH_CHECKED = tính toán integer/rational độc lập bằng Python stdlib trong P0-05, không EVM. BUILD_VERIFIED / RUNTIME_VERIFIED hiện **NONE**. UNVERIFIED = chưa có chứng cứ phù hợp; thí nghiệm cần làm có ID P05-T tại §8.6, đều **NOT RUN**. Không biến một source comment, release note hoặc ADR recommendation thành application test PASS.
+
+### 8.1 ADR-0001 — Uniswap v4 Integration Strategy
+
+**Decision ID:** ADR-0001. **Status:** PROPOSED. **Owner Approval Required:** YES; chưa có approval.
+
+**Context:** FR-003..014/020/021 đòi exact-in/out, concentrated LP, hook và auditability với chiều sâu ở integration/security. §6.1 đã có source snapshots nhưng chưa dependency installation, lockfile hoặc successful build.
+
+**Problem Statement:** chọn một graph tái lập được, đủ Router/PosM/quote/state/payment, không ghép các release theo tên “latest” hoặc giả định Sepolia đã chạy cùng source.
+
+**Constraints:** một pool sản phẩm WETH/MockUSDC; official core/periphery; không custom production router/AMM; Cancun/transient storage; pin compiler, optimizer từng artifact và recursive gitlinks; không install/build/deploy trong P0-05.
+
+**Options & tradeoffs:**
+
+| Option | Ưu điểm | Nhược điểm / Complexity & Maintainability |
 |---|---|---|
-| ADR-0001 | Official v4 integration vs educational AMM lab | PROPOSED |
-| ADR-0002 | PoolKey, oracle, price normalization, guard semantics | PENDING VALIDATION |
-| ADR-0003 | Dynamic fee tiers/direction/incentives | PENDING VALIDATION |
-| ADR-0004 | Universal Router / PositionManager / Permit2 approvals | PENDING VALIDATION |
-| ADR-0005 | Anvil/Sepolia, feed adapter, CREATE2, dependencies, manifests | PENDING VALIDATION |
+| A — official stack theo graph Router 2.1.2 | Source/ABI/payment semantics có thể truy nguyên; tập trung vào hook, UX và tests có giá trị | Nhiều constructor links, npm/remapping/gitlinks và profile khác nhau; phải review upstream trust và build từng artifact |
+| B — tự chọn latest của mỗi repo/package | Dễ bắt đầu từ docs mới | ABI/compile/deployed-code có thể lệch; “latest” không tái lập; chưa có lý do chứng minh hơn A |
+| C — custom router hoặc AMM production | Toàn quyền surface/API | Phải tự chứng minh unlock, payer, deltas, slippage, NFT/math; tăng asset risk và scope, không cần thiết khi A đáp ứng |
 
-**Mẫu mỗi ADR:** Context · Options · Proposed Decision · Pros/Cons · Security Impact · Test Evidence Needed · Owner Approval · Date/Version. Không tuyên bố `ACCEPTED` nếu Owner chưa chấp thuận. Technical spike cần quyền thực thi riêng và có thể tạo code/test dùng để xác minh, không phải một tài liệu đặc tả riêng.
+**Recommended Option:** A; C không được khuyến nghị, chưa gán trạng thái REJECTED thay Owner. Pure constant-product lab FR-020 vẫn ở P1, không cung cấp quote/settlement cho DEX.
+
+**Exact Technical Semantics — dependency compatibility matrix:** source đã được đọc lại trong P0-05; các hàng “cùng graph” chỉ là structural compatibility candidate. D5-S01..D5-S12 dưới đây là source definitions; URL commit của từng hàng là pin, không tên branch.
+
+| Source ID / Component | Candidate version / exact pin | Compatibility evidence / constraint | Build/runtime state |
+|---|---|---|---|
+| D5-S01 Universal Router | Release [2.1.2](https://github.com/Uniswap/universal-router/releases/tag/2.1.2), commit `802fe4c18f47300e0f183e2a42e9146ec2ea9fc3` | [Git tree](https://api.github.com/repos/Uniswap/universal-router/git/trees/802fe4c18f47300e0f183e2a42e9146ec2ea9fc3?recursive=1) pin periphery/Permit2; release tag khác package.json version 2.1.0, không suy npm 2.1.2 tương đương | SOURCE_VERIFIED; NOT BUILT |
+| D5-S02 v4-periphery | `545a5d2a87228167edde48f3b9eda122d1e3c4d6` | [Git tree](https://api.github.com/repos/Uniswap/v4-periphery/git/trees/545a5d2a87228167edde48f3b9eda122d1e3c4d6?recursive=1) là gitlink của D5-S01, pin cùng core/Permit2; có exact-output fill check và minHopPriceX36 | SOURCE_VERIFIED; NOT BUILT |
+| D5-S03 v4-core / PoolManager | `59d3ecf53afa9264a16bba0e38f4c5d2231f80bc` | Gitlink từ D5-S02; [PoolManager](https://github.com/Uniswap/v4-core/blob/59d3ecf53afa9264a16bba0e38f4c5d2231f80bc/src/PoolManager.sol), Hooks/TickMath/FullMath cùng snapshot | SOURCE_VERIFIED; NOT BUILT |
+| D5-S04 Permit2 | `cc56ad0f3439c502c246fc5cfcc3db92bb8b7219` | Cả Router và periphery trỏ cùng gitlink; [AllowanceTransfer](https://github.com/Uniswap/permit2/blob/cc56ad0f3439c502c246fc5cfcc3db92bb8b7219/src/AllowanceTransfer.sol) | SOURCE_VERIFIED; NOT BUILT |
+| D5-S05 PositionManager | [src/PositionManager.sol](https://github.com/Uniswap/v4-periphery/blob/545a5d2a87228167edde48f3b9eda122d1e3c4d6/src/PositionManager.sol) tại D5-S02 | Constructor: manager, Permit2, unsubscribeGasLimit, descriptor, WETH9; principal limits, NFT auth, same core | SOURCE_VERIFIED; local deployment UNVERIFIED |
+| D5-S06 V4Quoter | [src/lens/V4Quoter.sol](https://github.com/Uniswap/v4-periphery/blob/545a5d2a87228167edde48f3b9eda122d1e3c4d6/src/lens/V4Quoter.sol) tại D5-S02 | Constructor manager; simulated swap/revert, exact-out quote không tự enforce đủ output | SOURCE_VERIFIED; Router/quote parity UNVERIFIED |
+| D5-S07 StateView | [src/lens/StateView.sol](https://github.com/Uniswap/v4-periphery/blob/545a5d2a87228167edde48f3b9eda122d1e3c4d6/src/lens/StateView.sol) tại D5-S02 | Cùng manager/storage layout; đọc slot0/position growth, không là oracle hoặc Quoter | SOURCE_VERIFIED; runtime layout UNVERIFIED |
+| D5-S08 WETH9 boundary | Local candidate: Solmate [src/tokens/WETH.sol](https://github.com/transmissions11/solmate/blob/8d910d876f51c3b2585c9109409d601f600e68e1/src/tokens/WETH.sol), pin `8d910d876f51c3b2585c9109409d601f600e68e1` từ Router graph | 18 decimals, deposit/withdraw/ERC-20, tương thích IWETH9 cần test; tên source là WETH, **không byte-identical canonical WETH9**. Sepolia WETH9 là contract riêng ở §8.5 | Source candidate verified; ABI/behavior/runtime/Owner choice UNVERIFIED |
+| D5-S09 Solidity / EVM / profiles | Solidity [0.8.26](https://github.com/argotorg/solidity/releases/tag/v0.8.26); EVM `cancun`; viaIR=true | [Router foundry.toml](https://github.com/Uniswap/universal-router/blob/802fe4c18f47300e0f183e2a42e9146ec2ea9fc3/foundry.toml): default 4444 runs, Router 3000, PosM 30000; bytecode_hash=none | Config SOURCE_VERIFIED; compiler binary digest/known-bugs assessment/build UNVERIFIED |
+| D5-S10 Foundry / Anvil | [v1.4.3](https://github.com/foundry-rs/foundry/releases/tag/v1.4.3), commit `fa9f934bdac4bcf57e694e852a61997dda90668a` | [Router CI pin](https://github.com/Uniswap/universal-router/blob/802fe4c18f47300e0f183e2a42e9146ec2ea9fc3/.github/workflows/forge.yml) dùng v1.4.3; dùng cùng release cho forge/cast/anvil, không nightly | Tag/source mapping verified; binary checksum/capability NOT VERIFIED/NOT INSTALLED |
+| D5-S11 Supporting graph | Router gitlinks: solmate `8d910d876f51c3b2585c9109409d601f600e68e1`, v3-periphery `b325bb0905d922ae61fcc7df85ee802e8df5e96c`, forge-std `1de6eecf821de7fe2c908cc48d3ab3dced20717f`; [package.json](https://github.com/Uniswap/universal-router/blob/802fe4c18f47300e0f183e2a42e9146ec2ea9fc3/package.json) pins OZ 5.0.2/v2-core 1.0.1/v3-core 1.0.0 | Cần recursive graph, yarn.lock integrity, license/remapping collision review; không biến CI install instructions thành quyền install hiện tại | Top-level edges verified; toàn bộ transitive closure/security NOT VERIFIED |
+| D5-S12 Deployment helpers | Periphery [test/shared/HookMiner.sol](https://github.com/Uniswap/v4-periphery/blob/545a5d2a87228167edde48f3b9eda122d1e3c4d6/test/shared/HookMiner.sol) tại D5-S02 | Chỉ off-chain/script helper candidate; nằm trong test tree, không mặc định production dependency/BaseHook package | Source read; helper/base-hook/deployer security review và bytecode UNVERIFIED |
+
+Periphery standalone [foundry.toml](https://github.com/Uniswap/v4-periphery/blob/545a5d2a87228167edde48f3b9eda122d1e3c4d6/foundry.toml) có default 44.444.444 runs, PosM 500, descriptor 1; **khác Router profile PosM 30000**. Không merge configs mù quáng. Proposed local build dùng Router graph/profile cho Router và PosM; các artifact khác có explicit per-artifact compiler input/profile digest; cần P05-T01 chứng minh kích thước, link và reproducibility. Release note báo Router 24.380 bytes ở 3000 runs, **không phải số đo của LiqSentry**; vượt EIP-170 phải dừng, không tăng Anvil code-size-limit để giả PASS.
+
+**Anvil full-stack plan, chưa thực thi:** loopback 31337, explicit Cancun và fresh session → compile graph đã duyệt → deploy Permit2, wrapped token, MockUSDC → PoolManager(initialOwner công khai), descriptor nếu dùng metadata → PosM và Quoter/StateView cùng manager → official UniversalRouter với toàn bộ RouterParameters → baseline pool P2/P3 → adapter/hook/new dynamic PoolKey P4. Unsupported v2/v3/migration/bridge constructor fields phải được phân loại dùng verified official targets hoặc official UnsupportedProtocol stub đã review; không tùy tiện zero address. Không expose các commands đó trên builder. Descriptor/notification config là auxiliary dependency cần pin/review, chưa được chọn hoặc coi full graph build-ready. Wrapped-token preparation nằm fixture, UI v1 chỉ giao dịch ERC-20 WETH, tx.value=0.
+
+**Sepolia plan:** ưu tiên tái sử dụng official deployments **sau** runtime/source/link/ABI validation, rồi deploy chỉ demo token/adapter/hook/auxiliary components cần thiết. Nếu PosM/Quoter đang chạy khác D5-S02, chọn official matching verified deployments hoặc deploy candidate periphery gắn cùng manager với quyền riêng; không giả cùng release. Nếu phải deploy full official stack riêng, đó là phương án thay thế cần manifest/action/gas approval mới. Không dùng Router mới với ABI cũ thiếu minHopPriceX36; không coi địa chỉ trên docs là build proof.
+
+**Security Implications:** tin upstream cho math/accounting/auth trong graph đã review, vẫn có protocol-fee owner/source/FE trust. FullMath/TickMath/StateLibrary/TransientStateLibrary, SafeTransfer/SafeCast, Solmate WETH/ERC20, OZ utilities, BaseHook/HookMiner/CREATE2 deployer và any SDK encoder chỉ sử dụng sau exact-file/version/license/security review, known-issue assessment và regression tests. Không thêm thư viện hook bên thứ ba chỉ vì tutorial; không kế thừa test harness vào production. Không claim audited từ việc đọc source/audit filenames.
+
+**Required Tests:** P05-T01/02/09/10/11/13/14/18; build-size, recursive remappings, tuple/selector roundtrip và fresh Anvil deployment phải thành công trước feature integration. **Dependencies:** ARC-D01/10, SEC-O09, ADR-0004/0005; Owner chọn source/profile và giao riêng compatibility experiment.
+
+**Residual Risks:** upstream bugs/admin power, auxiliary/transitive graph chưa review, compiler known bugs, deployed-source drift, old ABI encoding; reproducible build không chứng minh an toàn. Các dependency hiện là **source candidates**, không dependency lock đã kiểm chứng.
+
+### 8.2 ADR-0002 — Pool, Oracle & Price Guard
+
+**Decision ID:** ADR-0002. **Status:** PROPOSED. **Owner Approval Required:** YES; đặc biệt bounded-domain DoS, M/maxAge, nguồn giá và A/B.
+
+**Context:** FR-002/012/013/015 và TH-011..021/025/031 cần định nghĩa units, direction và guarantee có thể kiểm. §6.8 là baseline; §7.7 đã có overshoot counterexample.
+
+**Problem Statement:** tránh currency inversion/overflow/rounding làm guard sai, đồng thời chọn guarantee tương xứng scope và liveness.
+
+**Constraints:** WETH=18, MockUSDC=6; standard ERC-20; canonical price MockUSDC/WETH; integer accounting; immutable policy/source address; zero hook delta; direct LP không phụ thuộc oracle. M chưa Owner chọn, examples M=500 và maxAge=3600s là fixtures.
+
+**Options & tradeoffs / Complexity & Maintainability:** price math gồm bounded exact square như §6.8.1 (ít primitive, dễ differential-test, mất full-domain recovery), hoặc thiết kế multi-limb/full-domain ratio (cover nhiều S hơn nhưng cần formal rounding/overflow proof mới). Guard A/B dưới đây độc lập lựa chọn math; thêm afterSwap không sửa domain liveness một cách tự động.
+
+**Recommended Option:** bounded integer math + A beforeSwap-only, công bố residual overshoot và yêu cầu Owner chấp nhận domain liveness. Nếu hard post-band là yêu cầu sản phẩm, A không đáp ứng; phải chọn B1/B2 sau authorized spike, không âm thầm thêm afterSwap.
+
+#### 8.2.1 Exact Technical Semantics — identity và canonical math
+
+PoolKey static tuple `(Currency currency0,Currency currency1,uint24 fee,int24 tickSpacing,IHooks hooks)`: hai địa chỉ khác nhau/nonzero trong allowlist, so sánh giá trị unsigned uint160 để currency0<currency1. Product key fee=`0x800000` **chính xác**, spacing candidate=60 chỉ là đề xuất để có fixture concentrated LP, hooks=address(this). Baseline unhooked pool fee candidate=3000, hook=0, key/ID riêng; không dùng dynamic fee với zero hook.
+
+PoolId=keccak256(abi.encode(key)), **không abi.encodePacked**; static ABI là 5 words/160 bytes. Identity đầy đủ=(chainId,PoolManager,PoolId,deployment revision). Hook kiểm cả 5 fields sau actual msg.sender=immutable manager; khác bất kỳ field → UnsupportedPool, trước oracle read. Expected key dựng từ immutables và address(this), không truyền self-dependent PoolId vào constructor gây vòng CREATE2 hash. Before-only không gate initialize/LP/donate của unsupported pools; chỉ unsupported swap callback bị reject.
+
+Đặt Q=2^96, S=sqrtPriceX96, r=S²/Q² là **raw currency1/raw currency0**. Với d0/d1:
+
+`H1per0=r×10^(d0−d1)`; canonical `P=H1per0` nếu c0=WETH, `P=1/H1per0` nếu c1=WETH. P là MockUSDC cho một WETH, không là USD. F=10^18, C=10^30:
+
+`R=S²; P18=floor(R×C/2^192)` nếu c0=WETH; `P18=floor(2^192×C/R)` nếu c1=WETH.
+
+Dùng [FullMath.mulDiv](https://github.com/Uniswap/v4-core/blob/59d3ecf53afa9264a16bba0e38f4c5d2231f80bc/src/libraries/FullMath.sol) cho multiplication/division 512-bit rồi floor; **S phải range-check trước S*S**. Không chuyển sang tick để thay spot precision, không tính ratio integer trước rồi mới nhân decimals. Chuẩn oracle signed answer A với dO: check A>0 trước cast, dO observed=expected và 0≤dO≤18, orientation/source khớp; `O18=A×10^(18−dO)` (exact trong miền này), không assume mọi feed có 8 decimals. dO>18 bị reject config, không silently truncate. Trước nhân, require `A≤floor(P_MAX/10^(18−dO))`.
+
+**Arithmetic domain đề xuất:** `4295128739≤S<1461446703485210103287273052203988822378723970342` theo [TickMath](https://github.com/Uniswap/v4-core/blob/59d3ecf53afa9264a16bba0e38f4c5d2231f80bc/src/libraries/TickMath.sol), thêm `S≤2^128−1`, `1≤P18,O18≤P_MAX=2^192−1`, `1≤M≤10000`. R<(2^256); cross-products delta×10000 và M×O18 <2^206; exact uint256 comparison không overflow. Trong miền S này, cả hai mulDiv quotients fit uint256; vẫn kiểm P_MAX/zero sau normalize. App raw exact amounts/limits/quote results ≤2^127−1, nonzero khi field yêu cầu, checked uint128/uint160/int128 conversions; LP L còn chịu protocol bounds riêng.
+
+Domain không có nghĩa mọi S protocol-valid được chấp nhận. S=MIN_SQRT_PRICE cho c0=WETH → P18=0; c1=WETH → P18>P_MAX: cả hai reject PriceDomainUnsupported. S=2^128−1: c0 P18=18446744073709551615999999999999999999891579782751, c1 P18=54210108624; S=2^128 reject **trước square** dù display price gần hệt. O18=0/P_MAX+1, amount cap+1 hoặc cast overflow → explicit domain/input error, không panic/fallback/default price. Giá nhỏ lượng tử hóa xuống zero không được giao dịch.
+
+Một swap bắt đầu trong domain có thể đưa post-state ra ngoài domain vì A không post-check. Swap sau kể cả recovery bị reject; LP exits không reset spot nên có thể cần pool mới. Đây là risk TH-025, chưa được Owner chấp thuận. Không gọi “bounded math” là bảo đảm bounded post-price.
+
+Initializer target rational P=a/b>0 (human): c0=WETH chọn `S=floor(sqrt(a×Q²/(b×10^12)))`; c1=WETH chọn `S=floor(sqrt(b×10^12×Q²/a))`. Tính integer sqrt trên exact rational bằng big integers, rồi read-back actual P18/tick và kiểm target tolerance. Floor S bias canonical P xuống ở order đầu, lên ở order nghịch đảo; không ép actual P18 bằng target bằng assertion sai.
+
+#### 8.2.2 Deviation, rounding, freshness và direction
+
+Với B=10000, delta=abs(P18−O18):
+
+`D_exact=delta×B/O18` (rational); `D_display=floor(delta×B/O18)`; `within=(delta×B≤M×O18)`.
+
+Equality thuộc within. Không dùng D_display≤M cho quyết định; khi M+epsilon bị floor về M vẫn phải outside. Sai số canonical floor <10^-18 MockUSDC/WETH mỗi giá; policy được định nghĩa **trên P18/O18**, không giá thực liên tục hoặc display. Hướng tại P18=O18 là within, không “improving”.
+
+| Token0 / token1 | zeroForOne | Input → output | Canonical P hướng ban đầu | Improving khi |
+|---|---|---|---|---|
+| WETH / MockUSDC | true | WETH → MockUSDC | giảm | P18>O18 |
+| WETH / MockUSDC | false | MockUSDC → WETH | tăng | P18<O18 |
+| MockUSDC / WETH | true | MockUSDC → WETH | tăng | P18<O18 |
+| MockUSDC / WETH | false | WETH → MockUSDC | giảm | P18>O18 |
+
+Tương đương `decreasesCanonical=(currency0==WETH ? zeroForOne : !zeroForOne)`; improving=(P18>O18 AND decreasesCanonical) OR (P18<O18 AND NOT decreasesCanonical). Áp dụng cả exact-input/output; amountSpecified âm/dương không đảo bảng. A allow khi within OR improving, sau tất cả oracle/domain checks; outside+worsening revert WorseningSwapBlocked. Hướng này mô tả tác động marginal ban đầu, không guarantee D_after<D_before.
+
+Freshness: lấy t=block.timestamp, u=updatedAt, age=t−u **chỉ sau** kiểm u!=0 và u≤t. Valid khi read/ABI đúng, A>0, source/decimals/orientation/domain đúng, `0≤age≤maxAge`. maxAge>0 immutable; age=maxAge hợp lệ, maxAge+1 stale. Revert/malformed/negative/future/zero timestamp → typed error hoặc wrapped OracleReadFailed, không dùng last-good/default/pool spot. Source fresh nhưng sai vẫn có thể qua checks. Chainlink roundId/source identity lưu provenance; answeredInRound deprecated, không thêm predicate universal không được chứng minh cho feed.
+
+**Numerical vectors — MATH_CHECKED, không EVM:** O18=3000×10^18, M=500; ±1 là một đơn vị P18 (10^-18 human), không một raw token unit. Vectors giá ở bảng là input của policy math; fixtures EVM phải derive lại từ actual S.
+
+| Case | P / input | D_display / exact relation | Expected policy A khi oracle valid |
+|---|---|---|---|
+| Equal | P18=3000×10^18 | 0 bps | Cả hai direction được phép |
+| Pool cao | P18=3300×10^18 | 1000 bps>M | Bán WETH initially improving allow; mua WETH reject |
+| Pool thấp | P18=2700×10^18 | 1000 bps>M | Mua WETH initially improving allow; bán WETH reject |
+| Threshold trên/dưới | P18=3150×10^18 hoặc 2850×10^18 | 500 bps=M | Cả hai direction allow |
+| Sát ngưỡng dưới | P18=3150×10^18−1 | display=499; exact<500 | Within allow |
+| Sát ngưỡng trên | P18=3150×10^18+1 | display=500 nhưng exact>500 | Chỉ initially improving allow |
+| Fractional fee boundary | P=3015,15 | display=50; exact=50,5 | Within M; fee ADR-0003 là 30 bps |
+| Oracle stale | t=100000,u=96399,maxAge=3600 | age=3601 | Reject stale; u=96400 equality qua freshness |
+| Oracle invalid | A=0/−1 hoặc u=0/100001; t=100000 | Không định nghĩa deviation hợp lệ | Reject trước normalize/subtract; không có executed fee |
+| Decimal normalization | A=300000000000,dO=8 | O18=3000000000000000000000 | 1 WETH raw=10^18; 3000 MockUSDC raw=3000000000; không đem rawRatio so trực tiếp O18 |
+| Extreme values | S=MIN, S=cap/cap+1, O18=P_MAX/P_MAX+1 | Theo miền §8.2.1 | Domain-reject đúng thứ tự; valid cross-products ≤206 bits |
+
+Ví dụ S **đã chọn để normalized P18 bằng 3000×10^18**: c0=WETH S=4339505179874779489431522; c1=WETH S=1446501726624926496477173928747177. Python integer check cho hai order cùng kết quả; raw ratios tương ứng xấp xỉ 3×10^-9 và 333333333,333…, human H1per0 là 3000 và 1/3000. Đây không phải lời khẳng định mọi floor-initializer đều ra đúng normalized target.
+
+#### 8.2.3 BeforeSwap-only A vs beforeSwap+afterSwap B
+
+| Tiêu chí | A — khuyến nghị PROPOSED | B — alternatives OPEN |
+|---|---|---|
+| Post-swap deviation | Không giới hạn; CE-01/ADV-017 là expected limitation witness | B1 require delta_after×B≤M×O_before. B2: pre within→post within; pre outside→delta_after<delta_before, cùng O_before |
+| Atomic revert | Oracle/direction failure trước core; Router failure sau core vẫn rollback call | Post-check sau core có thể rollback price/ticks/fee growth/logs; gas/nonce và earlier approvals không rollback |
+| Multi-swap transactions | Stateless: đọc pre-state/reference riêng từng swap; không guarantee cuối batch | Lưu sample/context từng invocation; context stack/cleanup, cùng key nhiều lần/nested/catch-retry bắt buộc; không dùng một global slot theo sender |
+| Hook permissions | Low bits AND 0x3fff =0x0080 | =0x00c0; zero before/after delta, không return-delta flags; hook/pool mới |
+| Gas | Một callback + oracle/state reads | Thêm callback, post-state read và context; chưa đo, không có gas claim |
+| LP withdrawal | Direct PosM exits/collect không gọi oracle/swap hook | Cũng độc lập oracle nếu chỉ swap permissions; composite chứa swap có thể revert |
+| Exact-input/output | Standard fill/consumption/limits ở ADR-0004 | Thêm post-failure cho cả hai modes dù user limits thỏa; không silently clip amount |
+| Composability | Không whitelist Router; Quoter/direct periphery có thể dùng manager | Callback ordering source-confirmed; behavior của context với Quoter/nested integrations UNVERIFIED → P05-T05/ADV-037 |
+| DoS / recovery | Stale/domain outage; overshoot có thể đi ra domain | B1 chặn gradual recovery không về band ngay; B2 cho cải thiện dần nhưng không hard post-band từ outside; stale/domain vẫn gây outage |
+
+Source-confirmed tại D5-S03: core thực hiện swap rồi afterSwap trước final caller-delta accounting; after-callback revert lan lên call. App một V4_SWAP không catch/allow-revert nên failure rollback transaction. Arbitrary external caller có thể catch failed subcall: không claim mọi outer transaction đều revert. EVM rollback/context/gas trên graph LiqSentry vẫn **UNVERIFIED runtime**.
+
+Nếu Owner chọn B, lưu O18/u/source/round, P_before/delta/config và invocation association từ before đến after; lấy slot0 post của đúng PoolId. Memory không tồn tại qua hai callbacks; chọn namespaced transient stack hoặc reviewed persistent cleanup trong spike. Transient reset cuối tx không đủ cho swap sau cùng tx. Không re-read oracle giữa before/after của một swap; mỗi cặp dùng cùng sample, swap tiếp có thể sample mới. B không bảo vệ oracle update/LP changes sau swap hoặc MEV ngoài predicate. Chi tiết context implementation chưa chọn, không là DESIGN_READY.
+
+**Security Implications:** full-key/caller trước external read; minimal stateless A, oracle read-only/STATICCALL, không arbitrary manager/action proxy để tránh noSelfCall bypass. Không bật LP permissions/admin bypass. **Required Tests:** P05-T03/04/05/13/15, ADV-001..008/016/017/023; ADV-037 conditional chỉ khi B được giao.
+
+**Dependencies:** ADR-0001/0003/0005, ARC-D02/03/06, SEC-O01..03. **Residual Risks:** quantization, domain swap lock, incorrect-but-fresh source, mock basis, overshoot/MEV, callback integration chưa executable. Không threat nào được đóng chỉ nhờ các công thức này.
+
+### 8.3 ADR-0003 — Dynamic Fee Policy
+
+**Decision ID:** ADR-0003. **Status:** PROPOSED. **Owner Approval Required:** YES; phí là quyết định kinh tế, không được agent tự phê duyệt.
+
+**Context:** FR-014 và TH-022..024/048; §6.8.4/§7.7.1 đã nêu fee boundary, manipulation và recovery sensitivity. Đây là **deviation-adaptive LP fee**, không volatility prediction: không đo time series/variance/realized volatility.
+
+**Problem Statement:** chọn deterministic policy có units/boundaries rõ, không làm phức tạp delta accounting hoặc hứa arbitrage tự phục hồi.
+
+**Constraints:** chỉ LP fee override trong beforeSwap của dynamic pool; không hook custody/return deltas, protocol fee riêng, không mutable fee admin; dùng **pre-swap** normalized P18/O18 của ADR-0002.
+
+**Options & tradeoffs:**
+
+| Option | Exact candidate rule | Ưu điểm | Nhược điểm / Complexity & Maintainability |
+|---|---|---|---|
+| A — deviation-only tiers | ≤50 bps:10; (50,200]:30; >200:60 bps, mọi direction được guard cho phép | Ít branches, phản ánh đúng thông tin đang đo, audit/differential tests rõ | Improving cũng trả 60 khi lệch lớn; có thể giảm động lực recovery; pre-spot bị thao túng |
+| B — deviation + direction | Nếu initially improving và delta×B>50×O18 thì discount về 10 bps; trường hợp khác theo A | Có thể làm một số recovery trades kinh tế hơn | Initial direction không chứng minh net improvement; overshoot/chia lệnh hưởng discount, nhiều branch/mode/order tests; LP fee giảm, chưa có economic proof |
+| C — constant LP fee | 30 bps mọi allowed swap, vẫn có thể trả override trên dynamic pool để so sánh | Tối giản, không tier gaming, control tốt cho economic tests | Không có adaptive behavior FR-014; chọn làm sản phẩm phải Owner đổi phạm vi/AC |
+
+**Recommended Option:** A vì units/rule chính xác, surface nhỏ, dễ kiểm thử, giữ chiều sâu ở fee execution/manipulation analysis. B chưa chứng minh lợi ích ròng; C dùng experimental control, không âm thầm bỏ FR-014. Khuyến nghị A không phải tuyên bố A tối ưu lợi nhuận hoặc luôn an toàn hơn B.
+
+**Exact Technical Semantics:** B=10000, delta=abs(P18−O18), đã validity/domain checks. Chọn l:
+
+| Condition trên integer cross-products | LP bps | Raw LP units (10^-6) | beforeSwap fee return |
+|---|---|---|---|
+| delta×B≤50×O18 | 10 | 1000 | 0x4003e8 |
+| 50×O18<delta×B≤200×O18 | 30 | 3000 | 0x400bb8 |
+| delta×B>200×O18 | 60 | 6000 | 0x401770 |
+
+1 bps=100 raw units; 100%=1000000 raw. Product PoolKey.fee=0x800000 (DYNAMIC_FEE_FLAG); callback returns correct IHooks.beforeSwap selector, zero BeforeSwapDelta và `l OR 0x400000` (OVERRIDE_FEE_FLAG). Không OR tier vào PoolKey, không OR dynamic flag vào override return, không nhầm hook-address permissions với fee bits. [LPFeeLibrary](https://github.com/Uniswap/v4-core/blob/59d3ecf53afa9264a16bba0e38f4c5d2231f80bc/src/libraries/LPFeeLibrary.sol) xác nhận dynamic stored LP fee ban đầu 0; mọi allowed path phải override, missing bit không được coi fallback 30 bps. Không thêm updateDynamicLPFee entry point cạnh tranh policy.
+
+Rounding policy: **không floor deviation trước tier selection**; equality 50 ở low tier, equality 200 ở middle tier, +1 normalized unit có thể đổi tier. O=3000: P=3015 cho 10, P=3015+10^-18 cho 30; P=3060 cho 30, P=3060+10^-18 cho 60; mirrored lower prices cùng tier. 49/50/51 và 199/200/201 bps, fractional 50,5/200,5, hai orders×directions×modes đều required. Rejected swap không có executed fee hoặc persisted success log.
+
+Gọi D_before là deviation của actual pre-spot; l chỉ được chọn từ D_before, không dùng quote cached hoặc D_after. Một trade within M đi ra ngoài M vẫn giữ pre-tier của invocation; initially improving có overshoot vẫn trả tier A. Fee của swap tiếp đọc pre-state mới; không retrospective fee/refund. Muốn tính post-price fee cần design khác và return-delta/economic review riêng, không thuộc v1.
+
+M guard threshold và 50/200 fee thresholds độc lập. Ví dụ M=100: tại D=201 chỉ initially improving được swap và trả 60; worsening reject. Tại D=M equality mọi direction qua direction check, nhưng fee vẫn theo tiers. Oracle invalid/stale/domain-invalid luôn reject trước fee, không dùng high fee để thay validity check.
+
+[ProtocolFeeLibrary](https://github.com/Uniswap/v4-core/blob/59d3ecf53afa9264a16bba0e38f4c5d2231f80bc/src/libraries/ProtocolFeeLibrary.sol): với directional protocol p và LP l cùng đơn vị 10^-6, `f_total=p+l−floor(p×l/1000000)`. Ví dụ p=1000,l=3000 → total=3997=39,97 bps. Swap.fee là total; slot0.lpFee là stored fee, cả hai không tự là selected LP override evidence. Protocol-fee controller/owner thuộc upstream, immutable hook không freeze quyền đó.
+
+Token fee rounding theo [SwapMath](https://github.com/Uniswap/v4-core/blob/59d3ecf53afa9264a16bba0e38f4c5d2231f80bc/src/libraries/SwapMath.sol), không nhân volume×bps rồi gọi là exact LP revenue: mỗi step exact-in net budget=floor(grossRemaining×(10^6−f_total)/10^6); khi step chạm target, fee=ceil(netInput×f_total/(10^6−f_total)); khi dùng hết remainder, fee=grossRemaining−netInput. Exact-out step fee cũng round up theo net input; tick crossing/protocol split còn có integer rounding của core. Tiers chỉ 1000/3000/6000, không chọn 100% fee (exact-output không hỗ trợ). P05-T06 phải đối chiếu actual deltas/fee growth/protocol config, không chỉ UI hoặc optional GuardEvaluated.
+
+**Security Implications / economics:** actor có thể trả phí/impact để di chuyển pre-spot qua tier trước victim, chia swaps, rút/thêm L của mình hoặc nhận một phần LP fees. Fee-adaptive không loại sandwich/MEV; threshold discontinuity tạo incentive cần đo. Same-tx swaps được đánh giá từng invocation; không tier dựa tx.origin hoặc cached first trade. Fail-closed bảo vệ việc dùng reference hợp lệ theo predicate, hy sinh swap liveness; positive/fresh false reference vẫn qua.
+
+**Economic recovery test model:** so A/B/C trên cùng funded fixtures, reference và ranges; sweep size, 49/50/51/199/200/201, M±epsilon, thin/deep L, directional protocol p, gas/funding cost. Net inventory PnL đánh dấu theo independent reference, cộng/tách mọi leg, LP share, gas, flash repayment nếu fixture dùng; không double-count fee trong deltas rồi trừ lại. Báo cả net âm; oracle+direction không bảo đảm có profitable arbitrage. CE-02 là sensitivity witness, không profitability proof hoặc tiêu chí “mọi attack phải lỗ”.
+
+**Required Tests:** P05-T03/05/06/07; ADV-018/019, FE-01/FEE-BOUNDARY-001. **Dependencies:** ADR-0001/0002/0004/0005, ARC-D07, SEC-O06; Owner duyệt tiers và tradeoff recovery trước P4.
+
+**Residual Risks:** authenticated wrong reference, legitimate tier gaming, adverse LP selection, protocol-fee changes, recovery không có lợi nhuận, unmeasured gas/economics. Policy/testability DESIGN_READY ở mức công thức, behavioral/economic proof **UNVERIFIED**.
+
+### 8.4 ADR-0004 — Router, Settlement & Approvals
+
+**Decision ID:** ADR-0004. **Status:** PROPOSED. **Owner Approval Required:** YES — full-consumption semantics, finite cap/expiry/revoke và payer/recipient.
+
+**Context:** FR-004..011/015, TH-001..011/026..031/040..045 và ARC-D04/05. §6.6 đã suy luận fixed-input plan nhưng chưa có executable proof; v4 không có standalone collect() như v3.
+
+**Problem Statement:** giải thích được từng approval và actual spend/receive, không giả receipt success/quote là proof full fill hoặc đúng beneficiary.
+
+**Constraints:** official Router/PosM, single-hop, một caller payer/recipient, ERC-20 WETH/MockUSDC, no native ETH swap, no arbitrary command/hookData/signed permit/executeSigned; không custom Router để vá assumption chưa test.
+
+**Options & tradeoffs / Complexity & Maintainability:** A dùng một official V4_SWAP với explicit fixed-input SETTLE hoặc exact-output actual-debt SETTLE_ALL (rõ FR, cần partial-liquidity test); B dùng SETTLE_ALL cho exact-input budget/partial consumption (đơn giản nhưng khác fixed-input FR-004, cần đổi AC/copy); C custom wrapper/router (thêm custody/access/callback surface, chưa cần). **Recommended Option:** A, với P05-T09 bắt buộc; nếu proof fail thì reopen ADR/FR/Owner decision, không tự chuyển sang B/C.
+
+#### 8.4.1 Exact Technical Semantics — request và payment plan
+
+Builder chỉ tạo `UniversalRouter.execute(bytes commands,bytes[] inputs,uint256 deadline)`, deadline overload; commands một byte `0x10` (V4_SWAP), inputs.length=1, tx.value=0. inputs[0]=abi.encode(bytes actions,bytes[] params); mỗi action có đúng một ABI-encoded params theo D5-S02. `hookData=0x`, `minHopPriceX36=0` explicit, standard minOut/maxIn vẫn enforced. Caller là wallet account thực gọi Router, không dùng tx.origin; v1 UI payer=recipient=caller, không hỗ trợ arbitrary third-party recipient.
+
+| Mode | Single-swap tuple theo IV4Router D5-S02 | Actions bytes / exact params | Success obligations |
+|---|---|---|---|
+| Exact-input | (full key,zeroForOne,uint128 amountIn,uint128 amountOutMinimum,uint256 minHopPriceX36,bytes hookData) | `0x060b0f`: SWAP_EXACT_IN_SINGLE(tuple); SETTLE(input,amountIn,true); TAKE_ALL(output,minOut) | Actual input=amountIn; actual output≥minOut; recipient caller; no input-credit consumer |
+| Exact-output | (full key,zeroForOne,uint128 amountOut,uint128 amountInMaximum,uint256 minHopPriceX36,bytes hookData) | `0x080c0f`: SWAP_EXACT_OUT_SINGLE(tuple); SETTLE_ALL(input,maxIn); TAKE_ALL(output,amountOut) | Actual output≥requested và actual input≤maxIn; thanh toán actual debt, không transfer toàn maxIn |
+
+Source: [IV4Router](https://github.com/Uniswap/v4-periphery/blob/545a5d2a87228167edde48f3b9eda122d1e3c4d6/src/interfaces/IV4Router.sol), [V4Router](https://github.com/Uniswap/v4-periphery/blob/545a5d2a87228167edde48f3b9eda122d1e3c4d6/src/V4Router.sol), [Actions](https://github.com/Uniswap/v4-periphery/blob/545a5d2a87228167edde48f3b9eda122d1e3c4d6/src/libraries/Actions.sol), [DeltaResolver](https://github.com/Uniswap/v4-periphery/blob/545a5d2a87228167edde48f3b9eda122d1e3c4d6/src/base/DeltaResolver.sol), [V4SwapRouter payment](https://github.com/Uniswap/universal-router/blob/802fe4c18f47300e0f183e2a42e9146ec2ea9fc3/contracts/modules/uniswap/v4/V4SwapRouter.sol). Amount>0 và ≤2^127−1, input/output/bounds cast checked; OPEN_DELTA=0 không được user dùng như exact amount; CONTRACT_BALANCE sentinel không thuộc plan. minOut/maxIn theo floor/ceil ở §6.5, không round display.
+
+At core, exact-in amountSpecified=−amountIn; exact-out=+amountOut, zeroForOne=input c0→c1 cho cả hai modes. Official V4Router tự đặt protocol sqrt price endpoint (MIN+1 hoặc MAX−1), **không có user sqrtPriceLimit field** trong tuple này. minHopPriceX36 là realized hop price limit nếu dùng, không oracle post-spot bound; v1 chưa dùng.
+
+**Fixed-input proof obligation:** starting Router manager deltas=0, một swap, no hook deltas, standard tokens. Core có thể consume c<amountIn khi hết liquidity/đến endpoint. Explicit SETTLE chuyển đúng amountIn sau sync, tạo input credit amountIn−c; plan chỉ TAKE_ALL output, không consume/clear credit input. PoolManager.unlock kiểm NonzeroDeltaCount rồi revert CurrencyNotSettled. Full input case c=amountIn đóng deltas bình thường. Lập luận **SOURCE_INFERRED, RUNTIME_UNVERIFIED**; P05-T09 phải dựng partial consumption thật, compare SETTLE_ALL control và trace credit/revert. Không lấy “test amount lớn” nhưng vẫn full consume làm proof. Không có arbitrary extra action/prefunded delta che credit.
+
+**Exact-output proof obligation:** D5-S02 _swapExactOutputSingle kiểm amountOutActual≥amountOut, nếu thiếu revert V4ExactOutputUnfilled; kiểm actual input≤maxIn. TAKE_ALL còn kiểm credit≥target. Standard zero-delta pool kỳ vọng output đúng target; postcondition dùng ≥ theo official contract semantics (hook có thể over-deliver ở extension, không trong custom v1). Quoter _quoteExactOutputSingle lấy input estimate từ delta mà không full-fill predicate như Router: successful quote chưa đủ. Sau approvals simulate đúng execute request/from/value/deadline/limits; runtime có thể đổi state và revert. Không approve maxIn rồi coi allowance chưa tiêu là token “refund”.
+
+**Deadline:** Unix seconds từ reviewed source-block time+duration (§6.5); runtime reject khi block.timestamp>deadline, equality cho qua time check. Đề xuất lưu deadlineAnchorBlock/time của intent ban đầu: re-quote lấy block mới nhưng giữ absolute deadline đã review nếu còn hợp lệ; không tự re-anchor/extend chỉ vì quote refreshed. Nếu cần deadline mới, tạo intent/review mới và kiểm lại expiry/caps. Không dùng overload execute không deadline, không tự tăng deadline hoặc min/max sau review. Mỗi quote/review bind chain/account/manifest/full key/mode/raw amounts/payer/recipient/limits/deadline/requestId và block number/hash/time. Source-block đổi hoặc TTL policy §3/FE-D03 vượt → invalidate/requote trước ký; sau approval re-read, fresh quote + full request simulation + review. TTL/default duration/slippage vẫn Owner queue P0-06, không tự duyệt bằng ADR này.
+
+**Command failure:** FLAG_ALLOW_REVERT=0x80 phải tắt, commands=0x10 chứ không 0x90. [Dispatcher](https://github.com/Uniswap/universal-router/blob/802fe4c18f47300e0f183e2a42e9146ec2ea9fc3/contracts/base/Dispatcher.sol) gọi V4 _executeActions nội bộ; không mọi revert được chuyển thành success=false để flag catch. Generic low-level optional command hoặc execute-sub-plan có semantics khác. Không claim chỉ bật bit là mọi failed V4_SWAP đều được catch. Builder không expose flags/subplans; adversarial outer-success/no-effect control phải dùng reachable source path riêng, không giả control không thực thi được. Mọi failure ở plan v1 propagate; verify intended effect ngoài receipt.status.
+
+#### 8.4.2 Two approval layers, expiry và revoke
+
+| Layer | Transaction target / approved spender | Sufficient condition tại runtime | Khi thiếu |
+|---|---|---|---|
+| L1 ERC-20 | token.approve(Permit2,cap1); spender **Permit2** | token.allowance(owner,Permit2)≥actual spend; wallet balance đủ | TransferFrom fail dù Permit2 internal allowance đủ |
+| L2 swap | Permit2.approve(token,UniversalRouter,cap2,expiration) | Internal (owner,token,Router) amount≥actual spend và block.timestamp≤expiration | Permit2 reject insufficient/expired dù L1 đủ |
+| L2 LP | Permit2.approve(token,PositionManager,cap2,expiration) cho mỗi input token | Spender/token riêng, không dùng allowance Router để trả PosM | Mint/increase fail đúng layer; token allowance không thay NFT approval |
+
+Proposed cap của mỗi layer là **maximum reviewed spend**: exact-in=amountIn; exact-out=maxIn; LP=max_i cho từng token. Không mặc định unlimited uint256 ERC-20/uint160 Permit2. L1 được chia sẻ giữa mọi Permit2 spender; nếu đã tồn tại allowance lớn hơn, UI hiển thị existing exposure và lựa chọn giảm/revoke riêng, không giả cap đã được giảm bởi review. Khi cần đặt/tăng nonzero cap, ưu tiên explicit revoke-to-zero + receipt/re-read rồi set reviewed cap, không silent top-up; spend đã mined trước revoke không hồi tố. WETH/MockUSDC được test standard approve semantics, không hứa mọi zero-first token tương thích.
+
+**Expiration candidate:** L2 expiration=reviewed swap/LP deadline, checked uint48, phải còn tương lai khi approve; sau approvals nếu gần/hết hạn → fresh intent/deadline và review approval mới khi cần, không tự extend. Đây là finite policy được đề xuất, Owner còn phải duyệt UX cost. L1 ERC-20 không có expiry; L2 hết hạn không xóa L1 hoặc internal amount. Theo [Allowance helper](https://github.com/Uniswap/permit2/blob/cc56ad0f3439c502c246fc5cfcc3db92bb8b7219/src/libraries/Allowance.sol), expiration=0 lưu block.timestamp, **không “forever”**. Timestamp equality còn dùng được; expiry+1 fail. Unlimited Permit2 amount không decrement trong source, vì vậy zero/tiny trade không chứng minh exposure nhỏ.
+
+**Revoke:** Permit2.approve(token,spender,0,explicit expiration) hoặc lockdown đúng token/spender → zero L2 amount, không thu hồi other spenders/L1. token.approve(Permit2,0) → zero L1, internal L2 vẫn lưu và có thể sống lại nếu re-enable L1 trước expiry. UI hiển thị cả hai allowances còn lại, chain/token/spender/expiry và receipts. Không claim revoke cả hệ thống; outstanding signed permits ở app khác có nonce/replay semantics riêng. V1 không tạo typed permit/signature route; absence-of-path tests không là permit replay audit.
+
+Mỗi approval/revoke là tx riêng review/sign/hash/receipt; thiếu L1/L2 phải được phát hiện trước swap prompt và vẫn test runtime thiếu quyền. Approval rejection/revert dừng flow; transaction swap fail không rollback approvals đã mined. Không gửi approval tới PoolManager/hook/tokenOut hoặc Router thay Permit2 ở L1. Payer=false/arbitrary recipient bị builder reject; receipt-scoped effect verification phải phát hiện mutation vượt client checks.
+
+**LP settlement integration:** giữ §6.7: mint explicit L+SETTLE_PAIR, increase explicit L+CLOSE_CURRENCY cả hai currencies để xử lý net credit, decrease/zero-decrease collect+TAKE_PAIR, close=BURN_POSITION+TAKE_PAIR; modifyLiquidities có deadline. Không dùng from-deltas deprecated actions, không giả có collect ABI. Recipient mặc định caller; v1 UI đề xuất owner-only CTA để không gây nhầm operator-beneficiary, **protocol vẫn cho approved operator** và tests phải cover; mở operator UI là ARC-D05/Owner choice, không đổi contract auth.
+
+#### 8.4.3 Settlement invariants và test matrix
+
+Các invariant có tiền điều kiện một plan được builder hỗ trợ, standard allowlisted tokens, correct manager/key, zero hook deltas; không xét unsolicited Router/hook transfers là app custody.
+
+| Invariant | Observable assertion / evidence |
+|---|---|
+| Successful unlock closes all currency deltas | Router/PosM delta trace và core NonzeroDeltaCount=0; failed unsettled plan revert |
+| Exact-input đúng financial intent | User input balance giảm amountIn, output recipient tăng ≥minOut; partial consumed plan fail, no retained credit |
+| Exact-output đủ nhận / cap | Recipient output≥target, payer spend≤maxIn và đúng actual debt; không pull toàn maxIn |
+| Đúng beneficiary / no unexpected intermediate funds | Request caller/payer/recipient khớp decoded calldata và transfers; app operation không làm tăng residual Router/hook balances ngoài explained protocol flows |
+| Runtime limits / atomicity | Vi phạm deadline/min/max/auth/oracle → execution token/NFT/pool state rollback; gas/nonce/earlier approvals tách riêng |
+| Approval truth | L1/L2 read-back sau receipt; success swap không xóa lời nhắc lingering allowances; no unlimited mặc định |
+
+| Test family | Matrix / expected outcomes | Required proof |
+|---|---|---|
+| P05-T08 approvals | L1-only/L2-only/neither/both; cap need−1/need; wrong token/spender; expiry−1/equality/+1; cap/cast overflow; revoke/reactivate/race | Exact allowance tuples, ordered receipts, builder no-sign và runtime failures; SW-APR-001..004/ADV-009/010 |
+| P05-T09 fixed-input | Hai orders×hai directions; full liquidity success, partial debt control và explicit SETTLE failure, minOut violation | Actual consumption/debt/settled credit và CurrencyNotSettled; SW-01/ADV-013 |
+| P05-T10 exact-output | Full target/cap success; maxIn thấp, insufficient L/endpoint, Quoter partial estimate vs Router reject | Actual recipient/spend, V4ExactOutputUnfilled, zero deltas; SW-02/ADV-014 |
+| P05-T11 command/deadline | Deadline equality/+1; wrong overload/0x90/payer=false/wrong recipient rejected builder; reachable generic optional-command control ngoài v1 | Calldata/trace/effect truth; SW-03/ADV-012/015 |
+| P05-T12 receipt/lifecycle | Hash-only, status0, missing payload, wrong chain, replacement same/different intent, cancel/drop/timeout, reorg | Original-chain nonce/hash lineage, actual effects, unknown giữ nguyên; ADV-031..034 |
+| P05-T13 LP | Auth/operator beneficiary, principal bounds, net-credit increase, nonempty/empty collect, both salts, stale oracle exits | NFT/L/principal/fee/token deltas và oracle-call count=0 trên direct exits; ADV-020..023 |
+
+**Transaction receipts / actual amounts:** trước broadcast lưu job (original chain,deployment,from,nonce,to,data,value,intent digest,hash lineage). Sau broadcast theo dõi chain gốc dù wallet đổi; speed-up chỉ cùng intent nếu to/data/value và decoded effect khớp, different-intent mined replacement không là swap success. Cancel chỉ khi evidence, timeout→unknown/droppedSuspected, không auto-resend. Receipt status=success, canonical block và intended effect verification là fields riêng; confirmation count không là absolute finality.
+
+Local isolated tx kiểm pre/post balances; public chain dùng receipt-scoped standard token transfers + supported-pool Swap delta + verified request/payer/recipient, nhận định amount unknown nếu không đủ attribution. Không dùng balanceOf cuối N−1/N để gọi per-tx delta trong block nhiều tx. Reverted receipt không bảo đảm có revert payload; nested errors decode bằng pinned ABI, unknown/raw giữ lại. Simulation/hash/approval success không là swap confirmed. Indexer history cập nhật sau, không tạo synthetic failed hook logs.
+
+**Security Implications:** finite authority giảm exposure nhưng không chống compromised FE/wallet/spender hoàn toàn; ERC-20/Permit2 race tồn tại, front-end tự kiểm không là independent trust root. **Required Tests:** P05-T08..13/15, existing FR/FE/ADV IDs ở §8.7. **Dependencies:** ADR-0001/0002/0005, ARC-D04/05/09, SEC-O04/05/08.
+
+**Residual Risks:** fixed-input proof chưa chạy, source/version drift, allowance expiry inclusion races, signed tolerance loss, operator authority, lying RPC/compromised UI, transaction observation unknown. Không đánh dấu settlement IMPLEMENTATION_READY trước P05-T09/10/11 trên exact graph.
+
+### 8.5 ADR-0005 — Chain, Oracle Fixtures & Deployment Manifest
+
+**Decision ID:** ADR-0005. **Status:** PROPOSED. **Owner Approval Required:** YES — nguồn/authority/config, deployment strategy, funding/gas cap và từng future action. P0-05 không cấp quyền chain execution.
+
+**Context:** FR-001/012/018/021/022, ARC-D01/03/10 và SEC-O03/09. Environment/address/source confusion có thể làm một thiết kế đúng giao dịch vào stack khác. TH-019/020 không được giải quyết bằng hardcode MockUSDC=USD.
+
+**Problem Statement:** tái lập local, chọn Sepolia stack có bằng chứng, giữ oracle failure explicit và deployment manifest kiểm được; không admin âm thầm đổi oracle/policy của pool đang tồn tại.
+
+**Constraints:** Anvil 31337 trước, Ethereum Sepolia 11155111 sau; không mainnet/real funds, không public attack harness, không private keys trong backend/manifest; không deployment files/transactions trong P0-05.
+
+**Options & tradeoffs:**
+
+| Option | Ưu điểm | Nhược điểm / Complexity & Maintainability |
+|---|---|---|
+| A — deterministic local mock; Sepolia Chainlink adapter sau verification | Local không phụ thuộc RPC ngoài, điều khiển time/error cases; public reference bớt quyền mock updater của dự án | Feed stale/false/upstream proxy trust; ETH/USD vẫn chỉ fixture reference cho MockUSDC; cần kiểm official source/runtime/heartbeat |
+| B — permissioned mock cả Sepolia | Giá/timestamp demo có thể chủ động, ít phụ thuộc heartbeat | Updater có thể tạo giá dương/fresh sai; phải công khai authority, không gọi protection/value proof; Owner phải chọn rõ |
+| C — reuse địa chỉ từ tutorial/docs mà không verify | Ít việc ban đầu | Wrong chain/version/code/constructor links không được phát hiện; không đủ điều kiện triển khai |
+
+**Recommended Option:** A; B là alternative khi feed không phù hợp, phải Owner disposition mới dùng. Nếu thiếu validated source/config thì Sepolia **BLOCKED**, không silent fallback A→B. C không khuyến nghị. Không sửa/đổi oracle sau deploy để “cứu” demo.
+
+#### 8.5.1 Exact Technical Semantics — environments và oracle
+
+**Local Anvil candidate:** Foundry/Anvil v1.4.3, explicit Cancun, chainId=31337, chỉ bind loopback; fresh deploymentId/session identity và deterministic timestamp/block/seed/ranges/balances. Không public fork cần cho core CI. Proposed startup arguments để kiểm ở task sau: `anvil --host 127.0.0.1 --chain-id 31337 --hardfork cancun`, **NOT RUN**, binary support phải kiểm qua --help/version và capability probe. Không disable code-size limit. Local fixture keys là disposable/test-only; không đưa private keys/seed phrase vào manifest hoặc yêu cầu người dùng cung cấp key.
+
+Local deploy graph ADR-0001; tất cả constructor manager/Permit2/WETH/descriptor links phải chỉ cùng instance. P2/P3 baseline static unhooked key, P4 product dynamic hooked key tách ID. Mỗi reset Anvil tạo revision/session mới dù chainId/address có thể lặp; cache, allowance snapshots, NFT inventory, indexer cursor bị invalidated theo deployment identity.
+
+**MockUSDC:** 6 decimals, standard ERC-20, không transfer tax/rebase/blacklist trong supported fixture; tên/symbol/banner ghi rõ MockUSDC/DEMO. Local harness cấp deterministic balances; Sepolia đề xuất fixed initial supply/allocation do Owner chọn trong manifest, không unrestricted mint route sau deploy. Đây là **PROPOSED asset policy**, chưa token implementation. Supply/allocations/code/license phải được review trước deploy. Mock token không được gọi USDC thật, không backing/peg/redemption. WETH boundary local theo D5-S08; Sepolia cần verified WETH9 18 decimals/deposit/withdraw/ERC-20, không suy source từ symbol.
+
+**Local oracle mock:** setter chỉ authorized isolated test harness; lưu raw signed answer, decimals/orientation, updatedAt và source identity; time warp/stale/malformed/revert fixtures riêng. Setter authority/test reset là capability của harness, không production admin interface. Không dùng mock scenario để chứng minh resistance với privileged source compromise.
+
+**Sepolia source proposal:** Chainlink ETH/USD proxy là candidate, immutable adapter giữ feed proxy address, expected chain/deployment provenance, decimals/orientation, maxAge và price-domain config; hook giữ immutable adapter/M/fee policy/full supported key. ChainId/address verification trước deploy/use; số M=500,maxAge=3600 của local vectors không tự là public config. Cần đọc expected decimals, heartbeat/deviation trigger, current aggregator/type/version, latest answer/u và observed stale periods để Owner chọn maxAge theo tolerated age; không assume heartbeat bảo đảm update. Application-enforced positive/max-age/domain checks độc lập source minAnswer/maxAnswer. Round/source data chỉ provenance, freshness không tạo correctness.
+
+Adapter không có setOracle/setAdapter/setMaxAge/setM/upgrade/bypass role. Thay cấu hình cần adapter/hook và PoolKey mới, Owner review/migration plan; không rewrite source của pool cũ. Immutable proxy address vẫn tin Chainlink proxy/source operators có thể đổi aggregator: ghi quyền và observed aggregator trong manifest, monitor change và dừng new signing để review khi phát hiện; proxy codehash một mình không freeze underlying source. Direct LP exit vẫn qua standard runtime checks, không cần feed/preview/RPC API của dự án hoạt động; RPC/wallet/token/protocol failures riêng vẫn có thể cản giao dịch.
+
+**Fail-closed boundary:** invalid/stale/reverting/malformed feed → swaps reject, guard preview unavailable, no fallback/default/last-good/pool-spot source. Nó không ngăn fresh false price, không chống được MockUSDC basis/mint economics, không bảo đảm swaps luôn khả dụng và không là assurance về ETH/USD→MockUSDC exchange value. Không buộc swap preview thành công trước decrease/collect/close. Gas grief từ read/source là residual risk phải test, không thêm emergency admin để bypass.
+
+#### 8.5.2 Sepolia address candidates và bytecode verification
+
+Chỉ **DOC_VERIFIED** ngày 13/11/2026 từ [official Uniswap deployments](https://developers.uniswap.org/docs/protocols/v4/deployments), [Router pinned Sepolia parameters](https://github.com/Uniswap/universal-router/blob/802fe4c18f47300e0f183e2a42e9146ec2ea9fc3/script/deployParameters/DeploySepolia.s.sol) và [Chainlink API example](https://docs.chain.link/data-feeds/api-reference). Bảng là research candidates trong Master, **không deployment manifest đã tạo/approved**; P0-05 không gọi chain RPC hoặc xác minh runtime.
+
+| Component / Sepolia chainId=11155111 | Documented candidate address | Cần chứng minh trước sử dụng |
+|---|---|---|
+| PoolManager | 0xE03A1074c86CFeDd5C142C4F04F1a1536e203543 | Code/source/storage ABI, protocol-fee owner/controller/state |
+| Universal Router **2.1.2** | 0x7E4f6c5e954Da5c61B3423D81E2277431Ac043f3 | Exact source/build/size và manager/Permit2/PosM/WETH links; không dùng địa chỉ Router unversioned hoặc 2.1.1 thay thế |
+| PositionManager | 0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4 | Deployed revision/ABI có đúng D5-S02 không; manager/Permit2/WETH/descriptor/notification links |
+| V4Quoter | 0x68aFa8b853cAa7a2D40B0F6AEE5C4DbC147C8244 | Revision/manager/ABI/quote behavior; docs address không chứng minh fill-check semantics |
+| StateView | 0xe1dd9c3fa50edb962e442f60dfbc432e24537e4c | Source/layout/manager/getSlot0 parity |
+| Permit2 | 0x000000000022D473030F116dDEE9F6B43aC78BA3 | Runtime/source version và allowance semantics trên chain này |
+| WETH9 | 0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14 | Verified deployed source, 18 decimals và actual WETH9 behavior; không phải local Solmate bytecode |
+| Chainlink ETH/USD proxy | 0x694AA1769357215DE4FAC081bf1f309aDC325306 | Feed/source/aggregator identity, decimals, heartbeat/age/type/version, read access; không chứng minh MockUSDC=1 USD |
+
+Trước P7: eth_chainId từ RPC và wallet phải đúng; getCode nonempty tại cùng canonical block/hash, compare runtime keccak256 với artifact/source/build đã review (đã xử lý immutable/link references đúng). Lưu ABI digest, init/creation/runtime hashes riêng; compiler/profile/metadata khác cho bytecode khác, không strip bytes để “match” tùy ý. Với reused contracts, explorer verified source/constructor args + official release mapping + independent trusted RPC observation khi có thể; unknown mapping → UNVERIFIED/BLOCKED, không ghép ABI source mới vào runtime cũ. Code presence/getter links một mình không chứng minh semantic equivalence hoặc RPC honesty.
+
+Reused official contracts có thể build bằng revision/profile khác graph local. Phải chọn/review exact runtime graph cho Sepolia rồi chạy regression/simulation tương ứng; nếu mismatch chưa giải được, chuẩn bị matching official self-deployment thay vì custom router. Read-only preflight không loại init front-run hoặc price move sau review; initialize/seed steps cần kiểm existing slot0/key và runtime LP principal bounds. Wrong existing pool state → STOP; không overwrite initialized pool. Atomic bootstrap là future option cần review, không giả deployer sở hữu độc quyền pool.
+
+#### 8.5.3 Manifest model — conceptual fields, chưa tạo file thực tế
+
+Các field bắt buộc dưới đây là schema requirements cho task triển khai được giao sau. Unknown required field phải ghi UNVERIFIED/missing và block signing, không dùng zero-address/hash hoặc dummy tx làm evidence.
+
+| Field group | Required fields / types | Validation criteria |
+|---|---|---|
+| Identity | schemaVersion, deploymentId, environment, chainId, network genesis/session fingerprint, revision, generatedAt UTC, approvedSpecVersion, Owner disposition reference | ChainId 31337/11155111 đúng mode; local session reset không reuse cache/cursor; provenance thật |
+| Source/toolchain | repo URLs, exact commit/gitlinks, lockfile/integrity digests, licenses, compiler full version/binary digest, Foundry release/commit/binary digest, EVM, per-artifact optimizer/viaIR/metadata/remappings | Không floating tag/main/latest; recursive closure và compiler input/output tái lập; known-issue review recorded |
+| Artifact/contract | role, address, sourceRef/path, ABI digest, creation/init-code keccak256, expected/observed runtime keccak256, immutable/library link values, constructor args, bytecode length | Hash algorithm ghi rõ (source SHA-256 khác runtime keccak256); ABI/getters/code/links cùng manager/Permit2/WETH graph, size limits enforced |
+| Administrative trust | PoolManager owner/protocol controller/config; feed proxy+aggregator/type/version/authority; mock supply/updater policy; immutable hook/adapter config | Không hidden replace-oracle/admin bypass; upstream mutable powers công khai; ownership/config source có block context |
+| Tokens | WETH/MockUSDC addresses, expected/observed decimals, code/source, mock label, supply/allocation/mint authority | 18/6 đúng, pair sorted, standard behavior đã test, không USDC/USD-backing claim |
+| Pools | baseline/product roles, full five-field PoolKey, PoolId, manager, chainId, spacing/fee/hook, init S/tick, initialized block/hash, seed position IDs/ranges/L/bounds | Recompute exact ABI hash; no key collision/confusion; read-back initialized state, salt/owner NFT association |
+| Oracle/policy | adapter/source/quote orientation, expected decimals, maxAge, M, P_MAX/S cap, tiers/raw units/flags, fixture assumptions, heartbeat provenance, observation round/answer/u/block | Constructor config digest=reviewed config; validity/domain math ADR-0002; no silent fallback/defaults |
+| CREATE2 | actual deployer address+codehash/source, salt bytes32, creationCodeHash, encoded constructor args, initCodeHash, expected/observed hook address, permission mask | Expected address=last20(keccak256(0xff ‖ deployer ‖ salt ‖ initCodeHash)); exact low bits 0x0080 for A, 0x00c0 only if B approved |
+| Actions/limits | exact deployment/init/approval/seed/swap/LP transactions or call plan, from/to/value/calldata digest, nonce policy, per-tx+aggregate gas/funding cap, deadlines/financial bounds | Owner-approved chain/action list trước sign/broadcast; no blanket unlimited funding/approval |
+| Observations/evidence | tx hash, canonical block number/hash/tx index, receipt status/gas, verified-source URLs, read-call context/return/error, actual token/NFT changes, simulation/receipt distinction | Pending/simulation/revert tx/local fixture labels đúng; noncanonical receipt phải retract; no fabricated fields |
+| RPC/operations | public endpoint identity without secrets, observed chain/head/hash/time, retry/timeout state, confirmation policy, independent-source provenance if used | Mixed chain/block/code → unavailable/STOP; no secret URL tokens in logs, no auto-resend/broadcast fallback |
+
+**Hook CREATE2:** initCodeHash bao gồm creation bytecode+abi.encode(constructor args), actual deployment mechanism/deployer phải khớp phép tính; đổi compiler/config/args làm salt/address cũ mất hiệu lực. Không dùng factory/deployer giả định mà chưa getCode/source-check. Kiểm permission mask toàn bộ 14 low bits, constructor calls Hooks.validateHookPermissions với permissions dự định, onlyManager và actual callback trace; không chỉ nhìn suffix “có bit before”. App A zero-delta, không other flags; expected PoolKey derive sau biết hook address. HookMiner trong test tree là helper candidate phải security review, không bằng chứng deployment đã diễn ra.
+
+**RPC failure handling:** read timeout/rate-limit/revert → bounded retries có trạng thái stale/unavailable, block new signing phụ thuộc dữ liệu đó, giữ job đã broadcast trên chain gốc. Sources khác chain/hash/config → STOP/reconcile, không lấy response thuận lợi. Không biết tx mined → tra nonce/hash lineage/receipt, không tự broadcast lại hoặc đổi RPC chain. Một dishonest but internally consistent RPC vẫn residual trust; independent source chỉ hữu ích nếu thật sự độc lập.
+
+**Deployment evidence / negative proof:** local đã được giao sau này phải có actual failed-transaction trace/receipt hoặc labelled Foundry revert, state rollback và positive controls. Sepolia guard rejection ưu tiên contextual eth_call/full Router simulation với from/to/data/value/blockHash và actual revert bytes + local runtime proof; **không yêu cầu broadcast giao dịch thất bại chỉ để có hash**. Public positive swap/LP evidence cần actual canonical receipts/token effects sau action approval. Đây là đề xuất alignment P0-D06/DEC-09: Owner vẫn cần sửa/accept exception cho §1 P7 wording “rejected tx thật”, không gắn eth_call nhãn confirmed transaction.
+
+**Security Implications:** immutable configuration tránh project admin âm thầm thay oracle, nhưng giữ upstream proxy/protocol powers và source/RPC/FE trust; failure đúng vẫn có thể làm swaps outage. **Required Tests:** P05-T01/02/04/13/14/15/18, DEP-001..004, ADV-004/007/011/023/027/035/036; local release rehearsal trước deployment.
+
+**Dependencies:** ADR-0001..0004, Owner source/M/maxAge/supply/profile choices, validated RPC/feed/runtime graph, G0A/G0B và P7 exact-action authorization. **Residual Risks:** stale/incorrect feed, mock basis, runtime drift, initialize race, counterparty/upstream authority, RPC deception, Sepolia outage/gas. Chưa có deployed LiqSentry addresses, manifest file, ABI artifacts, salt hoặc on-chain proof.
+
+### 8.6 Required implementation experiments/tests — NOT RUN
+
+P05-T là **test family / evidence contract**, không test files đã tồn tại. IDs SW/LP/OR/GD/FE/IDX/UI/LAB/DEP/ENG ở §1/§2 và ADV ở §7 giữ nguyên. Tất cả P05-T là TO_BUILD_IN_Pn, actual application result=NOT RUN; MATH_CHECKED của vector không thay Foundry differential/fuzz. Mỗi future result phải có E0 (§7.9), exact graph/build/fixture và test revision, expected/actual, exit code và raw traces; missing evidence không PASS.
+
+| Test family ID | Required assertions / negative control | Phase / blocking evidence |
+|---|---|---|
+| P05-T01 | Recursive source/lock/remapping/compiler-input review; clean reproducible build, correct per-artifact profiles, bytecode size≤EIP-170 và init-code limits; no unlimited local size workaround | Authorized compatibility experiment trước P2 feature integration; NOT RUN |
+| P05-T02 | Deploy full official graph local, constructor/getter links, WETH9 compatibility, actual CREATE2 deployer/initcode/mask/selector/zero delta; wrong bits/args control | P2/P4; release rehearsal P7; NOT RUN |
+| P05-T03 | Independent Fraction/bigint reference cho both-order S→P18/O18, sqrt initializer bias, min/max/zero/overflow/cast, P_MAX và amount caps; threshold ±1 normalized unit | P2 math, P4 hook, P5 parser parity; NOT RUN |
+| P05-T04 | Feed positive/zero/negative, age equality/+1, timestamp zero/future, decimals/source/orientation mismatch, malformed/revert, false-but-fresh source limitation | P4; adapter source checks P7; NOT RUN |
+| P05-T05 | 2 orders×2 directions×2 swap modes, within/outside/equality, supported key/caller, nested/composed swaps, overshoot/endpoint liveness; optional B context/sample/cleanup/gas | P4; ADV-037 conditional B only; NOT RUN |
+| P05-T06 | Actual LP override raw/flag every allowed path, missing-flag mutant, fractional/equal boundaries, protocol component and per-step integer fee/growth reconciliation | P4; regression P7; NOT RUN |
+| P05-T07 | Reproducible A/B/C fee sensitivity, recovery/front-victim-back/LP-withdrawal paths, all fees/funding/gas/inventory/protocol split; negative PnL controls | P4/P6 local; no required profitable attack or convergence assertion; NOT RUN |
+| P05-T08 | Two-layer cap/spender/token/expiry/casts/revoke/reactivation/race, each receipt/read-back, absence of typed permit/executeSigned, no silent unlimited/top-up | P2/P3/P5; NOT RUN |
+| P05-T09 | Reachable partial exact-input with SETTLE_ALL control vs explicit SETTLE credit/CurrencyNotSettled; full input success, actual recipient/minOut | P2, hooked P4 regression; proof before fixed-input feature accepted; NOT RUN |
+| P05-T10 | Full exact-output, maxIn violation, thin/empty L/endpoint shortfall, Quoter estimate vs V4ExactOutputUnfilled, pay actual debt/zero residual | P2/P4/P5; NOT RUN |
+| P05-T11 | Exact tuple/selectors/action bytes/limits/deadline equality/+1, no-deadline overload/allow-revert/payer/recipient mutations, reachable outer-success/no-effect control | P2/P4/P5; NOT RUN |
+| P05-T12 | Original-chain lifecycle, signed-intent binding, replacement/cancel/drop/timeout/reorg, receipt scope/error wrappers/unknown, verified actual effects | P5/P6; NOT RUN |
+| P05-T13 | Explicit LP L/principal bounds/ticks/negative alignment/NFT salts/auth/operator beneficiary, net-credit increase, collect/empty/burn, direct exits with 0 oracle calls during failure/domain outage | P3, hooked P4 and FE P5 regression; NOT RUN |
+| P05-T14 | Manifest schema/config/code/ABI/source/link/chain/session mismatch, init-race controls, RPC faults, artifact/source verification, contextual eth_call vs receipt labels | P2/P4/P5; exact authorized deployment evidence P7; NOT RUN |
+| P05-T15 | FE integer parity/requote/races, chain/account/session invalidation, no false preview/success; Lab no-sign and local-only endpoint validation; preserve FE visual/accessibility AC | P5/P6; NOT RUN |
+| P05-T16 | Canonical event/attribution/DB/cursor/reorg/reset/replay/query/metrics contracts từ §6.9/§7, không coi ADR là schema hoàn chỉnh | P0-07/P0-08 design còn pending, implementation P6; NOT RUN |
+| P05-T17 | Independent pure AMM lab formula/fee/rounding/zero/extremes/fuzz; code lab không route/quote/deploy production | P1, theo LAB-MATH-001..004; NOT RUN |
+| P05-T18 | Static/call-graph/admin/source/license/known-issue review, reproduction và independent review của exact release; no custody/backend signing/bypass; mọi High/Critical có disposition trước deployment | P2..P7 theo component; not an external audit; NOT RUN |
+
+### 8.7 Security Traceability — coverage không phải mitigation proof
+
+**Disposition chung mọi hàng:** DESIGN_COVERAGE_ONLY / IMPLEMENTATION_PROOF_REQUIRED. “Addressed by ADR” chỉ nghĩa có policy/requirement cụ thể để triển khai và test; **0/48 threats closed**, 0 ADV executable PASS trong P0-05. UPSTREAM_TRUST = dựa trên upstream source/runtime đã review, LiqSentry vẫn phải prove integration; không có quyền sửa official protocol để tự đóng threat. Deferred FE/data/UI requirements không bị miễn chỉ vì không thuộc code ADR.
+
+#### 8.7.1 Toàn bộ 48 threats → ADR → adversarial proof
+
+| Threat ID | ADR coverage | Existing scenarios | Responsibility / outstanding proof |
+|---|---|---|---|
+| TH-001 | ADR-0004/0005 | ADV-009/035 | App approval/builder/manifest; P05-T08/14/15; compromised FE residual |
+| TH-002 | ADR-0004 | ADV-010 | App cap/revoke/race; P05-T08; spend đã có quyền không hồi tố |
+| TH-003 | ADR-0001/0004 | ADV-009 | UPSTREAM_TRUST Permit2 check + app casts/expiry; P05-T08 |
+| TH-004 | ADR-0004/0005 | ADV-010/035 | V1 excluded signature paths, prove absence P05-T08/15; future replay extension chưa covered |
+| TH-005 | ADR-0001/0004/0005 | ADV-008/011 | Token/upstream transfer trust + allowlist/actual deltas; P05-T02/13/18 |
+| TH-006 | ADR-0004 | ADV-015/020 | App payer/recipient/operator mapping; P05-T11/13 |
+| TH-007 | ADR-0004 | ADV-012/021/032 | UPSTREAM_TRUST runtime limits + app overload/bounds/races; P05-T11/13/15 |
+| TH-008 | ADR-0004 | ADV-013 | Fixed-input SOURCE_INFERRED; required P05-T09, chưa runtime proof |
+| TH-009 | ADR-0001/0004 | ADV-014 | UPSTREAM_TRUST Router full-fill; app graph/actual target P05-T10 |
+| TH-010 | ADR-0004 | ADV-015/034 | UPSTREAM_TRUST command semantics + builder/effect verification P05-T11/12 |
+| TH-011 | ADR-0002/0004 | ADV-016/030 | App integer parser/domain/casts/JSON; P05-T03/15/16 |
+| TH-012 | ADR-0002/0005 | ADV-005/008 | Custom manager-only/key/call graph; noSelfCall upstream assumption, P05-T05/18 |
+| TH-013 | ADR-0001/0002/0005 | ADV-007 | UPSTREAM_TRUST bits/selector + custom deployment; P05-T02/14 |
+| TH-014 | ADR-0002/0005 | ADV-006 | Full supported key/manager; no initialize/LP guarantee, P05-T05/14 |
+| TH-015 | ADR-0001/0002 | ADV-008/037 | UPSTREAM_TRUST unlock model; custom stateless/nested safety P05-T05/18; B conditional |
+| TH-016 | ADR-0002/0003 | ADV-016/018 | Custom math/direction/quantization; P05-T03/05/06 |
+| TH-017 | ADR-0002/0005 | ADV-002/003 | Custom adapter validity/order/error handling; P05-T04 |
+| TH-018 | ADR-0002/0005 | ADV-001/003/023 | Intentional fail-closed outage; P05-T04/13/15; liveness risk còn |
+| TH-019 | ADR-0002/0005 | ADV-004/035 | Source/updater/proxy TRUST, P05-T04/14/18 limitation witness; không thể prove giá luôn đúng |
+| TH-020 | ADR-0002/0003/0005 | ADV-004/029 | Mock basis limitation/labels P05-T04/15/16; no backing proof possible |
+| TH-021 | ADR-0002 | ADV-017/037 | A residual overshoot, MATH_CHECKED không EVM; P05-T05; B cần quyết định/spike |
+| TH-022 | ADR-0002/0003/0004 | ADV-019 | Adverse liquidity/MEV trong tolerance, P05-T07; không mitigation toàn MEV |
+| TH-023 | ADR-0002/0003 | ADV-018 | UPSTREAM_TRUST fee flags + custom tiers; P05-T03/06 |
+| TH-024 | ADR-0003 | ADV-019 | Economic manipulation/recovery residual; P05-T07, no convergence guarantee |
+| TH-025 | ADR-0002/0005 | ADV-016/017 | Bounded-domain swap DoS; reachability/liveness P05-T03/05, Owner risk choice |
+| TH-026 | ADR-0004 | ADV-020 | UPSTREAM_TRUST PosM auth + beneficiary/UI P05-T13/15 |
+| TH-027 | ADR-0002/0004 | ADV-021 | App tick/order/alignment/principal quote; P05-T03/13 |
+| TH-028 | ADR-0001/0004 | ADV-021 | UPSTREAM_TRUST principal bounds/nondeprecated actions + encoding P05-T13 |
+| TH-029 | ADR-0003/0004 | ADV-022/029 | Fee growth/salt/history derived accounting P05-T06/13/16 |
+| TH-030 | ADR-0004 | ADV-022/011 | UPSTREAM_TRUST debt/credit handling + LP plan P05-T13, empty collect limitation |
+| TH-031 | ADR-0002/0004/0005 | ADV-023 | Custom hook + FE exit independence P05-T04/13/15, 0 oracle calls |
+| TH-032 | ADR-0005; §6.9/§9 | ADV-024 | App data contract deferred P0-07/P6, P05-T16; ADR không implement dedup |
+| TH-033 | ADR-0004/0005; §6.9/§9 | ADV-028 | UPSTREAM event roles + app attribution P05-T12/16; unknown hợp lệ |
+| TH-034 | ADR-0005; §6.9/§9 | ADV-025 | Canonical source trust + app rollback/session-reset P05-T16; C/W OPEN |
+| TH-035 | ADR-0005; §6.9/§9 | ADV-026 | App atomic DB/order/cursor P05-T16; chỉ code/fault injection mới kiểm được |
+| TH-036 | ADR-0004/0005 | ADV-027/034 | RPC residual + context/unavailable P05-T12/14/16; no trustless completeness |
+| TH-037 | ADR-0005; §6.9/§9 | ADV-029 | App snapshot/cursor/lag P05-T16; schema deferred P0-07 |
+| TH-038 | ADR-0004/0005; §9 | ADV-030 | App parser/metadata/query/SQL P05-T15/16/18; code-only proof |
+| TH-039 | ADR-0003/0004/0005 | ADV-029/034 | Derived metrics/evidence honesty P05-T06/12/15/16; no USD/reject-rate invention |
+| TH-040 | ADR-0004/0005 | ADV-031 | Wallet boundary + app session/job P05-T12/15; prompt cancel limitation |
+| TH-041 | ADR-0001/0002/0005 | ADV-006/035 | UPSTREAM permissionless init + manifest/seed/runtime bounds P05-T02/13/14 |
+| TH-042 | ADR-0004 | ADV-032 | App async quote/approval race P05-T08/15 |
+| TH-043 | ADR-0004/0005 | ADV-033 | Chain observation trust + app nonce/hash/canonicality P05-T12 |
+| TH-044 | ADR-0004 | ADV-034/015 | UPSTREAM wrappers + app decode/receipt truth P05-T11/12 |
+| TH-045 | ADR-0001/0004/0005 | ADV-035 | App release/build trust P05-T14/15/18; arbitrary compromised origin residual |
+| TH-046 | ADR-0005 | ADV-036 | App isolated Lab/no-sign/evidence labels P05-T15; P6 code proof |
+| TH-047 | ADR-0001/0005 | ADV-007/035 | UPSTREAM_TRUST exact graph/security + app artifact/runtime verification P05-T01/02/14/18 |
+| TH-048 | ADR-0001/0003/0005 | ADV-018/019 | UPSTREAM protocol fee authority residual; app total/LP display and bounds P05-T06/07/15 |
+
+#### 8.7.2 Toàn bộ 37 adversarial scenarios — giữ expected outcomes ở §7.9
+
+Không sao chép setup/expected của §7.9, không đổi limitation witness thành test “attack phải thất bại”. Mọi hàng baseline NOT RUN; conditional ADV-037 không bị coi là mandatory production feature khi A được chọn.
+
+| Scenario ID | ADR linkage | Test families / implementation phase |
+|---|---|---|
+| ADV-001 | ADR-0002/0005 | P05-T04, P4 |
+| ADV-002 | ADR-0002/0005 | P05-T04, P4 |
+| ADV-003 | ADR-0002/0005 | P05-T04/15, P4/P5 |
+| ADV-004 | ADR-0002/0003/0005 | P05-T04/07/15/16, P4/P5/P6 |
+| ADV-005 | ADR-0002 | P05-T05/18, P4 |
+| ADV-006 | ADR-0002/0005 | P05-T05/14, P2/P4 |
+| ADV-007 | ADR-0001/0002/0005 | P05-T01/02/14, P4/P7 |
+| ADV-008 | ADR-0001/0002/0004 | P05-T05/13/18, P4 |
+| ADV-009 | ADR-0004 | P05-T08/15, P2/P3/P5 |
+| ADV-010 | ADR-0004 | P05-T08/15, P2/P3/P5 |
+| ADV-011 | ADR-0001/0004/0005 | P05-T02/13/14/18, P2/P4/P7 |
+| ADV-012 | ADR-0004 | P05-T11/15, P2/P4/P5 |
+| ADV-013 | ADR-0004 | P05-T09, P2/P4 |
+| ADV-014 | ADR-0001/0004 | P05-T10, P2/P4/P5 |
+| ADV-015 | ADR-0004 | P05-T11/12/15, P2/P5 |
+| ADV-016 | ADR-0002/0004 | P05-T03/05/15, P2/P3/P4/P5 |
+| ADV-017 | ADR-0002 | P05-T03/05, P4 |
+| ADV-018 | ADR-0002/0003 | P05-T03/06, P4 |
+| ADV-019 | ADR-0002/0003/0004 | P05-T07, P4/P6 |
+| ADV-020 | ADR-0004 | P05-T13/15, P3/P4/P5 |
+| ADV-021 | ADR-0002/0004 | P05-T03/11/13, P3/P4/P5 |
+| ADV-022 | ADR-0003/0004 | P05-T06/13, P3/P4 |
+| ADV-023 | ADR-0002/0004/0005 | P05-T04/13/15, P4/P5 |
+| ADV-024 | ADR-0005; §9 handoff | P05-T16, P6 |
+| ADV-025 | ADR-0005; §9 handoff | P05-T14/16, P6 |
+| ADV-026 | ADR-0005; §9 handoff | P05-T16, P6 |
+| ADV-027 | ADR-0004/0005 | P05-T12/14/16, P5/P6 |
+| ADV-028 | ADR-0004/0005 | P05-T12/13/16, P6 |
+| ADV-029 | ADR-0003/0004/0005 | P05-T06/13/16, P6 |
+| ADV-030 | ADR-0002/0004/0005 | P05-T03/15/16, P5/P6 |
+| ADV-031 | ADR-0004/0005 | P05-T12/15, P5 |
+| ADV-032 | ADR-0004 | P05-T08/15, P5 |
+| ADV-033 | ADR-0004/0005 | P05-T12, P5 |
+| ADV-034 | ADR-0004 | P05-T11/12/15/16, P4/P5/P6 |
+| ADV-035 | ADR-0001/0004/0005 | P05-T01/02/08/14/15/18, P2/P4/P5/P7 |
+| ADV-036 | ADR-0005 | P05-T14/15, P6 |
+| ADV-037 | ADR-0002; B conditional | P05-T05 authorized B spike only; NOT RUN / NOT AUTHORIZED by P0-05 |
+
+#### 8.7.3 Toàn bộ 22 FR và existing FE acceptance criteria
+
+| FR ID | ADR / component coverage | Required test / phase | Existing FE criteria preserved |
+|---|---|---|---|
+| FR-001 | ADR-0004/0005, C08/session | P05-T12/14/15, P5 | FE-AC-02/15 |
+| FR-002 | ADR-0002/0004, C08/09/10 | P05-T03/15, P2/P5 | FE-AC-03 |
+| FR-003 | ADR-0001/0004, C11/12 | P05-T09/10/14/15, P2/P4/P5 | FE-AC-07 |
+| FR-004 | ADR-0004, C01/02/04 | P05-T09/11/15, P2/P4/P5 | FE-AC-04 |
+| FR-005 | ADR-0004, C01/02/04/11 | P05-T10/11/15, P2/P4/P5 | FE-AC-05 |
+| FR-006 | ADR-0004, C04/09/10 | P05-T08/15, P2/P3/P5 | FE-AC-06 |
+| FR-007 | ADR-0004, C02/03 | P05-T03/11/13/15, P2/P3/P5 | FE-AC-04/05/10; defaults vẫn OPEN |
+| FR-008 | ADR-0004, tx jobs | P05-T12/15, P5 | FE-AC-08/09/15 |
+| FR-009 | ADR-0001/0004, C03/08 | P05-T02/13/15, P3/P5 | FE-AC-10 |
+| FR-010 | ADR-0004, C03 | P05-T13/15, P3/P4/P5 | FE-AC-10 |
+| FR-011 | ADR-0003/0004, C03/12 | P05-T06/13/16, P3/P4/P5/P6 | FE-AC-10 |
+| FR-012 | ADR-0002/0005, C05/06/08 | P05-T04/05/13/15, P4/P5 | FE-AC-09/11 |
+| FR-013 | ADR-0002, C05 | P05-T03/05/15, P4/P5 | FE-AC-11 |
+| FR-014 | ADR-0003, C05/07 | P05-T06/07/15, P4/P5 | FE-AC-11 |
+| FR-015 | ADR-0002/0004/0005, preview | P05-T04/12/15, P5 | FE-AC-09/11 |
+| FR-016 | ADR-0004/0005, §6.9/§9 data handoff | P05-T12/16, P6 | FE-AC-12 |
+| FR-017 | ADR-0005, §6.9/§9 data handoff | P05-T14/16, P6 | FE-AC-12 |
+| FR-018 | ADR-0005, isolated Lab | P05-T07/14/15, P6 | FE-AC-13 |
+| FR-019 | ADR-0002/0003/0004/0005, accounting/claims | P05-T06/13/15/16, P5/P6 | FE-AC-11/12 |
+| FR-020 | ADR-0001, pure AMM lab | P05-T17, P1 | Không thay v4 FE quote bằng lab |
+| FR-021 | ADR-0001..0005, evidence/release | P05-T01/18 và suite theo phase | FE-AC-01/14 visual/accessibility giữ nguyên §3, phải có P5 evidence |
+| FR-022 | ADR-0001/0005, deployment | P05-T02/14/18, P7 | FE-AC-15; contextual negative proof không là receipt |
+
+Tất cả FE-AC-01..15 có linkage; P0-06 vẫn phải duyệt IA/copy/TTL/defaults, P5/P6 phải chạy AC ở đúng lớp. P0-05 chỉ sửa lỗi escape pipe ở §3.D, không đổi nghiệp vụ FE, slippage/TTL hoặc FR.
+
+#### 8.7.4 ARC-D và SEC-O decision-group coverage
+
+| Existing decision ID | ADR / handoff | Closure evidence / disposition vẫn cần |
+|---|---|---|
+| ARC-D01 | ADR-0001/0005 | Owner chọn graph/profile/toolchain; P05-T01/02/18; PROPOSED/OPEN |
+| ARC-D02 | ADR-0002/0004 | Owner domain/caps/liveness; P05-T03/05; OPEN |
+| ARC-D03 | ADR-0002/0005 | Feed/M/maxAge/decimals/bounds/authority chọn theo environment; P05-T04/14; OPEN |
+| ARC-D04 | ADR-0004 | Owner fixed-input/cap/expiry/revoke + P05-T08..11; OPEN |
+| ARC-D05 | ADR-0004, §6.7 | LP tolerance/range/operator-beneficiary choice + P05-T13; OPEN, không tự freeze LP defaults |
+| ARC-D06 | ADR-0002 | Owner A limitation hoặc B spike; callback permissions/context/event schema/gas; P05-T05; OPEN |
+| ARC-D07 | ADR-0003 | Owner fee policy + executed fee/economic P05-T06/07; OPEN |
+| ARC-D08 | ADR-0005, §9/P0-07 | C/W/schema/attribution/cursor/metrics vẫn task riêng; P05-T16; OPEN |
+| ARC-D09 | ADR-0004/0005, §3/P0-06 | Defaults/TTL/SDK/confirmations/cancel/error copy/accessibility; P05-T12/15; OPEN |
+| ARC-D10 | ADR-0001/0005, §8.9 | Git docs-only được task P0-05 cấp riêng; G0A/G0B/remote/spike/deploy vẫn chưa cấp; OPEN phần còn lại |
+| SEC-O01 | ADR-0002 | Accept residual A hoặc authorize B experiment/context; ADV-017/037, P05-T05; OPEN |
+| SEC-O02 | ADR-0002/0004 | Domain/cast/amount caps/endpoint liveness; ADV-016/017, P05-T03/05; OPEN |
+| SEC-O03 | ADR-0002/0005 | Source/basis/age/M/updater trust + LP independence; ADV-001..004/023; OPEN |
+| SEC-O04 | ADR-0004 | Fixed-input actual consumption, both approvals/revoke/expiry; ADV-009/010/013; OPEN |
+| SEC-O05 | ADR-0004 | Principal bounds/operator fees/net-credit/collect/exit P05-T13; OPEN |
+| SEC-O06 | ADR-0003 | Economic choice/runtime fees/protocol component P05-T06/07; OPEN |
+| SEC-O07 | ADR-0005, §9/P0-07 | Event/DB/cursor/reorg/query/coverage proof P05-T16; OPEN |
+| SEC-O08 | ADR-0004/0005, P0-06 | Actual provider/receipt/UI tests P05-T12/15, exact SDK pins chưa chọn; OPEN |
+| SEC-O09 | ADR-0001/0005 | Graph/build/code/initializer/Lab/evidence gates P05-T01/02/14/18; local Git checkpoint không resolve các proof gap này; OPEN |
+
+### 8.8 Implementation Readiness — decision → evidence
+
+**DESIGN_READY** = mô tả trong phạm vi đó chính xác/testable, không tự cấp quyền code hoặc chứng minh runtime. **EXPERIMENT_REQUIRED** = core assumption còn cần executable experiment. **OWNER_DECISION_REQUIRED** = policy/asset/security/scope chưa duyệt. **BLOCKED** = dependency/gate/evidence bắt buộc hiện chưa có. Nhiều trạng thái có thể cùng đúng; không rút gọn EXPERIMENT_REQUIRED thành READY chỉ vì có source. Evidence “required” là tương lai, không artifact đã tạo.
+
+| Decision | Component | Dependency | Required Test | Implementation Phase | Evidence hiện có / còn thiếu | Readiness |
+|---|---|---|---|---|---|---|
+| ADR-0001 lab separation | Pure AMM fundamentals | §1 P1/FR-020, G0B | P05-T17 | P1 | Scope/formula contract có; lab/test chưa có | DESIGN_READY cho design scope; execution BLOCKED G0B |
+| ADR-0001 source graph/profile | C01/02/03/04 + toolchain | D5-S01..12, full transitive closure/descriptor/config | P05-T01/02/18 | Authorized compatibility work → P2 | Source/gitlinks/config đã đọc; no build/lock/binary/size proof | OWNER_DECISION_REQUIRED + EXPERIMENT_REQUIRED |
+| ADR-0002 price/order/domain | C05/06/08, integer parser | Approved caps/M/domain, FullMath/TickMath | P05-T03/05 | P2 math / P4 hook | MATH_CHECKED vectors; Solidity differential/fuzz/reachability thiếu | OWNER_DECISION_REQUIRED + EXPERIMENT_REQUIRED |
+| ADR-0002 oracle/guard A | C05/06 | Approved source/age/decimals/M, actual callback graph | P05-T04/05/13 | P4 | Formula/source coverage; no hook/adapter/proof | OWNER_DECISION_REQUIRED + EXPERIMENT_REQUIRED |
+| ADR-0002 B alternative | C05 pre/post context | Owner B spike, exact context design/new flags | P05-T05 + ADV-037 | P4 only if authorized | Predicate alternatives; no context implementation/gas/parity | BLOCKED — option not selected, no spike authorization |
+| ADR-0003 tiers/economics | C05/07 | Approved A/B/C, normalized pre-state, protocol component | P05-T06/07 | P4/P6 | Units/boundaries MATH_CHECKED/source; actual fee/economics thiếu | OWNER_DECISION_REQUIRED + EXPERIMENT_REQUIRED |
+| ADR-0004 fixed-input | C01/02/04 | Exact pinned Router plan / partial-L fixture | P05-T09/11 | P2, hooked P4 | Source-inferred credit/revert, no executable witness | EXPERIMENT_REQUIRED + OWNER_DECISION_REQUIRED |
+| ADR-0004 exact-output | C02/11 | Full-fill Router revision vs deployed ABI, actual-debt settlement | P05-T10/11 | P2/P4 | Source check verified, quote not fill proof; no integration result | EXPERIMENT_REQUIRED |
+| ADR-0004 approvals | C04/09/10 / FE | Cap/expiry/revoke Owner choice, existing exposure UX | P05-T08/15 | P2/P3/P5 | Exact layers specified, no execution/UX tests | OWNER_DECISION_REQUIRED + EXPERIMENT_REQUIRED |
+| ADR-0004 LP | C03/12 | ARC-D05 tolerance/operator beneficiary, source/runtime | P05-T13 | P3/P4/P5 | §6.7 semantics/source, no principal/net-credit/exit proof | OWNER_DECISION_REQUIRED + EXPERIMENT_REQUIRED |
+| ADR-0004 FE lifecycle | FE/session/jobs | P0-06 decisions, pinned SDKs, P2..P4 receipts | P05-T12/15 | P5 | Integration contract; no SDK pins/UI/E2E | BLOCKED dependencies + OWNER_DECISION_REQUIRED |
+| ADR-0005 data handoff | Indexer/API/Lab | P0-07/P0-08 schemas/C/W, canonical fixtures | P05-T14/15/16 | P6 | Architecture/threats/IDs; schemas/code/tests thiếu | BLOCKED P0-07/P0-08 and prior phases |
+| ADR-0005 local/Sepolia | Full graph, adapter/hook/manifest | Approved config/runtime/address graph, exact actions/gas | P05-T01/02/04/13/14/18 | P2 local / P7 public | Source/doc candidates; no deployment/manifest/receipts | BLOCKED release prerequisites; OWNER_DECISION_REQUIRED |
+
+| Phase | Readiness trong phạm vi thiết kế | Missing proof / decision trước phase | Execution gate hiện tại |
+|---|---|---|---|
+| Phase 1 — AMM Fundamentals | DESIGN_READY về separation/formula/test scope | G0B, assigned task, P05-T17 implementation | BLOCKED — G0B NOT APPROVED |
+| Phase 2 — Local Swap | EXPERIMENT_REQUIRED | Owner graph/profiles/token/spacing/cap/approval choice; P05-T01/02/08..11 | BLOCKED — G0A/G0B/P1 và authorization chưa có |
+| Phase 3 — Liquidity | OWNER_DECISION_REQUIRED + EXPERIMENT_REQUIRED | ARC-D05, explicit L/principal bounds/operator beneficiary; P05-T13 | BLOCKED — P2 not implemented/proven |
+| Phase 4 — TradeGuard | OWNER_DECISION_REQUIRED + EXPERIMENT_REQUIRED | Domain/M/age/source/A-vs-B/tiers/permissions, P05-T03..07/13 | BLOCKED — P3, approved policy và executable proof thiếu |
+| Phase 5 — Frontend | OWNER_DECISION_REQUIRED | P0-06 freeze, SDK pins, actual Router/PosM/guard fixtures, P05-T12/15; FE-AC-01..11/14/15 | BLOCKED — P4 and FE approval thiếu |
+| Phase 6 — Indexer/Security Lab | BLOCKED design dependencies | P0-07/P0-08, C/W/schema/provenance, replay/reorg/no-sign P05-T14..16; FE-AC-12/13 | BLOCKED — P5 và data contracts thiếu |
+| Phase 7 — Sepolia/Hardening | BLOCKED source/runtime/action prerequisites | All local release tests/review, actual feed/runtime graph/manifest/config, separate exact-action approval P05-T14/18 | BLOCKED — prior phases/G0A/G0B/Owner deploy authorization |
+
+**Trước khi viết code:** Owner disposition của design/ADR liên quan và G0A phải rõ; G0B hoặc compatibility experiment phải được giao riêng, không suy từ P0-05. Trước feature integration phải có selected graph/toolchain/build profiles và code-size/link proof; trước P2 financial flow acceptance phải prove fixed-input/fully-filled output/payment plan bằng experiment được giao. Không dùng no-code restriction của task này để bỏ proof hoặc tự cấp quyền spike.
+
+Trước custom hook phải chốt bounded-domain liveness/A-or-B/M/maxAge/feed authority/tiers và unsupported-key/caller semantics; trước FE/data phải hoàn thành P0-06/P0-07/P0-08 tương ứng. Các lựa chọn LP tolerance, FE TTL/slippage/confirmations, indexer C/W, supply allocations và public feed maxAge còn OPEN, không tự đặt default là approved. Không có nghĩa mọi quyết định P6 phải chốt để viết lab P1; phải đóng đúng dependency của phase được giao và giữ G0A/G0B.
+
+**Tests bắt buộc trước deployment:** local release rehearsal trên exact runtime-compatible graph; P05-T01/02/03/04/05/06/08/09/10/11/13/14/18, economic limitation evidence P05-T07 và FE/Lab/data tests P05-T12/15/16 nếu nằm release scope. Deployment ở đây gồm bootstrap local phục vụ experiment (tests chạy trong authorized harness) và public P7 (mọi release gate applicable phải qua trước broadcast); không đòi P5/P6 E2E đã có trước lần deploy local để chạy test. B conditional cần thêm ADV-037 nếu chọn B. Mỗi failing check phải fix/reopen decision, không sửa AC để tự PASS; không public attack/failed tx bắt buộc.
+
+### 8.9 Owner Decision Queue và P0-05 acceptance
+
+Owner approval phải nêu option/config/residual risk/phase áp dụng; có thể chấp thuận một ADR nhưng giữ public config BLOCKED. Không dùng một câu nghiệm thu tài liệu để suy approval funding, deployment hoặc release. Queue sau gom existing IDs, không tạo policy đã duyệt:
+
+| Existing queue | Concrete recommended proposal để Owner review | Cần quyết định trước |
+|---|---|---|
+| ADR-0001 / ARC-D01 / P0-D09 | Official Router 2.1.2 graph; Solidity 0.8.26/Cancun/Foundry v1.4.3; per-artifact profiles và helper/descriptor/transitive review; authorize compatibility work riêng nếu muốn | Dependency install/build/scaffold |
+| ADR-0002 / ARC-D02/06 / SEC-O01/02 | Bounded S/P domain + amount cap, A before-only với overshoot/domain-outage residual; B chỉ sau spike | Math/guard implementation; không tự mở hard-band scope |
+| ADR-0002/0005 / ARC-D03 / P0-D04 / SEC-O03 | Local mock fixtures M=500/maxAge=3600; candidate spacing=60, baseline fee=3000; Sepolia source/M/age/heartbeat/authority chọn sau verification | Pool/config implementation và public deployment tương ứng |
+| ADR-0003 / ARC-D07 / P0-D05 / SEC-O06 | A 10/30/60 bps, thresholds 50/200 trên exact pre-deviation, no direction discount; accept economic residual sau evidence | Fee implementation/acceptance |
+| ADR-0004 / ARC-D04 / SEC-O04 | Fixed-input explicit SETTLE fail-on-partial; actual-debt exact-out; finite max-reviewed caps, expiry=deadline, explicit revoke/review | P2 financial plan; P05-T09 proof không được miễn |
+| ARC-D05 / SEC-O05 | Giữ §6.7 principal/net-credit/collect; proposed owner-only UI CTA, approved operators vẫn protocol tests; sLP/range presets chưa chọn | P3/P5 |
+| ARC-D09 / SEC-O08 / FE-D02/03 | P0-06 chốt TTL/defaults/SDKs/confirmations/cancel/unknown copy; ADR không tự duyệt 50 bps/20 phút/20s | P5 |
+| ARC-D08 / SEC-O07 / P0-D07 | P0-07/P0-08 chốt data schemas/C/W/coverage và full test strategy | P6 |
+| ADR-0005 / ARC-D10 / P0-D06 / DEC-09/11 | Năm ADR cho G0A (baseline §1 nói ba); public negative contextual eth_call+local proof, không mandatory failed broadcast; preserve positive Sepolia receipts | G0A/P7 acceptance alignment; chưa sửa FR/phase baseline |
+| ADR-0005 / SEC-O09 / P0-D08 | Local Git docs-only đã được task P0-05 cấp và thực hiện; không cấp remote/CI/spike/code/deploy. Chọn WETH implementation, mock supply/allocations, feed/runtime graph/manifest/exact actions+gas sau evidence | Relevant implementation/deployment task riêng |
+
+| P0-05 quality gate | Concrete acceptance / design evidence | Assessment boundary |
+|---|---|---|
+| A05-01 | Đúng input 2.3-DRAFT/2524 lines/SHA; đọc toàn Master, workspace/.git/identity verified, baseline local commit trước sửa | Actual workspace/Git evidence §11.5 |
+| A05-02 | Năm ADR §8.1..8.5 đủ Context/Problem/Constraints/Options/tradeoffs/Security/Complexity/Recommended/Exact Semantics/Tests/Dependencies/Residual/Status/Owner approval | PROPOSED, no accepted ADR |
+| A05-03 | Both-order canonical math, numerical/domain/boundary/freshness/direction formulas §8.2 | MATH_CHECKED design vectors, not contract proof |
+| A05-04 | Source/version graph/profile matrix §8.1 và official address candidates §8.5 | Source/docs verified; binary/build/runtime UNVERIFIED |
+| A05-05 | A/B guard, A/B/C fees, settlement/approvals/manifest semantics và gaps explicit | Runtime/economic experiments NOT RUN |
+| A05-06 | 48 threats/37 ADV/22 FR/10 ARC-D/9 SEC-O/15 FE criteria linked §8.7 | Coverage không close threats hoặc Owner queue |
+| A05-07 | Decision→component→dependency→test→phase→evidence và 7 phase readiness §8.8 | Không có product implementation READY/PASS |
+| A05-08 | Required tests §8.6, settlement matrix/invariants §8.4, pre-deploy gates và Owner queue | Testable criteria, future suite thiếu code/evidence |
+| A05-09 | Bảo toàn §1/§2/§4..§7/§9/§10/§12, §3 chỉ pipe escape; Markdown/tables/fences/Mermaid references/canonical ID checks | Actual document validation và diff, không full Mermaid rendering claim |
+| A05-10 | Chỉ Master Spec và necessary local Git metadata thay đổi; local commits, no remote writes/on-chain actions | Actual post-check report; không tự P0-06 |
+
+**P0-05 assessment:** PASS_CANDIDATE cho ADR/readiness **design deliverable** sau document validation; Owner/independent review pending. Build, executable security/financial tests, verified runtime graph và implementation acceptance vẫn thiếu; design freeze chưa Owner phê duyệt. Dừng sau báo cáo, chờ Owner nghiệm thu/quyết định, không thực hiện task tiếp theo.
 
 ## 9. P0-07 — API / Database / Indexer Contract (PENDING DESIGN)
 
@@ -2448,9 +3055,9 @@ Tất cả ADR sẽ được viết **ngay trong §8** (không có file ADR rờ
 | P0-D05 | Dynamic fees; trước/sau swap; permission flags | PENDING |
 | P0-D06 | Local `eth_call` vs Sepolia revert tx evidence | PENDING |
 | P0-D07 | Confirmations, canonical chain, rollback window | PENDING |
-| P0-D08 | Git init sớm/docs-only, remote CI G0B | PENDING |
+| P0-D08 | Git init sớm/docs-only, remote CI G0B | TASK-SCOPED AUTHORIZED: local docs Git checkpoint P0-05 đã được cấp riêng; remote/scaffold/CI/G0B vẫn PENDING |
 | P0-D09 | Official dependency version pin / Permit2 path | PENDING |
-| ARC-D01 | Source graph/compiler/EVM tại §6.1; liên kết P0-D09/ADR-0005 | PROPOSED / chưa build hoặc Owner duyệt |
+| ARC-D01 | Source graph/compiler/EVM tại §6.1/§8.1; liên kết P0-D09/ADR-0001/0005 | PROPOSED / chưa build hoặc Owner duyệt |
 | ARC-D02 | Canonical price/domain/math và app amount cap §6.5/6.8 | OPEN / ADR-0002 |
 | ARC-D03 | Oracle address/age/deviation/decimals/bounds/updater §6.8 | OPEN / P0-D04 |
 | ARC-D04 | Approval cap/expiry/revoke và exact-input consumption/settlement §6.5/6.6 | OPEN / ADR-0004; cần executable proof |
@@ -2459,12 +3066,13 @@ Tất cả ADR sẽ được viết **ngay trong §8** (không có file ADR rờ
 | ARC-D07 | Fee tiers/direction/incentives §6.8.4 | OPEN / P0-D05/ADR-0003 |
 | ARC-D08 | C/W, canonical DB/cursor/attribution/metrics §6.9 | OPEN / P0-D07/P0-07 |
 | ARC-D09 | UI defaults/TTL/confirmation/lifecycle copy §6.10 | OPEN / P0-06 |
-| ARC-D10 | Gate/evidence alignment và permissions cho Git/spike/remote/on-chain | OPEN / không cấp quyền bởi P0-03 |
+| ARC-D10 | Gate/evidence alignment và permissions cho Git/spike/remote/on-chain | OPEN; task P0-05 cấp riêng local docs Git, không mở spike/code/remote/on-chain hoặc G0A/G0B |
 | SEC-O01..09 | P0-04 security proof/decision queue §7.11; liên kết các ARC/Owner/ADR IDs hiện có, không tạo policy đã duyệt | OPEN / PROPOSED; chờ Owner disposition và tests ở phase liên quan |
+| ADR-0001..0005 | Năm proposed technical decisions và Owner queue §8.1..8.9, traceability §8.7/readiness §8.8 | PROPOSED; Owner disposition OPEN; chưa có ACCEPTED/REJECTED |
 
-### 11.2 Checkpoint thực tế (cập nhật P0-04 ngày 13/11/2026)
+### 11.2 Checkpoint thực tế (cập nhật P0-05 ngày 13/11/2026)
 
-Workspace/Git đã được Codex kiểm tra lại trực tiếp trong P0-04; các nhận định lịch sử về P0-01 giữ theo báo cáo do Owner chuyển, không tuyên bố đã đọc review Claude mới. P0-03/P0-04 là design candidates, không là Owner sign-off.
+Workspace/Git đã được Codex kiểm tra lại trực tiếp trong P0-05; các nhận định lịch sử về P0-01 giữ theo báo cáo do Owner chuyển, không tuyên bố đã đọc review Claude mới. P0-03/P0-04/P0-05 là design candidates, không là Owner sign-off. §11.3/11.4 giữ checkpoint lịch sử trước khi được cấp Git.
 
 | Mốc | Trạng thái | Căn cứ |
 |---|---|---|
@@ -2472,13 +3080,14 @@ Workspace/Git đã được Codex kiểm tra lại trực tiếp trong P0-04; c�
 | P0-02 | **DRAFT CONTENT INTEGRATED**, chưa Owner sign-off | PRD tích hợp tại §2 |
 | P0-03 | **PASS_CANDIDATE / OWNER_REVIEW_PENDING** ở mức thiết kế | §6: source snapshots, six diagrams, component/flow boundaries và traceability; chưa executable proof |
 | P0-04 | **PASS_CANDIDATE / OWNER_REVIEW_PENDING** ở mức thiết kế | §7: 48 threats, 37 scenarios, security model/limitations/assumptions và traceability; application tests NOT RUN |
-| P0-05..P0-08 | NOT STARTED / DESIGN PENDING | Threat-model handoff không thay ADR/FE/API/full test strategy work packages |
+| P0-05 | **PASS_CANDIDATE / OWNER_REVIEW_PENDING** ở mức ADR/readiness design | §8: năm ADR PROPOSED, source/math/settlement/manifest/traceability/readiness; build/runtime/economic tests NOT RUN |
+| P0-06..P0-08 | NOT STARTED / DESIGN PENDING | ADR handoff không thay FE/API/full test strategy work packages |
 | P0-09 / P0-10 | NOT EXECUTED | Chờ gate, quyền công việc |
 | G0A | NOT APPROVED | Chưa có sign-off |
 | G0B | NOT APPROVED | Chưa có skeleton/CI evidence |
-| Git repository | **NO_REPOSITORY**, kiểm tra lại trực tiếp P0-04 | .git mount không có repository metadata hợp lệ; git status/branch/rev-parse/remote exit 128; HEAD/branch/remotes N/A; không git init |
+| Git repository | **LOCAL DOCUMENTATION REPOSITORY**, init/checkpoint theo quyền P0-05 | Baseline main commit 9306b75d18ceacfc37ace0d0fe5327cf5bf607a4; branch docs/p0-05-architecture-decisions; final exact HEAD/status trong báo cáo P0-05; no remote |
 | On-chain deployments / application tests | NONE VERIFIED | Không có application receipts/build/CI logs; P0-04 chỉ public source reads, phân tích và document checks |
-| Phase 0 | IN PROGRESS | P0-01 audit, P0-02 DRAFT, P0-03/P0-04 design candidates; G0A/G0B chưa duyệt |
+| Phase 0 | IN PROGRESS | P0-01 audit, P0-02 DRAFT, P0-03/P0-04/P0-05 design candidates; G0A/G0B chưa duyệt |
 | Phase 1 | NOT STARTED | Chưa có AMM lab implementation/tests |
 | Phase 2 | NOT STARTED | Chưa có v4 backbone/deployment/receipt |
 | Phase 3 | NOT STARTED | Chưa có LP implementation/tests |
@@ -2507,6 +3116,18 @@ Workspace/Git đã được Codex kiểm tra lại trực tiếp trong P0-04; c�
 - Files modified: **LIQSENTRY_MASTER_SPEC.md only**. Không tạo specification/backup/scaffold/dependency hoặc evidence bundle trong workspace. Temporary validation metadata ngoài workspace chỉ chứa checksums/check logic, không là đặc tả song song.
 - Remote/on-chain actions: public source reads only; không gọi chain RPC, không deploy/ký/gửi transaction/public attack, không commit/push/PR/merge, không thay cấu hình máy hoặc động chạm dự án khác.
 - Owner/independent review **PENDING**; P0-04 **PASS_CANDIDATE** ở mức thiết kế, Phase 0 IN PROGRESS, G0A/G0B NOT APPROVED. SEC-O queue unresolved; next recommended **P0-05** chỉ sau Owner review/giao task, không tự thực hiện.
+
+### 11.5 P0-05 workspace/evidence record
+
+- Input đọc toàn bộ trước chỉnh sửa: **2.3-DRAFT, 2.524 dòng**, SHA-256 `cf64f22c871cefba88dd5cd9b58d8481f14be07905886e228b61d8775b054a64`, khớp chính xác checkpoint Owner; workspace `/home/tienm/blockchain/liqsentry`, chưa application source/dependencies.
+- Initial Git: .git directory rỗng, không suspicious metadata; git status exit 128. Git identity đã có, không đổi config. git init -b main ban đầu bị read-only mount; sandbox escalation được chấp thuận và init thành công. Chỉ stage Master Spec, tạo root baseline commit **9306b75d18ceacfc37ace0d0fe5327cf5bf607a4**, message “docs: checkpoint LiqSentry v2.3-DRAFT baseline”; branch **docs/p0-05-architecture-decisions** từ checkpoint, không reset/merge/push.
+- Output **2.4-DRAFT**: thay placeholder §8 bằng ADR-0001..0005/18 required test families/traceability/readiness/Owner queue; metadata header/§0/§11 cập nhật. §3.D chỉ escape pipe trong inline exactIn/exactOut, giữ nội dung nghiệp vụ. §1/§2/§4..§7/§9/§10/§12 phải byte-for-byte bằng baseline Git; không sửa requirements/threats/history thành approved.
+- Official public source reads: GitHub connector cho pinned git trees/raw source/releases và web cho official Uniswap/Chainlink/Anvil docs; D5-S01..12 tại §8.1, address candidates §8.5. Source/config/tag mapping được phân biệt với build/runtime; helper/descriptor/transitive security, compiler binary/known bugs, SDK pins, feed heartbeat/current runtime/address mappings vẫn thiếu.
+- Actual P0-05 validation dùng Python **python3 -B** stdlib integer/Fraction/isqrt và markdown-it có sẵn; không cài packages. `python` không có trong PATH (exit 127), dùng python3 thành công. Math PASS: **20.103 assertions**, 2.000 random S samples, seed 505, both token orders/directions và boundary/extreme/decimals/fee/rounding vectors; không EVM. Document checks PASS: 79 tables parse, fences/inline delimiters/heading structure, canonical ID/coverage counts, preserved sections và 6 unchanged Mermaid diagrams/references; Mermaid renderer không có/chưa chạy. git diff --check và git fsck --full --no-reflogs thành công sau sửa trailing whitespace metadata (giữ Markdown hard break bằng backslash). Exact final line count/SHA/HEAD được báo sau final checks, không ghi self-referential checksum/commit hash vào file này.
+- Application build/unit/integration/fuzz/invariant/E2E/static analysis/gas benchmark/CI: **NOT RUN**. Không có verified dependency installation/toolchain binary/full stack/local deployment hoặc public receipt; math/document checks không là implementation tests. Không chạy Anvil/forge hoặc gọi chain RPC.
+- Files changed/created bởi nhiệm vụ: **LIQSENTRY_MASTER_SPEC.md và necessary local .git metadata only**. Không ADR/file evidence/backup/scaffold/deployment manifest/skill-observation file riêng, kể cả temporary specification; diff/checks chạy trong memory. Final local documentation commit và clean status phải được xác minh trong task report.
+- Remote/on-chain: public source/docs reads có; GitHub repository/remote creation, remote writes, push/PR/merge, ký/broadcast/deploy/public attack **NONE**. Không sửa TrustLaunch, global Git config hoặc phase khác.
+- P0-05 **PASS_CANDIDATE design**, tất cả ADR **PROPOSED**, Owner queue **OPEN**, independent review/Owner sign-off **PENDING**, G0A/G0B NOT APPROVED. Các quyền source install/spike/code/deploy chưa được cấp; dừng sau báo cáo, không tự P0-06.
 
 ## 12. P0-01 Audit Context & References
 
