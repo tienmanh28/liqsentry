@@ -1,4 +1,4 @@
-name: Foundry smoke
+name: Foundry Lab and v4 foundation
 
 on:
   push:
@@ -20,9 +20,14 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-          submodules: false
+          submodules: true
           clean: false
           set-safe-directory: false
+      - name: Initialize pinned v4 production dependency closure
+        run: |
+          git -C lib/v4-periphery submodule update --init lib/v4-core lib/permit2
+          git -C lib/v4-periphery/lib/v4-core submodule update --init lib/solmate lib/openzeppelin-contracts
+          git submodule status --recursive
       - name: Setup Foundry
         uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
         with:
@@ -48,5 +53,5 @@ jobs:
         run: forge fmt --check
       - name: Build
         run: forge build
-      - name: Unit, negative, boundary and fuzz tests
+      - name: Lab regression, invariants and v4 initialization tests
         run: forge test -vv

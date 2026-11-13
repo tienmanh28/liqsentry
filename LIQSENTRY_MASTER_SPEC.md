@@ -1,15 +1,15 @@
 # LIQSENTRY — MASTER SPECIFICATION
 
-**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.12-DRAFT** · **Ngày cập nhật: 13/11/2026**\
+**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.13-DRAFT** · **Ngày cập nhật: 14/11/2026**\
 **Tên file cố định:** `LIQSENTRY_MASTER_SPEC.md`  
 **Project workspace đã kiểm tra:** `/home/tienm/blockchain/liqsentry`  
-**Trạng thái:** P1-04 final Lab review/integration/stateful invariants PASS_CANDIDATE; Phase1 chờ Owner acceptance; **chưa phê duyệt G0A/G0B**, production implementation chưa bắt đầu.
+**Trạng thái:** P2-00 official v4 local initialization foundation PASS_CANDIDATE; chưa v4 swap/LP, chưa Phase1 Owner acceptance/G0A/G0B hoặc production approval.
 
 > **QUY TẮC QUẢN LÝ TÀI LIỆU:** LiqSentry chỉ duy trì **một file đặc tả này**. Mỗi nhiệm vụ thiết kế P0-02, P0-03… cập nhật **đúng phần tương ứng trong file** (theo diff, version/changelog). **Không tạo thêm** `PRODUCT_REQUIREMENTS.md`, `ARCHITECTURE.md`, `THREAT_MODEL.md`, các file ADR riêng, v.v. Tài liệu cũ All-in-One v2.0 và bản PRD riêng được thay thế bằng nội dung hợp nhất này, không cần giữ trong thư mục dự án sau khi đã kiểm tra bản mới. Mã nguồn, CI YAML, `README.md`, `.env.example`, test và bằng chứng chạy tự động là **artifact kỹ thuật**, không phải bản đặc tả song song.
 
 ## PROJECT STATUS & AI HANDOFF
 
-**Checkpoint P1-04 — 13/11/2026 / 2.12-DRAFT.** Đọc mục này trước; sau đó kiểm repository và các section liên quan.
+**Checkpoint P2-00 — 14/11/2026 / 2.13-DRAFT.** Đọc mục này trước; sau đó kiểm repository và các section liên quan.
 Đây là shared project knowledge base cho Codex/Claude, không bộ nhớ chat và không thay Owner approval.
 
 ### Project identity
@@ -24,11 +24,11 @@
 - **AMM x*y=k:** laboratory độc lập ở P1 để học/kiểm chứng; không engine hoặc quote fallback của Uniswap v4.
 - **Priorities:** exact accounting, minimal authority, reproducibility, truthful provenance/unknown states, small reviewable changes.
 
-### Architecture snapshot — candidates và limited Lab smoke proof
+### Architecture snapshot — Lab và limited official v4 foundation proof
 
 | Layer | Design snapshot | Evidence boundary |
 |---|---|---|
-| Official contracts | v4 Core/PoolManager, Universal Router, PositionManager, Permit2 theo graph §8.1 | Exact source references có; build/runtime/addresses chưa verified |
+| Official contracts | Pinned core/periphery/Permit2 source closure; PoolManager/StateView test fixtures | P2-00 local initialization/state reads PASS; PosM/descriptor compiled only; Permit2 implementation/Router runtime unverified; §11.13 |
 | Custom contracts | LiqSentryHook + oracle adapter + deviation-adaptive LP fee, WETH/MockUSDC fixture | Chưa source/artifacts/deployment; A/B/domain/feed/fee policy vẫn OPEN |
 | Frontend | React/TS/Vite, wagmi/viem, wallet, swap/LP, original-chain transaction jobs | Dependency candidates §3.L.1; chưa app/typecheck/browser/E2E |
 | Backend | Node/TS/PostgreSQL, canonical indexer, read-only API, generation rebuild/reorg | Logical schema/routes §9; chưa DB/service/indexing runtime |
@@ -50,22 +50,23 @@
 | P1-01 Math baseline | PASS_CANDIDATE pure math; preserved with smoke | §11.9 |
 | P1-02 Swap package | PASS_CANDIDATE stateful Lab swap/accounting;44 tests preserved | §11.10 |
 | P1-03 Liquidity package | PASS_CANDIDATE LP shares/add/remove;71 tests preserved | §11.11 |
-| P1-04 Current package | PASS_CANDIDATE final Lab review;80 tests PASS incl3 stateful fixtures | §11.12 |
+| P1-04 Lab review | PASS_CANDIDATE;80 tests preserved incl3 stateful fixtures | §11.12 |
+| P2-00 Current package | PASS_CANDIDATE official v4 initialize/state/ordering;12 new tests | §11.13 |
 
 - **DESIGNED:** requirements, architecture, threats, ADR recommendations, FE/BE contracts và planned tests.
-- **IMPLEMENTED:** test-only mock bootstrap ownership, exact-input swaps, internal nontransferable LP ledger, ratio-based add and owner-only redemption; no real funds/production AMM.
-- **TESTED:** P1-04 fmt/build +80 tests PASS (71 preserved+6 security unit+3 invariant fixtures);10 fuzz properties256/1024; real stateful128×32 and256×64 per fee0/30/9999;0 failed/skipped/unexpected reverts.
-- **OWNER_APPROVED:** explicit P1-04 Lab tests/security fixes/Master/local commit AUTHORIZED; chưa Phase1 Owner acceptance/overall G0A/G0B/five ADR acceptance.
-- **DEPLOYED:** NONE verified; không LiqSentry contract address/transaction/DB/API runtime evidence.
+- **IMPLEMENTED:** P1 Lab math/swap/internal LP lifecycle; P2-00 official PoolManager/StateView + WETH18/MockUSDC6 no-hook initialization fixtures. No v4 swap/LP/custom hook/oracle/runtime app.
+- **TESTED:** P2-00 fmt/build +92 tests PASS (80 preserved+12 integration);11 fuzz properties256/1024; all3 P1 stateful fixtures128×32 per full run PASS/0 unexpected reverts. Historical P1-04 extended evidence §11.12.
+- **OWNER_APPROVED:** explicit P2-00 limited official dependency/build/initialize/test/local commit AUTHORIZED; chưa full Phase2/Phase1 Owner acceptance/G0A/G0B/five production ADR acceptance.
+- **DEPLOYED:** official PoolManager/StateView/tokens only in-process Foundry EVM TESTED; no external/Anvil-node/public deployment, receipts, DB/API runtime.
 - Transaction state machine đã thiết kế không đồng nghĩa orchestration đã viết; scenario count không test PASS count.
 - Python arithmetic không Foundry unit/fuzz/integration hoặc chain receipt; source read không bytecode/runtime verification.
 
-### Roadmap — P1 Lab math in progress; product phases chưa bắt đầu
+### Roadmap — P1 candidate; P2 limited foundation only
 
 | Phase | Deliverable | Gate before execution |
 |---|---|---|
 | P1 | AMM Fundamentals Lab final engineering PASS_CANDIDATE | P1-04 evidence §11.12; Owner walkthrough/sign-off pending; no auto Phase2 |
-| P2 | Official v4 local swaps | P1 + graph/Router/approval/fill proof |
+| P2 | P2-00 no-hook initialization foundation PASS_CANDIDATE; swaps NOT IMPLEMENTED | Limited spike authorized; P2-01/Router/approval/fill work requires separate assignment |
 | P3 | Concentrated LP NFT | P2 + bounds/auth/accounting proof |
 | P4 | TradeGuard/oracle/fee | P3 + policy decisions và hook proof |
 | P5 | Frontend implementation | P4 + approved FE policy/real local receipts |
@@ -88,15 +89,15 @@
 
 ### Engineering evidence and Git checkpoint
 
-- Latest verified **completed-task commit trước P1-04:** `d7e6afbf8b58b81a42600549db2d6035b6a55f5d` (P1-03).
-- Verified entry branch `feat/p1-03-liquidity-accounting`; entry working tree CLEAN; no remote; local history từ baseline v2.3.
-- This work branch `test/p1-04-final-invariants`; HEAD/working tree là mutable state, phải kiểm lại bằng Git khi nhận việc.
+- Latest verified **completed-task commit trước P2-00:** `3be57177ea1ef27cd7fd09c8b5bc79265b8de67a` (P1-04).
+- Verified entry branch `test/p1-04-final-invariants`; entry working tree CLEAN; no root remote; local history từ baseline v2.3.
+- This work branch `feat/p2-00-v4-integration-foundation`; HEAD/working tree là mutable state, phải kiểm lại bằng Git khi nhận việc.
 - Không nhúng current-file checksum hoặc hash commit đang tạo; exact completed commit/checksum ở final report/Git history.
 - Prior actual math: P0-05 reported20.103 assertions, P0-06 reported6.028; records §11.5/6, không tái gọi chúng runtime tests.
 - P0-07 actual checks: Markdown/preservation/scenario/type-range/Git; record §11.7; failed edit/cleanup recovery đã công khai.
 - P0-09 smoke build/tests ACTUALLY_EXECUTED; CI CONFIGURED_LOCALLY; GitHub-hosted CI NOT RUN/no remote. No Anvil node/DB/product integration/Uniswap execution.
-- Next recommendation: Owner review P1-04 evidence/findings §11.12 và walkthrough amountOut/fee vs impact/v2-v4 separation trước Phase1 acceptance; không tự bắt đầu Phase2.
-- P1-04 staged authorization không approve overall G0A/G0B/production ADR/Phase1; hosted CI/independent review/price-impact API remain OPEN.
+- Next recommendation: Owner review P2-00 graph/profile/price/runtime evidence §11.13; P2-01 only after separate assignment. Phase1 walkthrough/acceptance remains OPEN.
+- P2-00 staged authorization không approve G0A/G0B/production ADR/Phase1/full Phase2; hosted CI/independent review/price-impact API remain OPEN.
 
 ### Codex/Claude receive → execute → handoff
 
@@ -181,6 +182,7 @@
 | 13/11/2026 | **v2.10-DRAFT** | P1-02 test-only ConstantProductPool, two mock ERC20s/adversarial fixtures, one-time bootstrap, exact-input swaps/accounting/security tests;26 new tests +18 preserved; handoff/§11.10 | PASS_CANDIDATE; local tests PASS; no LP redemption, no production/hosted CI proof |
 | 13/11/2026 | **v2.11-DRAFT** | P1-03 bootstrap ownership/internal LP ledger/add/remove,27 new tests +44 preserved; handoff/§11.11 | PASS_CANDIDATE Lab; Owner review pending; no production/hosted CI |
 | 13/11/2026 | **v2.12-DRAFT** | P1-04 independent handler/model,3 fee fixtures,6 security tests,Low malformed-bool error fix,gas/review/final handoff §11.12 | PASS_CANDIDATE Lab engineering; Phase1 Owner acceptance OPEN |
+| 14/11/2026 | **v2.13-DRAFT** | P2-00 pinned official graph, isolated v4 IR compilation, real PoolManager/StateView initialization,12 integration tests+80 preserved; handoff/§11.13 | PASS_CANDIDATE limited foundation; no v4 swap/LP/full Phase2 acceptance |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
@@ -3965,9 +3967,9 @@ P0-08 self-assessment covers handoff fields/protocol, eight-task matrix, separat
 | B07-D01..04 | Confirmation/recovery/retention, operational bounds, dependency pins và attribution/cursor policy §9.11 | OPEN / OWNER_DECISION_REQUIRED; no runtime proof |
 | A08-01..05 | Lab/gate/toolchain/install/CI/acceptance §10.3 | P0-09 explicitly AUTHORIZED limited smoke source/install/local CI; remaining gate/Phase1/ADR choices OPEN |
 
-### 11.2 Checkpoint thực tế (cập nhật P1-04 ngày 13/11/2026)
+### 11.2 Checkpoint thực tế (cập nhật P2-00 ngày 14/11/2026)
 
-Workspace/Git đã được Codex kiểm tra trực tiếp trong P1-04 và khớp exact P1-03 checkpoint; các nhận định lịch sử về P0-01 giữ theo báo cáo do Owner chuyển, không tuyên bố đã đọc review Claude mới. P0-03..P0-08 là design candidates, không là Owner sign-off. §11.3..11.5 giữ nguyên checkpoint lịch sử; P0-06 record tại §11.6, P0-07 record tại §11.7; P0-08 summary ở §10; P0-09 evidence tại §11.8; P1-01 evidence tại §11.9; P1-02 historical evidence tại §11.10; P1-03 historical evidence tại §11.11; P1-04 current evidence tại §11.12.
+Workspace/Git đã được Codex kiểm tra trực tiếp trong P2-00 và khớp exact P1-04 checkpoint; các nhận định lịch sử về P0-01 giữ theo báo cáo do Owner chuyển, không tuyên bố đã đọc review Claude mới. P0-03..P0-08 là design candidates, không là Owner sign-off. §11.3..11.5 giữ nguyên checkpoint lịch sử; P0-06 record tại §11.6, P0-07 record tại §11.7; P0-08 summary ở §10; P0-09 evidence tại §11.8; P1-01 evidence tại §11.9; P1-02 historical evidence tại §11.10; P1-03 historical evidence tại §11.11; P1-04 historical evidence tại §11.12; P2-00 current evidence tại §11.13.
 
 | Mốc | Trạng thái | Căn cứ |
 |---|---|---|
@@ -3983,11 +3985,11 @@ Workspace/Git đã được Codex kiểm tra trực tiếp trong P1-04 và khớ
 | P0-10 | NOT EXECUTED | Independent review/Owner disposition chưa thực hiện |
 | G0A | NOT APPROVED | Chưa có sign-off |
 | G0B | G0B_PASS_CANDIDATE (Lab foundation only); NOT OWNER_APPROVED | Actual smoke evidence §11.8; full/product integration and remote CI chưa proven |
-| Git repository | **LOCAL REPOSITORY WITH FOUNDRY SMOKE**, P0-05..08 docs permissions và P0-09 scoped implementation | Baseline main 9306b75d18ceacfc37ace0d0fe5327cf5bf607a4; P1-04 branch test/p1-04-final-invariants từd7e6afbf8b58b81a42600549db2d6035b6a55f5d; final HEAD/status trong báo cáo P1-04; no remote |
+| Git repository | **LOCAL REPOSITORY WITH FOUNDRY SMOKE**, P0-05..08 docs permissions và P0-09 scoped implementation | Baseline main 9306b75d18ceacfc37ace0d0fe5327cf5bf607a4; P2-00 branch feat/p2-00-v4-integration-foundation từ3be57177ea1ef27cd7fd09c8b5bc79265b8de67a; final HEAD/status trong báo cáo P2-00; no remote |
 | On-chain deployments / tests | No external deployments; local smoke TESTED | §11.8 5 Foundry smoke tests; no public receipts/product tests/GitHub CI |
 | Phase 0 | IN PROGRESS | P0-01 audit, P0-02 DRAFT, P0-03..P0-08 design candidates; G0A/G0B chưa duyệt |
 | Phase 1 | ENGINEERING PASS_CANDIDATE — NOT OWNER_APPROVED | P1-04 review/real stateful harness/security regression/gas evidence §11.12; Owner walkthrough/acceptance pending |
-| Phase 2 | NOT STARTED | Chưa có v4 backbone/deployment/receipt |
+| Phase 2 | LIMITED P2-00 PASS_CANDIDATE | Official local test-EVM initialize/state reads §11.13; no v4 swap/LP or public deployment |
 | Phase 3 | NOT STARTED | Chưa có LP implementation/tests |
 | Phase 4 | NOT STARTED | Chưa có custom hook/oracle implementation/tests |
 | Phase 5 | NOT STARTED | Chưa có frontend implementation/E2E |
@@ -4149,6 +4151,27 @@ forge test -vv
 - **Gas MEASURED:** local forge test --gas-report on four successful-operation tests (testAddRatioAndRecipientOwnership, testBootstrapOwnershipAndRawDecimals, testSwapZeroForOneExactDeltasAndFeeRetention, testSwapOneForZeroAndSelfRecipient),4 PASS; report at /tmp/liqsentry-p104-gas-success.log. Pool callee ranges: bootstrap299852..299890(4 calls),add134445(1),remove82820..129885(2),swap102188..118952(2); deployment1703091 gas/8221-byte deployment size. Mock-instrumented local EVM/call temperature/fixture dependent; measured calls, not public-chain estimates or general gas bounds. Earlier mixed success/revert gas sample not used for these figures; no gas optimization added.
 - **Acceptance matrix:** Math/Swap/Reserves/LP/Fees/Surplus/Invariants/Toolchain/local verification/Git/docs = evidence-backed PASS at scoped Lab level; Security=PASS_CANDIDATE self-review; hosted CI=NOT_RUN/no remote. Overall Phase1 engineering PASS_CANDIDATE, NOT OWNER_APPROVED. Existing CI unchanged and would use bounded invariant profile; no hosted execution claimed. Owner walkthrough of amountOut/fee vs impact/v2-v4 distinction, Phase1 sign-off, G0A/G0B and five production ADR decisions remain OPEN.
 - **Stop/next:** recommend Phase1 Owner Acceptance review of exact diff/findings/evidence; Phase2 official v4 backbone only after separate assignment and applicable approvals. No TrustLaunch edit/RPC/fork/Anvil node/sign/broadcast/public deploy/push/PR/merge/Claude delegation. Only isolated in-process test EVM deployments. Final commit/checksum/clean status in task report, no self-referential commit hash here.
+
+### 11.13 P2-00 Official Uniswap v4 local integration foundation — LIMITED SPIKE
+
+- **Authority/preflight:** explicit P2-00 dependency/install/build/initialize/test/local commit authorization; not full Phase2/G0A/G0B/five ADR acceptance. Input2.12-DRAFT/4166 lines/SHA256 439ad83ea3167d46ba5c00f53b58de942606075c243f77453126b187041938cc; HEAD3be57177ea1ef27cd7fd09c8b5bc79265b8de67a, test/p1-04-final-invariants CLEAN/root remote NONE. Branch feat/p2-00-v4-integration-foundation; no reset/cleanup/rebase/history rewrite. Prior technical chapters/§11.3..11.12 remain historical.
+- **Files:** new .gitmodules, lib/v4-periphery gitlink, remappings.txt, test/integration/v4/V4Initialization.t.sol and helpers/FixturePrice.sol + MockUSDC.sol; modify foundry.toml/.github/workflows/ci.yml/this Master/handoff. ALL src/lab and test/lab files byte-for-byte preserved; no upstream source modifications, generated artifacts/compiler/secrets staged.
+- **Actual pins/graph:** official [periphery](https://github.com/Uniswap/v4-periphery/tree/545a5d2a87228167edde48f3b9eda122d1e3c4d6)545a5d2a87228167edde48f3b9eda122d1e3c4d6 → core59d3ecf53afa9264a16bba0e38f4c5d2231f80bc + Permit2cc56ad0f3439c502c246fc5cfcc3db92bb8b7219; core → Solmate4b47a19038b798b4a33d9749d25e570443520647 + OZdbb6104ce834628e473d2173bbc9d47f81a9eec3. Gitlinks/HEAD/clean/fsck checked for all5 installed repos. Solmate is core's pin, NOT Router's8d910d8 candidate; this local selection does not accept/rewrite ADR-0001.
+- **Dependency boundaries/licenses:** one periphery top-level submodule, selected nested production closure only; forge-std/ds-test/gas-snapshot/Permit2's separate transitive clones stay uninitialized (minus entries expected in recursive status), no duplicate compiled Solmate/OZ. Core PoolManager BUSL-1.1 with MIT libraries; periphery/Permit2 MIT; Solmate imported tokens/auth AGPL-3.0-only; OZ MIT, upstream notices retained. Source/license inventory is not production legal/security approval.
+- **Reproduce checkout:** git submodule update --init lib/v4-periphery; git -C lib/v4-periphery submodule update --init lib/v4-core lib/permit2; git -C lib/v4-periphery/lib/v4-core submodule update --init lib/solmate lib/openzeppelin-contracts. Six explicit remappings include both openzeppelin-contracts/ and @openzeppelin/ aliases to SAME OZ pin, auto_detect_remappings=false. Universal Router2.1.2 annotated tag20bdd862ad1749adee99ae8dbd3b08787365353e peeled via read-only ls-remote to802fe4c18f47300e0f183e2a42e9146ec2ea9fc3; NOT installed/built/deployed here.
+- **Compiler compatibility boundary:** concrete Permit2.sol requires EXACT0.8.17; periphery imports ^0.8 interfaces/SignatureVerification(^0.8.17), compatible with0.8.26. Only that required Permit2 source subset compiled. No claim Permit2 implementation compiles with0.8.26 or full Router/payment graph works; later Permit2 deployment needs separately verified compiler/artifact strategy, no upstream pragma edits or global compiler change.
+- **Actual profile:** Foundry1.7.1/4072e48705af9d93e3c0f6e29e93b5e9a40caed8, Solc0.8.26+8a97fa7a/SHA d5f23436f443edb85d8e76906d12f0a86ce0490e7663a9e608efeb7a93f149ef; Cancun/optimizer200/ffi=false. Default P1 viaIR=false unchanged; additional v4 profile/restrictions compile lib/v4-periphery/** + test/integration/v4/** with viaIR=true/200. Artifact metadata confirms separate settings. IPFS bytecode metadata retained; differs from upstream release profiles44444444/PosM500/descriptor1/bytecode_hash=none, NOT public deployed-bytecode matching proof.
+- **Build vs runtime:** PoolManager and StateView actually deployed in Foundry EVM, owner=test contract/protocolFeeController=0, manager link/code verified; no raised code-size limit. Runtime-template byte sizes PoolManager17151/StateView2784/PositionManager19774/PositionDescriptor24281, all≤24576. PosM/descriptor creation artifacts checked via getCode but NOT deployed, no LP operation. No Permit2 implementation/Router/Quoter/custom hook/oracle deployment or v4 swap/modifyLiquidity calls.
+- **Tokens/key:** official Solmate WETH18 real deposit/withdraw tested; test-only unrestricted-mint MockUSDC6 (not USDC/USD-backed). CREATE2 searches bounded4096 salts deploy actual MockUSDC below AND above same WETH address, no etch/order spoof. Each key sorted by uint160 address, fee3000=0.30%=30bps (not P1 bps units), tickSpacing60, hooks=0; full5-word ABI hash checked against PoolIdLibrary. PoolId alone lacks manager/chain context; two real managers with same key/ID have independent slot0, explicitly tested.
+- **Price proof:** target3000 whole MockUSDC/WETH is fixture, not oracle/market price. For WETH0 use(a0,a1)=(1e18,3000e6), for WETH1 reverse; S=isqrt(floor(a1*2^192/a0)). Newton sqrt plus exact inequalities S²*a0≤a1*2^192<(S+1)²*a0 verify floor independently. Helper domain target1..1e6 bounds numerator<2^252/S<2^116, checked SafeCast; canonical decode FullMath handles512-bit products and enforces S≤uint128.max. Core boundary tests independently exercise full160-bit allowed range, not this bounded helper.
+- **3000 vectors:** WETH0 S=4339505179874779489431521/tick−196257/P18=2999999999999999999999; WETH1 S=1446501726624926496477173928747177/tick196256/P18=3000000000000000000000. Python bigint isqrt and exact rational tick-power witnesses separately confirm both; no JS/float reference. Floor S biases canonical down/up respectively; fuzz canonical tolerance≤1 raw P18 unit, never force target equality.
+- **Initialization evidence:** official initialize called directly (no unlock/settlement needed); exact Initialize event emitter/signature/indexed ID/currencies/data fee/spacing/hook/S/tick verified. StateView.getSlot0 cross-check StateLibrary.extsload, tick bracket via TickMath, stored lpFee3000/protocolFee0, liquidity0/feeGrowth0/manager token balances0. Initialization creates price state, not liquidity, LP ownership or any swap execution.
+- **Negative/boundary evidence:** reversed/equal currencies exact CurrenciesOutOfOrderOrEqual; spacing0/−1/32768 reject exact TooSmall/TooLarge and1/32767 initialize; S0/MIN−1/MAX/uint160.max reject InvalidSqrtPrice, MIN andMAX−1 valid; duplicate PoolAlreadyInitialized preserves state; fee1000001 rejected LPFeeTooLarge, static0/1000000 accepted by core initialize; zero-hook dynamic flag and nonzero no-flags address0x4000 rejected HookAddressNotValid. Selectors/args from pinned ABI/source, no mocked manager or custom hook implementation.
+- **Verification:** forge fmt --check, forge build, forge test -vv, forge test -vv --fuzz-runs 1024 all PASS. Both final full runs92 passed/0 failed/0 skipped=80 preserved+12 integration(11 deterministic+1 fuzz); aggregate78 deterministic/11 ordinary fuzz/3 P1 invariant fixtures.11*(256+1024)=14080 ordinary fuzz cases across full runs; separately integration suite12 PASS/fuzz256. Each full run preserves all3 invariant fixtures128 runs/depth32/4096 calls each/0 unexpected reverts;24576 calls across final two full regressions. P1-04 extended256×64 remains historical, not rerun/claimed in P2-00.
+- **Warnings/corrections:** initial build missing @openzeppelin alias from IWETH9 import; resolved to same pinned OZ, no source patch. Fixture uint160 cast lint resolved via official checked SafeCast; final no Solidity compiler warnings,3 existing timestamp lint notices and known read-only signature-cache warning; no global cache/toolchain modification. Required imports/profile build succeeded; all runtime integration cases PASS, no assertion/test removed to hide failure.
+- **Gas MEASURED:** forge test --match-test testInitializeBothActualTokenOrderingsAndEvents --gas-report,1 PASS; official PoolManager.initialize two successful calls52306..52356 gas; deployment3787265 gas/17368 creation+args bytes. Local fixture/call-temperature/profile dependent, not Sepolia estimate; no production bytecode/gas parity claim.
+- **Security/CI/limits:** no confirmed scoped correctness bug requiring Lab/upstream fix; sorted full key/manager identity/decimal orientation/fee units/hook flags/state rollback explicitly tested. Official code does not make the whole app safe; initialization permissionless, future price races/settlement/approvals/token economics/upstream admin/ABI-runtime drift remain OPEN. CI keeps pinned actions/compiler, enables top submodule checkout + selected nested gitlink init; local commands ACTUALLY_EXECUTED, hosted CI NOT_RUN/root remote NONE.
+- **Disposition/stop:** P2-00 PASS_CANDIDATE limited integration foundation; Phase1/full Phase2 acceptance/G0A/G0B/five production ADRs remain OPEN. Recommend Owner review exact graph/profile/read-back then separately assign P2-01; do not begin it. Read-only official dependency downloads occurred; no root remote write/push/PR/merge/RPC/fork/Anvil node/public deploy/sign/broadcast/TrustLaunch edit/Claude delegation. Only isolated test-EVM deployments/initialization; no v4 swap/LP/custom hook/oracle/dynamic-fee implementation. Final local commit/checksum/clean status in report, no self-reference here.
 
 ## 12. P0-01 Audit Context & References
 

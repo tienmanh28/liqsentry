@@ -3,7 +3,8 @@ src = "src"
 test = "test"
 out = "out"
 cache_path = "cache"
-libs = []
+libs = ["lib"]
+auto_detect_remappings = false
 solc = "0.8.26"
 auto_detect_solc = false
 evm_version = "cancun"
@@ -12,6 +13,12 @@ optimizer = true
 optimizer_runs = 200
 via_ir = false
 ffi = false
+# Keep the P1 Lab baseline; compile official v4 and its integration tests through IR.
+additional_compiler_profiles = [{ name = "v4", via_ir = true, optimizer_runs = 200 }]
+compilation_restrictions = [
+    { paths = "lib/v4-periphery/**", via_ir = true, optimizer_runs = 200 },
+    { paths = "test/integration/v4/**", via_ir = true, optimizer_runs = 200 },
+]
 
 [profile.default.fuzz]
 runs = 256
