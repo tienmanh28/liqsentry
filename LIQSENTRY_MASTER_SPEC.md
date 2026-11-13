@@ -1,15 +1,15 @@
 # LIQSENTRY — MASTER SPECIFICATION
 
-**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.16-DRAFT** · **Ngày cập nhật: 14/11/2026**\
+**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.17-DRAFT** · **Ngày cập nhật: 14/11/2026**\
 **Tên file cố định:** `LIQSENTRY_MASTER_SPEC.md`  
 **Project workspace đã kiểm tra:** `/home/tienm/blockchain/liqsentry`  
-**Trạng thái:** P2-03 local Anvil end-to-end (deploy→initialize→seed→approve→exact-in/out→receipts) PASS_CANDIDATE; chưa PositionManager/LP NFT/hook/oracle/public deployment, chưa Phase1 Owner acceptance/G0A/G0B hoặc production approval.
+**Trạng thái:** P2-04 clean-checkout/CI readiness LOCAL_READINESS_PASS_CANDIDATE (hosted CI NOT_RUN) trên nền P2-00..P2-03 PASS_CANDIDATE; chưa PositionManager/LP NFT/hook/oracle/public deployment, chưa Phase1 Owner acceptance/G0A/G0B hoặc production approval.
 
 > **QUY TẮC QUẢN LÝ TÀI LIỆU:** LiqSentry chỉ duy trì **một file đặc tả này**. Mỗi nhiệm vụ thiết kế P0-02, P0-03… cập nhật **đúng phần tương ứng trong file** (theo diff, version/changelog). **Không tạo thêm** `PRODUCT_REQUIREMENTS.md`, `ARCHITECTURE.md`, `THREAT_MODEL.md`, các file ADR riêng, v.v. Tài liệu cũ All-in-One v2.0 và bản PRD riêng được thay thế bằng nội dung hợp nhất này, không cần giữ trong thư mục dự án sau khi đã kiểm tra bản mới. Mã nguồn, CI YAML, `README.md`, `.env.example`, test và bằng chứng chạy tự động là **artifact kỹ thuật**, không phải bản đặc tả song song.
 
 ## PROJECT STATUS & AI HANDOFF
 
-**Checkpoint P2-03 — 14/11/2026 / 2.16-DRAFT (Claude; Codex có thể nhận lại từ Git + mục này + §11.16).** Anvil flow: `P203_PORT=<free port> script/local/p203_run.sh` (tự khởi node mới; STOP nếu port bận). Trước `forge test` phải chạy `FOUNDRY_PROFILE=permit2 forge build` (cần `.tools/solc-0.8.17` sha256-verified, §11.15). Đọc mục này trước; sau đó kiểm repository và các section liên quan.
+**Checkpoint P2-04 — 14/11/2026 / 2.17-DRAFT (Claude; Codex có thể nhận lại từ Git + mục này + §11.17).** Một lệnh tái lập: `script/ci/bootstrap.sh && script/ci/verify.sh` (Linux x86_64, Foundry 1.7.1; runner tự chọn port loopback trống). Trước `forge test` phải chạy `FOUNDRY_PROFILE=permit2 forge build` (cần `.tools/solc-0.8.17` sha256-verified, §11.15). Đọc mục này trước; sau đó kiểm repository và các section liên quan.
 Đây là shared project knowledge base cho Codex/Claude, không bộ nhớ chat và không thay Owner approval.
 
 ### Project identity
@@ -54,12 +54,13 @@
 | P2-00 Foundation | PASS_CANDIDATE official v4 initialize/state/ordering;12 tests preserved | §11.13 |
 | P2-01 Liquidity/settlement | PASS_CANDIDATE official v4 liquidity, exact-input, settlement negatives;22 tests preserved | §11.14 |
 | P2-02 Router/Permit2 | PASS_CANDIDATE official UniversalRouter+Permit2 exact-in/out;32 tests preserved | §11.15 |
-| P2-03 Current package | PASS_CANDIDATE local Anvil broadcast + receipts: 32 flow tx, 6 mined-reverted negatives, guarded seeder;3 new tests | §11.16 |
+| P2-03 Anvil receipts | PASS_CANDIDATE local Anvil broadcast + receipts, guarded seeder;3 tests preserved | §11.16 |
+| P2-04 Current package | LOCAL_READINESS_PASS_CANDIDATE: 2 clean checkouts, byte-identical artifacts, bootstrap/verify scripts, CI hardened; hosted CI NOT_RUN | §11.17 |
 
 - **DESIGNED:** requirements, architecture, threats, ADR recommendations, FE/BE contracts và planned tests.
 - **IMPLEMENTED:** P1 Lab math/swap/internal LP lifecycle; P2-00 official PoolManager/StateView + WETH18/MockUSDC6 no-hook initialization fixtures; P2-01 real modifyLiquidity + exact-input swaps via official test-only adapters and an explicit test-only settlement probe; P2-02 official UniversalRouter V4_SWAP + Permit2 AllowanceTransfer/signed permits exact-in/out (test fixtures only). No PosM LP NFT/custom hook/oracle/runtime app.
-- **TESTED:** P2-03 fmt/permit2-build/build +149 tests PASS each full run (146 preserved+3 seeder);15 fuzz properties256/1024; Anvil runner PASS (58 mined tx verified by receipts); all3 P1 stateful fixtures128×32 per full run PASS/0 unexpected reverts. Historical P1-04 extended evidence §11.12.
-- **OWNER_APPROVED:** explicit P2-00 limited official dependency/build/initialize/test/local commit P2-01 local liquidity/settlement and P2-02 local UniversalRouter/Permit2 integration and P2-03 local Anvil broadcast/receipts (Lab policy A) /local commit AUTHORIZED; chưa full Phase2/Phase1 Owner acceptance/G0A/G0B/five production ADR acceptance.
+- **TESTED:** P2-04 verify.sh PASS in workspace AND clean checkout (fresh HOME): fmt/permit2-build/build +149/0/0 default and fuzz-1024; Anvil E2E PASS; all3 P1 stateful fixtures128×32 per full run PASS/0 unexpected reverts. Historical P1-04 extended evidence §11.12.
+- **OWNER_APPROVED:** explicit P2-00 limited official dependency/build/initialize/test/local commit P2-01 local liquidity/settlement and P2-02 local UniversalRouter/Permit2 integration P2-03 local Anvil broadcast/receipts (Lab policy A) and P2-04 reproducibility/CI readiness/local commit AUTHORIZED; chưa full Phase2/Phase1 Owner acceptance/G0A/G0B/five production ADR acceptance.
 - **DEPLOYED:** in-process Foundry EVM (P2-00..02) AND fresh local Anvil chain 31337 (P2-03, disposable, receipts verified); no public/Sepolia/mainnet deployment, DB/API runtime.
 - Transaction state machine đã thiết kế không đồng nghĩa orchestration đã viết; scenario count không test PASS count.
 - Python arithmetic không Foundry unit/fuzz/integration hoặc chain receipt; source read không bytecode/runtime verification.
@@ -92,15 +93,15 @@
 
 ### Engineering evidence and Git checkpoint
 
-- Latest verified **completed-task commit trước P2-03:** `2f75f7b6bb07b198c53b3b2137568ffa0e212f8b` (P2-02; re-verified Master 2.15 SHA256, CLEAN tree, 146/0/0 rerun).
-- Verified entry branch `feat/p2-02-universal-router-permit2`; entry working tree CLEAN; no root remote; P2-03 chưa bắt đầu; local history từ baseline v2.3.
-- This work branch `feat/p2-03-anvil-receipts`; HEAD/working tree là mutable state, phải kiểm lại bằng Git khi nhận việc.
+- Latest verified **completed-task commit trước P2-04:** `bce4b6f44fd52379f1ddbbc2c9665ff534d7ebcb` (P2-03; re-verified Master 2.16 SHA256, CLEAN tree, 149/0/0 rerun).
+- Verified entry branch `feat/p2-03-anvil-receipts`; entry working tree CLEAN; no root remote; P2-04 chưa bắt đầu; local history từ baseline v2.3.
+- This work branch `chore/p2-04-ci-readiness`; HEAD/working tree là mutable state, phải kiểm lại bằng Git khi nhận việc.
 - Không nhúng current-file checksum hoặc hash commit đang tạo; exact completed commit/checksum ở final report/Git history.
 - Prior actual math: P0-05 reported20.103 assertions, P0-06 reported6.028; records §11.5/6, không tái gọi chúng runtime tests.
 - P0-07 actual checks: Markdown/preservation/scenario/type-range/Git; record §11.7; failed edit/cleanup recovery đã công khai.
-- P0-09 smoke build/tests ACTUALLY_EXECUTED; CI CONFIGURED_LOCALLY; GitHub-hosted CI NOT RUN/no remote. No Anvil node/DB/product integration/Uniswap execution.
-- Next recommendation: Owner reviews §11.14–§11.16 for a Phase 2 acceptance decision and production partial-fill/approval policy (ADR-0004); then separately assign Phase3 PositionManager/LP NFT. Phase1 walkthrough/acceptance remains OPEN.
-- P2-00..P2-03 staged authorizations (incl. Lab-only policy A) không approve G0A/G0B/production ADR/Phase1/full Phase2; hosted CI/independent review/price-impact API remain OPEN.
+- P0-09 smoke build/tests ACTUALLY_EXECUTED (historical). Current: CI CONFIGURED + local CI-equivalent PASS in a clean checkout (§11.17); GitHub-hosted CI NOT_RUN/no remote.
+- Next recommendation: Owner decides license (P204-L1) and publication privacy, creates a PRIVATE GitHub repo/remote and pushes to get the first hosted CI run; Owner Phase 2 acceptance review via §11.17 matrix and ADR-0004 policy; then separately assign Phase3 PositionManager/LP NFT. Phase1 walkthrough/acceptance remains OPEN.
+- P2-00..P2-04 staged authorizations (incl. Lab-only policy A) không approve G0A/G0B/production ADR/Phase1/full Phase2; hosted CI/independent review/price-impact API remain OPEN.
 
 ### Codex/Claude receive → execute → handoff
 
@@ -189,6 +190,7 @@
 | 14/11/2026 | **v2.14-DRAFT** | P2-01 (Claude handoff from Codex): real official PoolManager liquidity, exact-input WETH↔MockUSDC both orderings, explicit sync/transfer/settle/take probe + rejected settlement modes, independent reference + Python golden vectors, 22 integration tests +92 preserved; handoff/§11.2/§11.14 | PASS_CANDIDATE local test EVM; no Router/Permit2/LP NFT/exact-output/full Phase2 acceptance |
 | 14/11/2026 | **v2.15-DRAFT** | P2-02: pinned official UniversalRouter 2.1.2 (+v2/v3-core npm-verified sources), Permit2 built with checksum-verified solc 0.8.17 (canonical bytecode reproduced), V4_SWAP exact-in/out both orderings/directions, slippage/deadline/two-layer approvals/signed permits/SignatureTransfer, P201-O1..O3 dispositions, 32 tests +114 preserved; handoff/§11.2/§11.15 | PASS_CANDIDATE local test EVM; partial-fill policy/ADR-0004 Owner OPEN; no PosM/public deployment |
 | 14/11/2026 | **v2.16-DRAFT** | P2-03: fresh local Anvil (own node, busy-port STOP, unlocked dev accounts, no keys), Foundry broadcast of official stack + guarded Lab seeder, 32 flow tx + 6 mined-reverted negatives verified by receipts/historical state/bytecode, Lab policy A on-chain, wrong-chain/recipient pre-broadcast rejection, CI step; handoff/§11.2/§11.16 | PASS_CANDIDATE local only; ADR-0004/Phase2 acceptance Owner OPEN |
+| 14/11/2026 | **v2.17-DRAFT** | P2-04: two clean checkouts (fresh HOME, Git-history clones), byte-identical artifacts, script/ci/bootstrap.sh + verify.sh, runner free-port selection, CI hardened (45 min, concurrency, fuzz-1024, gates), history secret scan, license inventory, Phase 2 acceptance matrix; handoff/§11.2/§11.17 | LOCAL_READINESS_PASS_CANDIDATE; hosted CI NOT_RUN; Phase2 NOT OWNER_ACCEPTED |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
@@ -3973,9 +3975,9 @@ P0-08 self-assessment covers handoff fields/protocol, eight-task matrix, separat
 | B07-D01..04 | Confirmation/recovery/retention, operational bounds, dependency pins và attribution/cursor policy §9.11 | OPEN / OWNER_DECISION_REQUIRED; no runtime proof |
 | A08-01..05 | Lab/gate/toolchain/install/CI/acceptance §10.3 | P0-09 explicitly AUTHORIZED limited smoke source/install/local CI; remaining gate/Phase1/ADR choices OPEN |
 
-### 11.2 Checkpoint thực tế (cập nhật P2-03 ngày 14/11/2026)
+### 11.2 Checkpoint thực tế (cập nhật P2-04 ngày 14/11/2026)
 
-Workspace/Git đã được Codex kiểm tra trực tiếp trong P2-00 và khớp exact P1-04 checkpoint; các nhận định lịch sử về P0-01 giữ theo báo cáo do Owner chuyển, không tuyên bố đã đọc review Claude mới. P0-03..P0-08 là design candidates, không là Owner sign-off. §11.3..11.5 giữ nguyên checkpoint lịch sử; P0-06 record tại §11.6, P0-07 record tại §11.7; P0-08 summary ở §10; P0-09 evidence tại §11.8; P1-01 evidence tại §11.9; P1-02 historical evidence tại §11.10; P1-03 historical evidence tại §11.11; P1-04 historical evidence tại §11.12; P2-00 historical evidence tại §11.13; P2-01 historical evidence tại §11.14; P2-02 historical evidence tại §11.15; P2-03 current evidence tại §11.16. P2-01 preflight do Claude kiểm trực tiếp: workspace/Git khớp exact P2-00 checkpoint trước mọi sửa đổi.
+Workspace/Git đã được Codex kiểm tra trực tiếp trong P2-00 và khớp exact P1-04 checkpoint; các nhận định lịch sử về P0-01 giữ theo báo cáo do Owner chuyển, không tuyên bố đã đọc review Claude mới. P0-03..P0-08 là design candidates, không là Owner sign-off. §11.3..11.5 giữ nguyên checkpoint lịch sử; P0-06 record tại §11.6, P0-07 record tại §11.7; P0-08 summary ở §10; P0-09 evidence tại §11.8; P1-01 evidence tại §11.9; P1-02 historical evidence tại §11.10; P1-03 historical evidence tại §11.11; P1-04 historical evidence tại §11.12; P2-00 historical evidence tại §11.13; P2-01 historical evidence tại §11.14; P2-02 historical evidence tại §11.15; P2-03 historical evidence tại §11.16; P2-04 current evidence + Phase 2 acceptance matrix tại §11.17. P2-01 preflight do Claude kiểm trực tiếp: workspace/Git khớp exact P2-00 checkpoint trước mọi sửa đổi.
 
 | Mốc | Trạng thái | Căn cứ |
 |---|---|---|
@@ -3991,11 +3993,11 @@ Workspace/Git đã được Codex kiểm tra trực tiếp trong P2-00 và khớ
 | P0-10 | NOT EXECUTED | Independent review/Owner disposition chưa thực hiện |
 | G0A | NOT APPROVED | Chưa có sign-off |
 | G0B | G0B_PASS_CANDIDATE (Lab foundation only); NOT OWNER_APPROVED | Actual smoke evidence §11.8; full/product integration and remote CI chưa proven |
-| Git repository | **LOCAL REPOSITORY WITH FOUNDRY SMOKE**, P0-05..08 docs permissions và P0-09 scoped implementation | Baseline main 9306b75d18ceacfc37ace0d0fe5327cf5bf607a4; P2-00 branch feat/p2-00-v4-integration-foundation từ3be57177ea1ef27cd7fd09c8b5bc79265b8de67a; P2-01 branch feat/p2-01-v4-liquidity-swap từ d89f64c2dd9e57069d3f77be7358ae23fbbb607e; P2-02 branch feat/p2-02-universal-router-permit2 từ e7cd75d1b516a8400ea080d46e3d67e1e67be0af; P2-03 branch feat/p2-03-anvil-receipts từ 2f75f7b6bb07b198c53b3b2137568ffa0e212f8b; final HEAD/status trong báo cáo P2-03; no remote |
+| Git repository | **LOCAL REPOSITORY WITH FOUNDRY SMOKE**, P0-05..08 docs permissions và P0-09 scoped implementation | Baseline main 9306b75d18ceacfc37ace0d0fe5327cf5bf607a4; P2-00 branch feat/p2-00-v4-integration-foundation từ3be57177ea1ef27cd7fd09c8b5bc79265b8de67a; P2-01 branch feat/p2-01-v4-liquidity-swap từ d89f64c2dd9e57069d3f77be7358ae23fbbb607e; P2-02 branch feat/p2-02-universal-router-permit2 từ e7cd75d1b516a8400ea080d46e3d67e1e67be0af; P2-03 branch feat/p2-03-anvil-receipts từ 2f75f7b6bb07b198c53b3b2137568ffa0e212f8b; P2-04 branch chore/p2-04-ci-readiness từ bce4b6f44fd52379f1ddbbc2c9665ff534d7ebcb; final HEAD/status trong báo cáo P2-04; no remote |
 | On-chain deployments / tests | Local Anvil only (P2-03, disposable chain 31337, receipts verified); no public deployment | §11.16; no Sepolia/mainnet/GitHub CI |
 | Phase 0 | IN PROGRESS | P0-01 audit, P0-02 DRAFT, P0-03..P0-08 design candidates; G0A/G0B chưa duyệt |
 | Phase 1 | ENGINEERING PASS_CANDIDATE — NOT OWNER_APPROVED | P1-04 review/real stateful harness/security regression/gas evidence §11.12; Owner walkthrough/acceptance pending |
-| Phase 2 | P2-00..P2-03 PASS_CANDIDATE — NOT OWNER_APPROVED | Initialize §11.13; liquidity/settlement §11.14; Router+Permit2 §11.15; local Anvil receipts §11.16; no public deployment |
+| Phase 2 | P2-00..P2-04 engineering PASS_CANDIDATE/LOCAL_READINESS — NOT OWNER_ACCEPTED | Matrix §11.17; hosted CI NOT_RUN; no public deployment |
 | Phase 3 | NOT STARTED | Chưa có LP implementation/tests |
 | Phase 4 | NOT STARTED | Chưa có custom hook/oracle implementation/tests |
 | Phase 5 | NOT STARTED | Chưa có frontend implementation/E2E |
@@ -4237,6 +4239,38 @@ forge test -vv
 - **CI readiness (configured, hosted NOT RUN, no remote):** existing steps init submodules/verify both solc checksums/build Permit2/build/test; new step runs p203_run.sh (needs anvil/cast from foundry-toolchain v1.7.1, python3, free loopback 8545/8546).
 - **Limits:** local Anvil only — not public-chain readiness (no real gas market, mempool, reorg, MEV, RPC trust, wallet UX, explorer verification); fixtures are MockUSDC/Solmate WETH at a fixture price; seeded liquidity permanently locked by design; no PositionManager/LP NFT/hook/oracle/dynamic fee/Quoter/signed-permit-on-Anvil/reorg tests.
 - **Disposition/stop:** P2-03 PASS_CANDIDATE. OPEN for Owner: ADR-0001..0005 (incl. production partial-fill policy and approval UX defaults), Phase1 and full Phase2 acceptance, G0A/G0B. Recommend Owner Phase 2 review/acceptance decision, then separately assign Phase3 PositionManager/LP NFT. No push/PR/merge, public RPC, Sepolia/mainnet, real wallet or TrustLaunch action. Final commit/checksum in task report.
+
+### 11.17 P2-04 Clean checkout, reproducible build & GitHub CI readiness — LOCAL_READINESS_PASS_CANDIDATE
+
+- **Authority/preflight:** Owner assigned P2-04 (reproducibility/CI/security readiness only; no DeFi features, remote, push or deploy). Entry verified: feat/p2-03-anvil-receipts, HEAD bce4b6f44fd52379f1ddbbc2c9665ff534d7ebcb, Master 2.16-DRAFT SHA256 a23fc50948823d098d01e2caa7385a2ec28311c08ac27d00f2f40da335c32d0e, CLEAN, no remote; baseline 149/0/0. Branch chore/p2-04-ci-readiness.
+- **Clean checkout #1 (as-is, bce4b6f):** `git clone --no-local` from Git history into a temp dir outside the repo (no out/cache/.tools copied), submodules fetched fresh from GitHub, fresh HOME (no svm cache/global Foundry config), FOUNDRY_OFFLINE=true, compilers fetched + SHA-256-checked: fmt PASS, Permit2 build PASS, main build PASS (cold 130 s), 149/0/0; Anvil runner PASS with explicit port. Byte-identical creation+runtime bytecode (incl. metadata) vs workspace for Permit2, PoolManager, UniversalRouter, StateView, LocalLiquiditySeeder, Lab ConstantProductPool, WETH, MockUSDC. Workspace svm solc 0.8.26 binary is identical (d5f23436…) to the pinned one.
+- **Findings and fixes (all reproducibility/DX, no product code change):** P204-F1 Low — no committed, single bootstrap: `.tools/` is ignored, so a fresh clone needed CI-YAML-only steps → `script/ci/bootstrap.sh` (exact gitlink closure, fails on drift/missing repo; Foundry 1.7.1/4072e487 check; solc 0.8.26/0.8.17 from solc-bin d0728e01 with SHA-256; linux-amd64 only, else STOP). P204-F2 Low — local builds used the svm-cached compiler rather than the verified binary → `script/ci/verify.sh` forces FOUNDRY_SOLC=.tools/* and FOUNDRY_OFFLINE. P204-F3 Low — runner default port 8545 STOPs where another project's node runs → when P203_PORT is unset, runner picks the first free loopback pair from 8545 (still never reuses/kills; explicit busy port still STOPs); verified it skipped GovVote's 8545. P204-F4 Medium (CI) — 10-minute job limit vs ~130 s cold viaIR build + 2 test runs + E2E on 4-vCPU hosted runners → 45 min. P204-F5 Low — CI lacked the 1024-run fuzz pass and test-summary gates → added; plus concurrency group. P204-F6 Low — `out-ci/` added to .gitignore.
+- **CI workflow (configured, hosted NOT_RUN):** single job `verify` on ubuntu-24.04, permissions contents:read, concurrency cancel-in-progress, actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 (= tag v6.1.0, verified via ls-remote) with persist-credentials false and submodules false, foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf (= tag v1.9.2) Foundry v1.7.1, then `script/ci/bootstrap.sh` and `script/ci/verify.sh` (set -euo pipefail; tee under pipefail). No continue-on-error, no secrets, no pull_request_target, no deploy, no artifact upload, no dependency cache. verify.sh order: tracked-file hygiene/secret scan → toolchain/forge config → fmt → Permit2 build (solc 0.8.17) → main build → forge test -vv → forge test -vv --fuzz-runs 1024 (each gated on "0 failed, 0 skipped") → Anvil E2E (P203_VERIFY: PASS required). Gate negatives proven in a clean clone: tracked .env, `PRIVATE_KEY=…`, 32-byte hex literal in script/ (exit 2), and fake 1-failed / 1-skipped summaries (exit 4). Residual: foundry-toolchain downloads Foundry release binaries (version/commit checked, binary SHA not pinned); hosted network/runner behaviour unproven until a real run.
+- **Clean checkout #2 (ee37ebc, CI-equivalent):** fresh clone without submodules, fresh HOME, no FOUNDRY_* env, exactly `script/ci/bootstrap.sh` (PASS, 45 s: 10 pinned repos + both compilers) then `script/ci/verify.sh` (PASS, 145 s): hygiene PASS, fmt PASS, Permit2 + main build PASS, 149/0/0 default and 149/0/0 fuzz-1024, 3 P1 invariant fixtures 128×32 = 4096 calls each per run with 0 unexpected reverts, Anvil E2E on auto-selected 127.0.0.1:8547 (wrong-chain probe 8548) P203_VERIFY PASS (32 flow tx + 6 mined-reverted negatives + pre-broadcast rejections). Clone stayed clean; GovVote node on 8545 untouched (no process outside the runner's own PIDs was signalled).
+- **Dependency integrity:** gitlinks = pins: v4-periphery 545a5d2a, v4-core 59d3ecf5, Permit2 cc56ad0f, core Solmate 4b47a190, OZ dbb6104c (= Release v5.0.2, identical to npm 5.0.2), UniversalRouter 802fe4c1 (tag 2.1.2), UR Solmate 8d910d87, UR v3-periphery b325bb09, v2-core 4dd59067 (v1.0.1, identical to npm), v3-core e3589b19 (v1.0.0, npm files identical); unused nested gitlinks (forge-std, gas-snapshot, UR's duplicate periphery/permit2, OZ's nested repos) intentionally not initialized. Remapping contexts unchanged (UR/Permit2 → Solmate 8d910d87). No floating versions.
+- **License inventory (facts only, no legal conclusion):** v4-core licenses/ (BUSL-1.1 PoolManager + MIT libraries), v4-periphery MIT, Permit2 MIT, OZ MIT, UniversalRouter GPL-3.0-or-later, v3-periphery GPL-2.0-or-later, v2-core GPL-3.0 LICENSE, v3-core BUSL-1.1 LICENSE (interfaces GPL-2.0-or-later), Solmate AGPL-3.0-only, upstream PoolSwapTest/PoolModifyLiquidityTest UNLICENSED test code. All 24 LiqSentry .sol files declare MIT while compiling against GPL/AGPL/BUSL sources; root has NO LICENSE file. Dependencies are referenced as gitlinks (upstream notices stay in their repos). License choice/compatibility = Owner decision (P204-L1, OPEN).
+- **Security review before GitHub:** all 14 commits / 15 branches, all non-lib history patches and tracked files scanned: no private keys (incl. Anvil default key literals), mnemonics, `PRIVATE_KEY=`/API keys, Infura/Alchemy/GitHub/AWS/Slack tokens, PEM keys, .env, broadcast/cache/out/.tools or binary blobs ever committed (largest non-lib blob = this Master). The only 32-byte hex in tracked non-lib files is the public fuzz seed in foundry.toml. "mnemonic" occurrences are policy statements. Publication notes for Owner (not secrets): this Master contains the local workspace path and names of other local projects (GovVote/TrustLaunch) and AI-workflow history; Git commit metadata contains the author's name/email — decide before making the repository public. No history rewrite performed or needed.
+- **Phase 2 engineering acceptance matrix (status per evidence; Owner acceptance NOT given):**
+
+| Item | Status | Evidence |
+|---|---|---|
+| Official v4 foundation (pins/profiles/initialize/StateView) | PASS_CANDIDATE | §11.13; clean checkout reproduces |
+| Liquidity integration (real modifyLiquidity, settlement) | PASS_CANDIDATE | §11.14; Lab seeder §11.16 |
+| Exact-input swaps (both directions/orderings) | PASS_CANDIDATE | §11.14/§11.15 in-process; §11.16 mined receipts |
+| Exact-output swaps | PASS_CANDIDATE | §11.15 in-process; §11.16 mined receipts |
+| Permit2 (official 0.8.17 build, AllowanceTransfer/SignatureTransfer) | PASS_CANDIDATE | §11.15; canonical bytecode reproduction; signed permits in-process only |
+| Universal Router 2.1.2 V4_SWAP | PASS_CANDIDATE | §11.15/§11.16; non-v4 commands NOT verified |
+| Partial-fill Lab policy A (fixed SETTLE) | PASS_CANDIDATE (Lab only) | §11.15/§11.16; production policy/ADR-0004 OPEN |
+| Anvil receipts | PASS_CANDIDATE | §11.16; reproduced in clean checkout #2 |
+| Security negative tests | PASS_CANDIDATE | §11.14–§11.16; self-review only, no audit |
+| Dependency reproducibility | PASS | gitlinks/npm/solc checksums; byte-identical artifacts across checkouts |
+| Clean checkout | PASS | #1 and #2 above |
+| Local CI-equivalent verification | PASS | verify.sh in workspace and clean checkout #2 |
+| GitHub-hosted CI | NOT_RUN | no remote; never executed on GitHub |
+
+  The Lab full-input-or-revert policy is NOT an approved production decision. Phase 2 is NOT OWNER_ACCEPTED; G0A/G0B and ADR-0001..0005 unchanged (PROPOSED/OPEN).
+- **Reproduce (Codex/engineer):** `git clone … && cd liqsentry && script/ci/bootstrap.sh && script/ci/verify.sh` (Linux x86_64, Foundry 1.7.1, python3, curl, network to GitHub/raw.githubusercontent.com for first bootstrap). Optional `P203_PORT=<port>` pins the Anvil port.
+- **Disposition/stop:** P2-04 LOCAL_READINESS_PASS_CANDIDATE; hosted CI NOT_RUN. Recommended next: Owner decides license (P204-L1), publication privacy of the Master/commit metadata, then creates a PRIVATE GitHub repo, adds the remote and pushes this branch to obtain the first hosted run (Owner action); then Owner Phase 2 acceptance review. No Phase 3, remote, push, PR, public RPC, deployment, real wallet, or GovVote/TrustLaunch action taken.
 
 ## 12. P0-01 Audit Context & References
 
