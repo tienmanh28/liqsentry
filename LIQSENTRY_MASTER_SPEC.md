@@ -1,6 +1,6 @@
 # LIQSENTRY — MASTER SPECIFICATION
 
-**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.5-DRAFT** · **Ngày cập nhật: 13/11/2026**\
+**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.6-DRAFT** · **Ngày cập nhật: 13/11/2026**\
 **Tên file cố định:** `LIQSENTRY_MASTER_SPEC.md`  
 **Project workspace đã kiểm tra:** `/home/tienm/blockchain/liqsentry`  
 **Trạng thái:** Thiết kế đang hoàn thiện; **chưa phê duyệt G0A/G0B**, chưa có bằng chứng triển khai code.
@@ -40,7 +40,7 @@
 | **§6** | P0-03 — System Architecture and Trust Boundaries | **PASS_CANDIDATE ở mức thiết kế — chờ Owner review; decisions còn OPEN** |
 | **§7** | P0-04 — Threat Model, Known Limitations, Adversarial Test Plan | **PASS_CANDIDATE ở mức thiết kế — chờ Owner review; chưa executable tests** |
 | **§8** | P0-05 — ADR 0001..0005 và implementation readiness | **PASS_CANDIDATE thiết kế; cả năm ADR PROPOSED, Owner decisions OPEN; chưa build/runtime proof** |
-| **§9** | P0-07 — API, Database, Indexer Model | Chưa đặc tả chi tiết / TODO |
+| **§9** | P0-07 — Backend, canonical indexer, PostgreSQL, read-only API | PASS_CANDIDATE design / Owner review pending; 32 scenarios NOT RUN |
 | **§10** | P0-08 — Test Strategy & Traceability | Chưa đặc tả chi tiết / TODO |
 | **§11** | Decision Register & Phase Status | Mở, chưa được phê duyệt |
 | **§12** | Thông tin lưu trữ P0-01 và nguồn tham khảo | P0-01 có hai báo cáo độc lập; chưa có Owner sign-off |
@@ -55,6 +55,7 @@
 | 13/11/2026 | **v2.3-DRAFT** | P0-04: thay placeholder §7 bằng asset/actor/boundary model, 48 threats, 37 adversarial scenarios (36 baseline + 1 conditional), severity/evidence rubric, ba phản ví dụ định lượng, A/B analysis, assumptions/limitations, security traceability và SEC-O queue; cập nhật header/§0/§11 metadata. Giữ nguyên nội dung P0-02/P0-03 và ADR history | **PASS_CANDIDATE / Owner review pending; application tests NOT RUN; chưa G0A/G0B** |
 | 13/11/2026 | **v2.4-DRAFT** | P0-05: tích hợp năm ADR PROPOSED tại §8, source compatibility/profile matrix, exact math/domain/boundary vectors, A/B guard và A/B/C fee analysis, Router/approval/settlement invariants, conceptual manifest và toàn bộ security/FR/FE/decision mappings; readiness bảy phases. Tạo local baseline Git checkpoint theo quyền task; cập nhật §0/§11, sửa duy nhất pipe escape cũ ở bảng §3.D | **PASS_CANDIDATE design / Owner review pending; no ADR ACCEPTED; no dependency/build/deploy; G0A/G0B chưa approved** |
 | 13/11/2026 | **v2.5-DRAFT** | P0-06: bổ sung §3.L frontend engineering/transaction UX, official dependency candidates/peer constraints, 8 existing route mappings, exact-in/out, two-layer approval/15-state tx lifecycle, LP/precision/errors/cache, 44 meaningful test scenarios, readiness/handoff và Owner queue. Bảo toàn §3.A..K và P0-02..05; cập nhật header/§0/§11, local documentation branch/commit theo quyền task | **PASS_CANDIDATE design / Owner review pending; all application tests NOT RUN; no ADR ACCEPTED; no scaffold/install/runtime/deploy; G0A/G0B chưa approved** |
+| 13/11/2026 | **v2.6-DRAFT** | P0-07: thay §9 placeholder bằng components/events/identity/sync/reorg/schema/projections/API/FE/security/operations, 32 scenarios và handoff; giữ nguyên §1..8/§10/§12, cập nhật §0/§11 và local docs checkpoint | PASS_CANDIDATE design; Owner decisions OPEN, no runtime proof |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
@@ -3506,13 +3507,230 @@ Owner approval phải nêu option/config/residual risk/phase áp dụng; có th�
 
 **P0-05 assessment:** PASS_CANDIDATE cho ADR/readiness **design deliverable** sau document validation; Owner/independent review pending. Build, executable security/financial tests, verified runtime graph và implementation acceptance vẫn thiếu; design freeze chưa Owner phê duyệt. Dừng sau báo cáo, chờ Owner nghiệm thu/quyết định, không thực hiện task tiếp theo.
 
-## 9. P0-07 — API / Database / Indexer Contract (PENDING DESIGN)
+## 9. P0-07 — Backend, Blockchain Indexer & Read-only API
 
-**Trạng thái:** `NOT SPECIFIED / NOT APPROVED`.
+**Revision:** P0-07 / **2.6-DRAFT** / 13/11/2026. **PASS_CANDIDATE design / OWNER_REVIEW_PENDING**, không runtime verified. Chương này cụ thể hóa §6.9, TH-032..039 và §3.L; không thay PRD, ADR hoặc FE policy. Một Node.js service với worker/API modules và PostgreSQL, một configured environment Anvil hoặc Sepolia mỗi instance, một supported product PoolKey; không distributed microservices/multi-chain routing. Backend không signer/custody/sign/send endpoint. Toàn bộ P07-T scenarios **TO_BUILD_IN_P6 / NOT RUN**.
 
-Đặc tả endpoint (URI, filters, request, response, error, pagination, staleness, source), JSON raw amounts decimal strings, schema/indexes, event mapping đúng nguồn, tx sender khác wallet trader, LP NFT owner/operator, duplicate event, canonical blocks and rollback, Anvil reset/replay và deep-reorg recovery. Các API chỉ là read model; DB không có quyền giao dịch. Không bịa USD metrics với MockUSDC.
+### 9.1 Components và boundaries
 
-**Exit:** schemas có fixture, provenance của từng trường, failure scenarios và Owner acceptance.
+Các component IDs là module boundaries trong `services/indexer` tương lai, chưa tạo source. Output luôn có deployment/block context. Test IDs ở §9.10; dependencies nội bộ là thứ tự gọi, không services riêng.
+
+| Component | Responsibility; input → output; dependencies | Failure/security boundary → recovery; tests |
+|---|---|---|
+| B01 Network Configuration | Approved chain/environment/RPC policy → immutable validated context | Wrong chain/reset → stop, không auto switch; T01/02/20 |
+| B02 Manifest Loader | §8.5.3 artifact/address/ABI/start blocks → indexed contracts/full key; depends B01 | Wrong code/ABI/key/start → blocked startup; API không override; T03/04 |
+| B03 Chain RPC Client | B01 endpoints + bounded requests → headers/logs/receipts/reads | Timeout/429/inconsistent source → bounded retry hoặc DEGRADED, no signing; T09/10/21 |
+| B04 Block Synchronizer | Manifest/checkpoint/head → ordered contiguous work batches; B02/03 | Missing blocks/head regression → no checkpoint advance, reconcile; T01/08/11 |
+| B05 Log Fetcher | Addresses/topics/from/to → complete bounded candidate corpus; B03 | Limit/truncation/missing response IDs → split/retry/quarantine; T08/09/22 |
+| B06 Event Decoder | Raw emitter/topics/data + exact ABI digest → typed event/error; B02 | Unexpected emitter/shape/overflow → quarantine block, not silently skip relevant event; T03/04 |
+| B07 Canonical Chain Tracker | Headers/parent links → canonical membership/ancestry; B03/DB | Same-height hash change → B08; T14/15/16 |
+| B08 Reorg Detector | New branch/checkpoint/retained hashes → common ancestor/recovery plan | Unknown/deep ancestor → RESYNC_REQUIRED; no guessed branch; T14..17/21 |
+| B09 Event Processor | Sorted typed events + receipts → facts/role associations; B06/07 | Ambiguous joins → UNKNOWN; malformed source → quarantine; T06/07/18/19 |
+| B10 Projection Engine | Canonical facts + version → deterministic positions/activity/metrics | Duplicate/mismatched L/owner → rebuild or degraded, no fake totals; T05/17/23 |
+| B11 PostgreSQL Persistence | B09/10 mutations + block coverage → atomic commit/checkpoint | Single writer lock, FK/check constraints; rollback failed transaction/reconnect; T12/13/24 |
+| B12 API Server | Strict scoped GET queries → snapshot envelope/cursor/error; B11 | SQL injection/query budget/schema error → controlled response; no write authority; T25..28 |
+| B13 Health/Sync Monitoring | Worker/DB/RPC observations → liveness/readiness/lag/error metrics | No secret URLs; unavailable head ≠ lag0; T29/30/32 |
+
+One worker per deployment obtains PostgreSQL session advisory lock on a dedicated connection; reconnect loses lock, stop writes and reacquire/re-read checkpoint before processing. Transaction row lock/CAS checkpoint prevents stale batch commits. API uses separate read-only DB role/pool; writer restricted to its schema, migrations future separate operator role. No Kafka/Redis/Kubernetes required.
+
+### 9.2 Verified event sources and limitations
+
+**SOURCE_VERIFIED on 13/11/2026**, not deployed ABI/runtime verified: official [IPoolManager at core pin](https://github.com/Uniswap/v4-core/blob/59d3ecf53afa9264a16bba0e38f4c5d2231f80bc/src/interfaces/IPoolManager.sol), [IPositionManager at periphery pin](https://github.com/Uniswap/v4-periphery/blob/545a5d2a87228167edde48f3b9eda122d1e3c4d6/src/interfaces/IPositionManager.sol), [PositionManager emission paths](https://github.com/Uniswap/v4-periphery/blob/545a5d2a87228167edde48f3b9eda122d1e3c4d6/src/PositionManager.sol). P0-05 graph retained. ERC-721 signatures/topics are [standard verified](https://eips.ethereum.org/EIPS/eip-721); exact inherited artifact/emission behavior still requires compiled ABI+P3 fixture. Custom hook telemetry remains future artifact, never invented here.
+
+Signatures below use canonical ABI types (PoolId=bytes32, Currency/IHooks=address); topic0=keccak256(signature), nonanonymous. Numeric topic hashes must be generated/roundtripped from future verified ABI, not copied from unrelated release.
+
+| Source / signature | Indexed fields after topic0 | Data fields / association / interpretation |
+|---|---|---|
+| PoolManager `Initialize(bytes32,address,address,uint24,int24,address,uint160,int24)` | id,currency0,currency1 | fee,tickSpacing,hooks,sqrtPriceX96,tick; recompute full PoolKey/Id and match approved product |
+| PoolManager `Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)` | id,sender | amount0,amount1,post sqrtPriceX96,active liquidity,tick,total fee; sender immediate caller, not wallet; fee not necessarily LP override |
+| PoolManager `ModifyLiquidity(bytes32,address,int24,int24,int256,bytes32)` | id,sender | lower,upper,deltaL,salt; sender typically PosM, not NFT owner; no principal/fee token amounts |
+| PoolManager `Donate(bytes32,address,uint256,uint256)` | id,sender | amount0,amount1; changes fee-growth context, never swap volume or ordinary LP fee revenue proof |
+| PosM `ModifyPosition(bytes32,address,int24,int24,int256,bytes32)` | id,sender | lower,upper,deltaL,salt; source emits locker via msgSender after manager modify; caller can be contract/operator, not automatically NFT owner or beneficiary |
+| PosM ERC-721 `Transfer(address,address,uint256)` | from,to,tokenId | Mint from zero, burn to zero, otherwise ownership change; emitter distinguishes ERC-20 Transfer; tokenId topic mandatory |
+| PosM ERC-721 `Approval(address,address,uint256)` | owner,approved,tokenId | Optional informational auth history, not asset transfer; transfer clears token approval per standard |
+| PosM ERC-721 `ApprovalForAll(address,address,bool)` | owner,operator | approved bool in data; informational, must re-read runtime auth before FE mutation |
+| Allowlisted token ERC-20 `Transfer(address,address,uint256)` | from,to | value in data, receipt-scoped settlement evidence; same topic0 as NFT Transfer but different indexed layout/emitter; no universal trade attribution |
+
+Pool events filter emitter+id; PosM Transfer has no poolId: discover tokenIds across configured PosM from deployment start, correlate salt=bytes32(tokenId), validate full key/range via source-consistent reads. Nonproduct positions are discovery-only then excluded, not automatically product positions. Missing archive read cannot become poolId guess. All relevant receipt logs ordered by blockNumber/transactionIndex/logIndex; core event and PosM mirror are **two facts for one operation**, do not sum both deltaL. Multiple modifies/swaps per receipt require occurrence-level association; same ranges alone insufficient.
+
+Successful receipt/log membership establishes facts under RPC trust. Failed receipts have no persisted execution logs; global failed/rejected trade counts unsupported. GuardEvaluated proposed in §6.8 is NOT an existing event; no dependency on it. Indexer does not count Quoter eth_call outputs as events.
+
+### 9.3 Identity, idempotency and transaction attribution
+
+Database namespace D=(chainId,genesis/session fingerprint,deploymentId,manifest revision). Network chainId alone insufficient for Anvil reset. Event occurrence key **(D,blockHash,logIndex)**; retain txHash,txIndex,blockNumber,emitter,topics/data. Ethereum logIndex is block-wide, so emitter not needed in PK but must match payload on duplicate. Duplicate same key/different payload → inconsistency, stop/quarantine; never ON CONFLICT overwrite. Transaction identity=(D,txHash); inclusion=(D,blockHash,txHash), separate because same tx may reappear in another block/logIndex. Block membership=(D,height,hash), at most one canonical hash per height via partial unique constraint.
+
+Projection key=(projectionGeneration,occurrenceKey); unique for each normalized event. Reappearance creates new occurrence, old retained orphaned and excluded. Reorg changes datasetRevision; API rows identify occurrence, not txHash alone. Pool key includes D,manager,poolId. PosM NFT key=(D,PosM,tokenId); core key=(manager,poolId,PosM,ticks,salt), not NFT owner.
+
+Role record stores role/address nullable, evidence occurrence/receipt/read/call digest, method and VERIFIED/DERIVED/UNKNOWN. Preserve eventSender,transactionFrom,locker/operator,NFT ownerAtEvent,recipient/beneficiary separately. tx.from is initiator at transaction layer, can be smart wallet/bundler. Actual beneficiary requires supported decoded request+receipt-scoped transfer mapping; ambiguous multi-action net transfers → UNKNOWN/UNATTRIBUTED. No user-submitted intent is verified chain fact.
+
+NFT inventory: replay all relevant Transfer in order from deployment; mint records owner, transfer verifies previous owner when known, burn ends ownership interval. Missing prefix means ownerAtEvent unknown; historical end-of-block ownerOf validates only end-state, not earlier owner in same block. Mint pool/range mapping may need full receipt+PosM reads before burn; if mint+burn same block deletes read state, use unique verified core/PosM salt/key correlation; unresolved remains unknown. OwnerOf revert with missing RPC proof is not burn proof. Increase/decrease/collect do not transfer NFT; zero delta is poke/collect candidate, classify `COLLECT` only with supported decoded action evidence. Empty burn may emit Transfer without ModifyPosition; do not require mirror for every burn. Core direct LP not owned by PosM remains non-NFT liquidity, no fabricated tokenId.
+
+Approval events optional history; FE never authorizes from DB. Operator relation at execution must be reconstructed in order or read current on-chain for new actions. Caller beneficiary under §8.4 proposed UI is caller, not necessarily owner; external calls may use different recipients, preserve unknown rather than applying app restriction globally.
+
+### 9.4 Synchronization algorithm and bounded policies
+
+1. Validate approved manifest, chainId/genesis/session, expected manager/PosM/token code/links/ABI digests/start blocks; runtime drift→BLOCKED_CONFIG. No automatic new deployment adoption.
+2. Connect DB, acquire writer lock, validate schema/projection/config generation, load committed checkpoint (height/hash/coverage/revision). Initial start S=min relevant deployments; need anchor header S−1 when S>0; store genesis anchor for S=0. Contracts only decoded at/after their individual start.
+3. Read head H/hash and confirmation policy C_IDX. Target=max admissible height H−C_IDX; if below S wait. C_IDX is lag policy, not consensus finality; missing approved policy blocks normal ready status.
+4. Before each batch verify checkpoint hash/ancestry and head regression; invoke reorg procedure if mismatch. Capture parent-linked headers for bounded [I+1,min(target,I+B)]. Include empty blocks; coverage is required even with no matching logs.
+5. Fetch per-contract bounded getLogs queries, correlate JSON-RPC batch response IDs, not array position. No partial block commit. Sort/dedup full candidate set; validate hashes/heights/tx ordering/emitter/topic layout/id/numeric bounds. Fetch relevant receipts/transactions and verify receipt block/hash/log membership/status; relevant missing receipt stalls block.
+6. Limits/timeouts cause split block range/address filters; failed half never marks whole range complete. At one-block overflow require receipt-based supported retrieval or explicit DEGRADED, not skip. Valid-looking omitted logs cannot always be detected from a single RPC: compare known receipt corpora/independent approved source, retain completeness trust limitation. Header consistency alone not proof logs complete.
+7. Decode known relevant events; unknown relevant signature after ABI change quarantines block. Unrelated known topics/emitter/pools intentionally excluded with coverage policy recorded. Never silently discard malformed supported-pool data.
+8. Recheck branch headers at end; perform RPC outside short DB transaction. BEGIN; lock checkpoint row, require expected height/hash/revision; insert immutable headers/inclusions/raw events, normalized facts, projections/coverage and checkpoint atomically. Commit only contiguous complete blocks; no checkpoint ahead of decoder/required enrichment.
+9. Commit failure→rollback entire batch. If commit acknowledgement lost, reconnect/re-read checkpoint/occurrence uniqueness before retry; not assume either success/failure. CAS rejects work derived from stale generation. Replay deterministic sorted facts and integer math, no wall-clock-dependent model values.
+10. Continue catch-up with bounded concurrency, then poll heads/live; subscription only wakes polling. On restart validate checkpoint canonicality before continuing; never use subscription as durable cursor.
+
+**PROPOSED operational candidates, Owner B07-D02 approval pending:** B=500 blocks initial, halve on provider limit to1, grow after10 successful batches up to2000; 2 concurrent RPC fetches with ordered commit, max10k logs/response and bounded byte budget (candidate8MiB), no unbounded queue. If cap reached treat response possibly truncated and split, not complete. Request timeout10s; maximum5 transient attempts, exponential1/2/4/8/16s capped30s with jitter; respect bounded Retry-After for429. Exhaustion→DEGRADED with resume timer, preserve cursor. Invalid ABI/config/deterministic decoding errors no transient retries. Poll local1s/Sepolia4s candidates, configurable validated limits. Live caught-up means checkpoint reached target at observed head, not zero confirmations/finality.
+
+### 9.5 Reorganization, reconstruction and invariants
+
+Retain headers/raw canonical and orphaned observations; W rollback/recovery window, C_IDX, pruning and watch horizon **OPEN P0-D07/ARC-D08/SEC-O07**. Detect checkpoint hash mismatch, parent mismatch, removed-log hints or head regression. Cross-RPC disagreement pauses selection; failover only approved same-chain source after checkpoint/branch agreement, never choose longest/convenient response blindly.
+
+**Shallow recovery:** stop normal commits; mark sync REORG_RECOVERING, increment datasetRevision and freeze normal read readiness. Walk new branch parents/backward hash queries and retained canonical heights within W, verify shared ancestor A by hash/height/parent, not height alone. Unknown ancestor→RESYNC_REQUIRED. Maintain affected scope **all projections**, not just swaps: ownership/approvals/L/metrics/pool summary/coverage/checkpoint and receipt enrichments.
+
+Recommended v1 rollback uses deterministic rebuild into **new projection generation** from retained canonical raw facts through A, then replay branch B. Durable recovery job stores old generation/ancestor/new branch fingerprint/build progress; staging generation is never normal API-visible. Atomic DB transaction marks old suffix observations orphaned, sets canonical membership/checkpoint to A and revision/status; raw orphan evidence retained. Canonical suffix replay batches insert new raw observations + staging projections/checkpoint coverage together. Active API stays503 RESYNCING while recovery active; explicitly requested diagnostic stale snapshot may be shown labelled stale, never fresh wallet inventory. Recheck branch at replay boundaries; new reorg discards/restarts staging generation from verified ancestor. After full rebuild/replay and invariant checksum, atomically publish generation/read watermark and READY/CATCHING_UP status. Prior generation retired after cursor/retention policy permits. This favors correctness for one demo pool over complex inverse-delta undo.
+
+Crash before rollback commit leaves original DB transaction untouched but durable sync state still prevents serving fresh while suspected divergence unresolved; startup always checks canonicality before readiness. Crash after rollback or during replay resumes durable recovery generation/checkpoint, API not ready. Crash around publish reads active-generation pointer on restart; no half-swapped projections. No RPC inside DB transaction. Rebuild canonical input prefix must be complete; raw prefix pruned/missing means rebuild from validated start/archive source into separate dataset, not partial replay presented complete.
+
+**Deep reorg/reset:** if A outside W, missing raw prefix, manifest/session mismatch or finalized ancestry disagreement, enter RESYNC_REQUIRED, API data503, retain evidence/last cursor. Operator verifies trusted chain/deployment and selects full backfill from S or a hash/config/projection-version-verified snapshot. New dataset staged; atomic promotion after comparison/invariants; never auto DELETE live database or silently replace Anvil session. Reset with same addresses/chainId requires new deployment identity. Finalized-tag checkpoint only labelled finalized if supported and observed ancestry verified; counts C_IDX alone not consensus finality. No absolute reorg-resistance claim.
+
+| Invariant | Observable check / tests |
+|---|---|
+| INV-I01 canonical only | Every published projection occurrence joins canonical block+active generation; orphan count in projection=0; T14..17 |
+| INV-I02 volume exactly once | One Swap occurrence contributes one signed token-leg pair; duplicates/mirror LP events add0 extra; T05/07/23 |
+| INV-I03 liquidity exactly once | Core ModifyLiquidity chosen authoritative delta, mirror only enrichment; each key unique; T06/17 |
+| INV-I04 committed contiguous cursor | Checkpoint≤fully committed coverage and projection watermark; all heights S..I covered; T11..13/22 |
+| INV-I05 restart/replay deterministic | Same canonical input/config/projection version gives same sorted facts/read-model digest excluding ingest timestamps/revision IDs; T11/17/24 |
+| INV-I06 snapshot coherent | Rows/generation/watermark/revision/asOf read within one DB snapshot; no stale cursor continuation after reorg; T25/26 |
+
+### 9.6 PostgreSQL logical schema — no migration SQL
+
+[PostgreSQL17 numeric documentation](https://www.postgresql.org/docs/17/datatype-numeric.html) verifies exact NUMERIC and signed64-bit BIGINT bounds. Candidate PostgreSQL17.x, exact supported security patch/container digest still OPEN. U256=`NUMERIC(78,0)` with explicit finite integer range0..2^256−1; I256 same precision with −2^255..2^255−1 check. Reject NaN/infinity/fraction/exponent at application ingress **before** SQL scale coercion can round; DB range checks reject nonfinite/out-of-domain too. NUMERIC78 alone is not uint256 constraint. Larger summed counters use unconstrained finite integer NUMERIC with explicit storage/query bounds or checked wider precision, not U256 if aggregate can exceed it. Node DB driver returns NUMERIC/BIGINT strings, never global parseFloat parser. JSON raw numeric values decimal strings.
+
+Addresses=BYTEA exactly20 bytes, hash/topic/salt=BYTEA exactly32; normalized hex at API boundary; arbitrary TEXT not identity key. TEXT for bounded labels/decoded failure reasons/cursor text, not sortable token amounts. Block height/time-seconds/chainId v1 use nonnegative BIGINT (only31337/11155111 allowed); indexes INTEGER≥0, ticks INTEGER constrained int24+protocol domain, booleans BOOL. Block timestamp raw seconds retained; API UTC ISO8601 from validated value, observed time TIMESTAMPTZ separate. Pool prices/raw deltas U256/I256 narrowed to ABI widths during decode. All D/generation composite FKs prevent cross-network joins.
+
+| Table / purpose | PK; FK | Important columns / constraints / indexes | Update/rebuild behavior |
+|---|---|---|---|
+| networks: namespace | D surrogate; unique(chainId,session,deployment,manifestRevision) | chain/genesis/config hashes/start, environment; no secrets | Immutable identity; changed deployment gets new D |
+| indexed_contracts | (D,role,address); FK networks | ABI/code/source digest,startBlock,manager links; idx(D,address) | Validated immutable config, never API-edit |
+| blocks | (D,hash); FK networks | height,parentHash,timestamp,canonical,coverage; unique(D,height) WHERE canonical; idx(D,height) | Preserve orphan headers; change membership atomic |
+| transactions | (D,txHash); FK networks | from,to,nonce,value,inputDigest; immutable payload conflicts reject | Optional relevant tx metadata only; no global mempool index |
+| tx_inclusions | (D,blockHash,txHash); FK blocks/transactions | txIndex,status,gas; unique(D,blockHash,txIndex) | Branch-specific receipt observations; canonical via block join |
+| raw_logs | (D,blockHash,logIndex); FK tx inclusion | txHash/txIndex,emitter,topics,data,decodeVersion/status; idx(D,emitter,blockHash), txHash lookup | Immutable bytes; occurrence conflict unequal payload stops; no deletion for dedup |
+| pools | (G,D,manager,poolId); FK generation | full key,init occurrence,S/tick/L,last occurrence; key hash check | Rebuilt from Initialize/supported observations; end-block snapshots labelled |
+| swap_events | (G,D,blockHash,logIndex); FK raw_logs/generation | poolId,sender,amount0/1,S/L/tick/totalFee; idx(G,pool,height DESC,txIndex DESC,logIndex DESC) | Canonical normalization once; no fees/USD invented |
+| liquidity_events | same occurrence PK; FK raw_logs/generation | poolId,coreOwner,ticks,salt,deltaL,mirrorRef/classification/confidence | Only core delta contributes; PosM mirror correlation optional |
+| lp_positions | (G,D,PosM,tokenId); FK generation | poolId nullable,owner nullable,L,ticks,status,verificationBlock,coverage/confidence; idx(G,owner,tokenId) | Current read model, tombstone burn; unknown owner/pool explicit |
+| nft_ownership_history | (G,D,blockHash,logIndex); FK raw_logs | PosM,tokenId,from,to; idx(G,PosM,tokenId,height,txIndex,logIndex), idx(G,to) | Replay intervals incl mint/burn, no rewrite old ownership to current owner |
+| role_associations | (G,occurrence,role,ordinal); FK normalized/raw occurrence | address nullable,method,confidence,evidenceRef; idx(G,address,role,occurrence) | Unknown retained; derivation version invalidates stale attribution |
+| approval_observations | (G,occurrence); FK raw_logs | NFT/token/operator role,values,scope | Optional informational, never transaction authorization |
+| volume_buckets | (G,D,poolId,token,bucketStart,methodVersion) | inbound/outbound raw sums,count; unique bucket key, numeric overflow guards | Rebuilt from swaps; no LP mirror/donation volume, no two-leg double count |
+| indexer_checkpoints | (D,stream); FK blocks(D,hash) | height/hash,coverage,config/projectionVersion,revision; CAS old tuple | Updated same tx as facts+projections/coverage; stream one ordered pipeline |
+| sync_state | D; FK networks | status/head/indexed/target,lastSuccess,lastError/retry,revision,activeG,recoveryId | Transactionally read with envelope; restart checks readiness anew |
+| projection_generations | (D,G); FK networks | version/config/input digest,builtThrough/hash,status,active publication | One activeG per D, staging/recovery durable; old generations retained per policy |
+| recovery_jobs | (D,recoveryId); FK generations | ancestor/old/newG,branch fingerprint,progress,status | Resume/restart durable; promotion atomic |
+
+G abbreviates generation within D. Canonical membership checked at promotion and by serving active generation only; FK alone cannot enforce temporal canonicality, worker invariant checks required. Raw data append-only except controlled canonical/coverage metadata in blocks. Migrations future additive/versioned with clean replay comparison; incompatible projection version builds new generation, never reinterpret old facts under same version. No migration files created.
+
+### 9.7 Read models, API envelope and pagination
+
+Facts: raw logs/canonical receipt/ordered Transfer; derived: normalized roles/positions/token-unit volume; approximations: fee-growth/principal estimates at labelled block only; unsupported: trustworthy USD TVL/volume, APR/APY/PnL/lifetime LP earnings, global reject rate. Swap deltas use pinned caller balance-delta convention: negative caller leg is token input, positive is output; validate against receipt/standard zero-return-delta fixture before publishing volume methodology. Degenerate/unsupported sign pattern → unclassified, no absolute-value double-count. Aggregate per token/address/decimals and time window using chain timestamp; expose input-only volume by token, optional output totals separately, never sum WETH+USDC or both legs as one volume. Total Swap fee not proven LP fee revenue. Donation distinct from swap earnings.
+
+Pool summary: full identity, latest indexed price/tick/activeL snapshot and source; activeL not TVL. Positions/history scoped supported PosM and pool, coverage partial if discovery unavailable; current owner not historical trader. Recent transactions group existing indexed occurrences by tx inclusion, not new events; failed/pending transactions missing from this API by design. Fee estimate unavailable unless StateView per-position growth source stored with exact observation block and methodology §6.7; otherwise null, not0.
+
+**API v1 read-only**; environment configured server-side, `chainId`+`deploymentId` required on data routes, manager resolved manifest. Reject unknown chain/pool/PosM, no arbitrary RPC proxy. Existing §6.9 route shapes retained; additional nested collections support actual PG-02/04/05 needs, no new product screens.
+
+| Method / route | Queries / response data (all inside envelope) |
+|---|---|
+| GET `/v1/health` | no wallet input; minimal liveness process status, readiness link; no internal DB/RPC credentials |
+| GET `/v1/sync` | chainId,deploymentId; status,observedHead/target/indexed heights+hashes,lagBlocks nullable,C_IDX,W policy refs,revision,lastSuccess/errorClass |
+| GET `/v1/pools/:poolId` | scope; manager,key,initialized,current indexed S/tick/L,price ratio/source; aggregate methods/window optional allowlisted |
+| GET `/v1/pools/:poolId/swaps` | scope,limit,cursor,from/to validated bounded time window; list Swap rows raw deltas/fee/roles/evidence |
+| GET `/v1/pools/:poolId/liquidity` | scope,limit,cursor; core delta rows + mirror/classification/attribution confidence |
+| GET `/v1/positions/:owner` | scope,limit,cursor; verified owner inventory candidates + coverage, each PosM/tokenId/pool/range/L/block; FE chain revalidation required |
+| GET `/v1/position/:tokenId` | scope, configured PosM; position/tombstone/unknown fields and provenance; nonexistent vs incomplete index distinct |
+| GET `/v1/position/:tokenId/history` | scope,limit,cursor; ordered modifications/ownership records with ownerAtEvent confidence |
+| GET `/v1/activity` | scope,address optional,role optional allowlisted,limit,cursor; occurrence list/explicit matchRoles; address filter not universal trader identity |
+| GET `/v1/transactions/:txHash` | scope; canonical indexed inclusions/events, receipt observation if stored; not wallet live confirmation service |
+| GET `/v1/guard/:poolId` | scope; cached indexed observation only if source exists, otherwise unavailable; no execution permission or invented telemetry |
+
+Envelope conceptual response shape: `{apiVersion:"1",data:objectOrArray,page:{nextCursor:nullOrString},meta:{chainId:decimalString,deploymentId,manager,poolId:nullOrHash,datasetRevision:decimalString,projectionVersion,asOf:{number:decimalString,hash},indexedThrough:{number:decimalString,hash},observedHead:{number:decimalString,hash}|null,generatedAt:UTC_ISO8601,syncStatus,source:"canonical-indexer",coverage,confirmationPolicy:{depth:decimalString,meaning:"indexing-delay"},consensusFinality:"unknown|observed-finalized",methodology:object}}`. Alternatives indicated in this prose are schema unions, not literal production JSON. Raw amounts, blocks, tokenId, prices, counts potentially large serialize decimal strings. Nullable values carry reason/confidence, not dummy0/hash. Same metadata snapshot as rows, not a later health call. Example empty caught-up list: data=[],nextCursor=null,coverage=completeThroughAsOf; this does not assert no pending wallet transactions. Actual address/hash fixtures supplied by future Anvil manifest; no fake live sample.
+
+Error shape: `{error:{code,message,requestId,retryable,details:{field?,reason?}},meta:{apiVersion,chainId?,deploymentId?,datasetRevision?,syncStatus}}`; sanitized. 400 INVALID_INPUT/CURSOR_SCOPE_MISMATCH,404 UNSUPPORTED_RESOURCE or verified NOT_FOUND,409 STALE_CURSOR/REVISION_CHANGED,429 RATE_LIMITED with Retry-After,503 RESYNC_REQUIRED/RPC_UNAVAILABLE/INDEX_INCOMPLETE/NOT_READY,500 INTERNAL. No stack/SQL/secret URL. Unknown position under incomplete coverage gives503/incomplete, not404. No stale finance data silently200 fresh; explicitly requested stale diagnostics include stale=true/asOf and never READY.
+
+**Keyset pagination:** descending (blockNumber,transactionIndex,logIndex) for occurrences; position inventory key tokenId with fixed asOf materialized generation/snapshot rather than mutable current owner table. First request captures repeatable-read snapshot envelope, fixes asOf hash/height and filter digest. Subsequent cursor contains version,D,manager/pool/owner/roles/filter digest,G,datasetRevision,asOf hash,last tuple,expiry; opaque bounded base64url + server HMAC integrity candidate (API secret only, no blockchain key). Validate all fields/types and scope; sign does not authorize financial action. Append blocks do not increment datasetRevision, so old asOf stays usable while canonical/retained; reorg/rebuild/config changes increment revision,409 forces restart. Queries restrict height≤asOf and same G; historical owner inventory reconstructed from intervals at asOf or retained immutable inventory snapshot, not current owner filtered by old cursor. No cross-page transaction held open. Cursor expiry/retention policy OPEN; unavailable historical snapshot→409 not silently new dataset. Limits candidate default25,max100; indexed stable tie ordering; total counts optional unavailable to avoid unbounded scans.
+
+### 9.8 Frontend integration and traceability
+
+| UI / P0-06 link | Source/cache/invalidation | Loading/error/stale/reorg/session rules |
+|---|---|---|
+| PG-01 Swap/TransactionStatus §3.L.5/7 | Live RPC quote/receipt; indexed tx/activity supplementary | No API gate for execution or success; receipt pendingIndex separate, later match D/tx/canonical occurrence, no synthetic success |
+| PG-02 portfolio/PG-04 detail §3.L.8 | positions API candidates+coverage; chain owner/auth/L before action | API fail distinct empty; oracle/API down not gate direct exit; account changes clear owned view/cursor, keep original job |
+| PG-04 history | position history asOf/revision | Loading partial/unavailable labels; NFT transfer/burn invalidates ownership history snapshot and FE auth; unknown associations stay unknown |
+| PG-05 Activity FE-AC-12 | scoped keyset rows/meta from one snapshot; candidate10s/focus refresh §3.L.11 | 409 restart pages, reorg retract orphan rows, lag/indexed watermark visible; chain/deployment change uses new query key |
+| PG-06 Guard | RPC source preview primary; cached API stats optional | Indexed old freshness cannot authorize swap; missing telemetry not zero rejects; preview/confirmed separate |
+| PG-07 Lab FE-AC-13 | Recorded local fixture/commit evidence, no wallet/API mutation | No auto attack runner; missing/failed/unrun evidence not PASS |
+
+Full FR mapping without restating requirements: FR-001/002→B01/02 and §9.6 exact scope/types (T02/03/28); FR-003..008→read-only boundary, no quote/sign authority, receipt separation §9.7/8 (T30/32), execution proofs remain P2/P5; FR-009..011→positions/ownership/correlation §9.3/6 (T18/19/31), runtime auth/min/max P3/P5; FR-012..015→optional observation/nonclaims, no substitute hook policy §9.2/7 (T04/32), guard proof P4; FR-016/017→§9.2..7 all canonical/indexer tests; FR-018→§9.8 isolated evidence T32/P6; FR-019→§9.7 methodology T23/32; FR-020→no lab math as v4 data model (T32), independent P1 suite unaffected; FR-021→F7 evidence/replay/versions all tests; FR-022→manifest/runtime/authorized public actions prerequisites T02/03, no deployment in task. §6 C01/03/08/12 boundaries retained; ADR-0001/0004/0005 source/runtime/recipient trust and ADR-0002/0003 canonical price/fee conventions inherited. ADV-024..030/P05-T16/P06-FE-036..044 link to T05/14..32; FE-AC-12/13 P6, FE-AC-10/15 chain revalidation P5. No FR/security mitigation proven by these design mappings.
+
+### 9.9 Security and operations
+
+TH-032/035 dedup/atomic cursor: INV-I02..05; TH-033 roles: §9.3 UNKNOWN; TH-034 reorg: generation recovery; TH-036 malicious RPC: chain/hash/emitter/receipt validation and approved independent source comparison; internally consistent lying source or omitted unknown events still residual risk, no trustless completeness claim. TH-037 coherent snapshot/revision cursors; TH-038 parameterized SQL, strict address/hash/uint/cursor/time/limit inputs, allowlisted sort/filter identifiers, request byte/query time/rate/concurrency budgets; TH-039 honest metrics. TH-041/047 manifest/ABI/code mismatch blocks startup; TH-045 build provenance/dependency lock review; TH-046 local fixtures only. No existing Critical exploit has been established by this task; severity/register §7 unchanged.
+
+Service never loads private keys/seed phrase or user signer; RPC credentials and restricted DB password only via environment/secret store, redacted structured logs. Cursor HMAC key optional secret with scoped rotation/expiry; not blockchain signing key. API role read-only, worker role DML, future migrations operator separate. CORS explicit approved origins, GET only, no wallet login required for public reads; request IDs and address text escaped in UI. Health public minimal, detailed metrics internal. No user-supplied URL/file path/SQL fragment; no introspection/raw RPC proxy.
+
+PROPOSED operations B07-D02: DB statement timeout5s, API body/header/cursor limits and per-client rate60 reads/minute candidate with burst10; connection pool bounded worker2/API5, tune with measurements not SLO promise. Fetch/receipt enrichment queue bounded, checkpoints each fully committed batch; catch-up yield so API not starved. Graceful shutdown stops scheduling, finishes current bounded DB transaction or rolls it back, releases writer lock, closes pool; abrupt shutdown recovered from committed checkpoint. Structured logs D/G/revision,range,block hash,attempt,latency,classification,requestId; no raw secrets. Monitor observed head age, indexed/target lag (null when unknown), oldest unprocessed block, last commit/error/quarantine/reorg/rebuild progress, DB pool pressure/RPC429. Liveness process-only; readiness requires DB, config/ABI valid, initial canonical validation and coverage policy, not simply HTTP200. DEGRADED/RESYNC_REQUIRED makes data readiness false. Backups preserve raw/config/checkpoint consistency and verify restore+replay checksum in isolated DB; no production destructive test. Pruning, rate caps, lag thresholds and backup retention remain OPEN, no capacity claims.
+
+Dependency candidates: Node22.x supported security patch to pin after [official release lifecycle](https://nodejs.org/en/about/previous-releases) check; TS5.9.3 and viem2.38.5 research candidates inherited §3.L.1, PostgreSQL17.x exact patch/image digest OPEN. Fastify5.x candidate with [official LTS/Node compatibility](https://fastify.dev/docs/latest/Reference/LTS/) reviewed at documentation level; node-postgres driver/query tooling exact patches, schema validator and test harness require compatibility/security/license spike B07-SP01 before install. Plain parameterized SQL adapters preferred, ORM not needed for v1. No package installed; no dependency graph/DB binary/runtime compatibility verified.
+
+### 9.10 Backend test scenarios — 32 recipes, NOT RUN
+
+**F7 required evidence every row:** exact code/test/ABI/source/manifest/schema/projection versions, D/environment/fixture/seed; command/version/exit status, ordered input headers/logs/RPC faults, expected-vs-actual assertions, canonical input and sorted projection checksums, before/after checkpoint/revision/generation/DB state. Integration adds real local Anvil receipts/branch hashes and PostgreSQL transactions/failpoints; API tests raw requests/envelopes/cursors/errors, FE tests source-labelled UI/provider transcript. Mock fault responses identified as mock; missing evidence never PASS. All target **P6**, contract corpus depends P2/P3/P4; no public chain attacks. IDs below abbreviate P07-Tnnn as Tnnn only in explanations above (T01 means P07-T001).
+
+| Test ID | Component | FR | Threat | Initial state | Fault/action | Expected result | Invariant | Layer | Phase | Required evidence |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P07-T001 — Initial sync | B04 | FR-016/017 | TH-035 | Fresh DB; deployment S | Index empty and event blocks | Contiguous correct checkpoint and projections | INV-I04/I05 | Integration | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T002 — Wrong chain | B01 | FR-001/017 | TH-041 | Approved local manifest | Return Sepolia chainId | Startup blocked before writes | INV-scope | Unit/RPC fault | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T003 — Wrong emitter | B02/06 | FR-016/022 | TH-041/047 | Valid pool corpus | Substitute address/code | Reject spoof logs/config; no asset rows | INV-scope | Integration | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T004 — ABI mismatch | B06 | FR-016/021 | TH-047 | Exact pinned logs | Change topics/data widths/schema | Quarantine relevant block; no advance | INV-I04 | Decoder unit | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T005 — Duplicate delivery | B05/11 | FR-017 | TH-032 | One indexed batch | Deliver identical logs twice | Facts/metrics unchanged; conflicting duplicate fails | INV-I02 | DB integration | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T006 — Multi LP events | B09 | FR-010/016 | TH-035 | Several modifies in one tx | Shuffle core/mirror delivery | Ordered operations once, mirrors not double L | INV-I03 | Anvil/DB | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T007 — Multiple swaps | B09/10 | FR-016/019 | TH-032/033 | Two swaps same tx | Index both distinct logIndices | Two occurrences and token-leg volumes, not one tx event | INV-I02 | Anvil/DB | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T008 — Out of order | B03/04 | FR-017 | TH-035 | Concurrent range RPC | Reverse response IDs/order | Correlate IDs then sort/commit contiguous | INV-I04 | RPC fault/DB | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T009 — Timeout | B03 | FR-017 | TH-036 | Checkpoint I | Timeout halfway batch | Bounded retries; cursor unchanged, degraded after budget | INV-I04 | RPC fault | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T010 — Rate limit | B03 | FR-017 | TH-036 | Catch-up batch | 429 with Retry-After | Bounded backoff/split, no request storm | INV-bounded | RPC fault | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T011 — Restart | B04/11 | FR-017 | TH-035 | Committed I | Restart worker | Validate I hash then resume, same read model | INV-I05 | Integration | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T012 — Precommit crash | B11 | FR-017 | TH-035 | I committed | Kill after facts/projection/cursor updates before commit | All uncommitted effects absent; replay once | INV-I04 | DB failpoint | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T013 — Postcommit crash | B11 | FR-017 | TH-035 | Batch committed ack lost | Kill before local acknowledgement | Re-read committed checkpoint, no duplicate | INV-I02/I04 | DB failpoint | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T014 — Shallow reorg | B08 | FR-017 | TH-034 | Branch A indexed | Mine alternate B within W | Orphans excluded all projections, replay exact | INV-I01/I05 | Anvil/DB | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T015 — Deep reorg | B08 | FR-017 | TH-034 | Ancestor beyond W | Replace branch deeply | RESYNC_REQUIRED/data503, staged rebuild only | INV-I01 | Anvil/DB | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T016 — Reappearing tx | B07/09 | FR-016/017 | TH-034 | Tx on orphan branch | Reinclude tx with changed logIndex | Old occurrence orphan, new contributes once | INV-I01/I02 | Anvil/DB | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T017 — Replay equivalence | B10 | FR-017/021 | TH-035 | Canonical corpus available | Rebuild clean generation | Same normalized deterministic digest | INV-I05 | DB integration | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T018 — Wrong attribution | B09 | FR-016 | TH-033 | Router/smart-wallet/operator corpus | Filter address by sender | Preserve roles, ambiguous beneficiary UNKNOWN | INV-roles | Integration | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T019 — NFT transfer | B09 | FR-010/016 | TH-026/033 | Owner A mint | Transfer A→B twice same block, modify/burn | Ordered ownerAtEvent; old history not reassigned | INV-roles | Anvil/DB | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T020 — Anvil reset | B01/08 | FR-001/017 | TH-041 | Same chainId/addresses reused | Reset session/genesis context | Pause; explicit new D, no old cache/cursor reuse | INV-scope | Integration | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T021 — RPC disagreement | B03/08 | FR-017 | TH-036 | Two approved sources | Different checkpoint/header hashes | DEGRADED, no convenient-source branch selection | INV-I01 | RPC fault | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T022 — Missing/truncated data | B05 | FR-017 | TH-036 | Known receipt/log corpus | Omit range response/log; hit cap; missing header | Incomplete coverage stalls/splits; known omission detected, single-source limit disclosed | INV-I04 | RPC fault | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T023 — Volume correctness | B10 | FR-019 | TH-039/048 | 18/6 deltas, donation, protocol fee | Aggregate by token/window | Input-only per token; no donation/double-leg/USD/LP revenue fiction | INV-I02 | Unit/DB | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T024 — Rollback crash | B08/11 | FR-017 | TH-034/035 | Recovery staging active | Crash rollback/replay/publish boundaries | Restart only complete generation, API not fresh mid recovery | INV-I01/I05 | DB failpoint | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T025 — Stable pagination | B12 | FR-016/017 | TH-037 | First page at asOf | Append blocks/change current owner | Next pages use fixed asOf inventory and tuples | INV-I06 | API/DB | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T026 — Reorg cursor | B12 | FR-017 | TH-034/037 | Cursor revision R | Reorg then continue or mutate scope | 409 restart; no mixed dataset pages | INV-I06 | API/DB | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T027 — API validation | B12 | FR-016 | TH-038 | Read-only API | SQL/XSS/huge cursor/limit/bad chain payloads | 400/429 bounded, no SQL/data mutation or secret leak | INV-bounded | API fuzz | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T028 — Numeric boundaries | B06/11 | FR-002/019 | TH-011/038 | Exact integer schema | U256 max/+1,I256 edges,>2^53,fraction/NaN | Exact string roundtrip or reject before coercion | INV-precision | Unit/DB | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T029 — Lag/health | B13 | FR-017/019 | TH-037/039 | Indexer behind/unknown head | RPC down/slow worker | Truthful watermark/nullable lag/readiness, not fresh0 | INV-I06 | API integration | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T030 — FE reconciliation | B12 | FR-008/016 | TH-043/044 | Receipt verified before indexing | Lag then replay/index/reorg | Receipt independent; canonical indexed occurrence once, retract orphan | INV-I01/I06 | FE/API E2E | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T031 — Unknown owner/empty burn | B09 | FR-010/011/016 | TH-026/033 | Missing prefix/read unavailable; zero-L NFT | Observe modify or burn without mirror | Unknown owner not fabricated; burn via verified Transfer; no required delta | INV-roles | Anvil/DB | P6 | F7 + fault/receipt/DB/API assertions of this row |
+| P07-T032 — Nonclaims/no signer | B12/13 | FR-012/018/019/021 | TH-039/045/046 | No hook telemetry; Lab evidence fixtures | Query guard/reject/fees; inspect endpoints/imports | Unavailable metrics; no sign/send endpoint/key, failed evidence not PASS | INV-authority | API/FE review | P6 | F7 + fault/receipt/DB/API assertions of this row |
+
+### 9.11 Implementation handoff and Owner queue
+
+**DESIGN_READY:** B01..13 boundaries, event occurrence identity, typed logical schema, canonical/recovery algorithms, read-only routes/envelope, keyset cursor semantics and32 test recipes. This means design testable, not execution authorization/runtime PASS. **REQUIRES_SPIKE B07-SP01:** dependency pins/driver exact numeric serialization/PostgreSQL isolation+CAS+advisory-lock recovery and repeatable replay/cursor fixtures; B07-SP02: PosM/core/mint/transfer/burn correlation including same-block deletion, archive-read availability, RPC completeness/limits and source failover. No spike performed here.
+
+**DEPENDS_ON_CONTRACT_IMPLEMENTATION:** compiled approved ABIs/runtime code/link manifest/start blocks, P2/P3 receipts and position accounting, P4 custom hook telemetry if approved. Optional telemetry absence does not block basic history. **OWNER_DECISION_REQUIRED:** B07-D01=C_IDX/W/finality/retention/reorg watch/pruning/backfill/archive policy (existing P0-D07/ARC-D08/SEC-O07); B07-D02=batch/retry/query/rate/lag/resource limits; B07-D03=exact dependency/toolchain/DB version patches and credential/readiness hosting policy; B07-D04=attribution coverage/metrics methodology/cursor expiry/HMAC/retained snapshot policy. All **OPEN**, related five ADRs remain PROPOSED. No arbitrary privileged chain credentials added.
+
+**DEFERRED:** production HA/distributed worker coordination beyond single writer, broad multi-chain/token support, profit/fee-income analytics without verified data, global pending/failed transaction tracking. P0-08 full strategy remains separate task. Integration order after authorization: validated manifest/types → schema constraints/atomic persistence → raw headers/logs/checkpoint → decoder/core facts → reorg/replay generation tests → NFT roles/projections → bounded GET API/cursors → P6 FE reconciliation/Lab/observability. Test T05/12..17/24 before treating indexer as reliable; T18/19/23/25..32 before UI financial/history claims. Required deployment prerequisites: G0A/G0B and phase task authorization, approved runtime manifest, isolated Anvil/PostgreSQL fixtures, startup probes/restore rehearsal, local security review; public P7 actions require separate exact approval.
+
+P0-07 covers design acceptance criteria through §9.1..11, not indexing already operational. No application/backend/migrations/dependencies created; no application build/tests/CI/DB process/chain RPC/signed transaction executed. Document/source verification and local Git evidence recorded §11.7/final report. Independent review and Owner sign-off pending; stop at P0-07, no P0-08 execution.
 
 ## 10. P0-08 — Test Strategy & Requirements Traceability (PENDING DESIGN)
 
@@ -3545,16 +3763,18 @@ Owner approval phải nêu option/config/residual risk/phase áp dụng; có th�
 | ARC-D05 | LP bounds, net-credit increase, operator/beneficiary và close/collect §6.7 | OPEN / P3/P5 |
 | ARC-D06 | Before-only vs afterSwap, permissions và optional event §6.8 | OPEN / ADR-0002 |
 | ARC-D07 | Fee tiers/direction/incentives §6.8.4 | OPEN / P0-D05/ADR-0003 |
-| ARC-D08 | C/W, canonical DB/cursor/attribution/metrics §6.9 | OPEN / P0-D07/P0-07 |
+| ARC-D08 | C/W, canonical DB/cursor/attribution/metrics §6.9/§9 | OPEN / P0-07 design candidate; B07-D01..04 await Owner |
 | ARC-D09 | UI defaults/TTL/SDK/confirmation/lifecycle copy §6.10 và §3.L | OPEN / P0-06 design candidate; Owner choices và executable proof vẫn pending |
 | ARC-D10 | Gate/evidence alignment và permissions cho Git/spike/remote/on-chain | OPEN; tasks P0-05/P0-06 cấp riêng local docs Git, không mở spike/code/remote/on-chain hoặc G0A/G0B |
 | SEC-O01..09 | P0-04 security proof/decision queue §7.11; liên kết các ARC/Owner/ADR IDs hiện có, không tạo policy đã duyệt | OPEN / PROPOSED; chờ Owner disposition và tests ở phase liên quan |
 | ADR-0001..0005 | Năm proposed technical decisions và Owner queue §8.1..8.9, traceability §8.7/readiness §8.8 | PROPOSED; Owner disposition OPEN; chưa có ACCEPTED/REJECTED |
 | FE-D01..09 | Existing visual/default/freshness/impact choices và LP/confirmation/job persistence/dependency follow-up §3.K/§3.L.14 | PROPOSED / OPEN; Owner chưa duyệt, no executable FE proof |
 
-### 11.2 Checkpoint thực tế (cập nhật P0-06 ngày 13/11/2026)
+| B07-D01..04 | Confirmation/recovery/retention, operational bounds, dependency pins và attribution/cursor policy §9.11 | OPEN / OWNER_DECISION_REQUIRED; no runtime proof |
 
-Workspace/Git đã được Codex kiểm tra trực tiếp trong P0-06 và khớp exact P0-05 checkpoint; các nhận định lịch sử về P0-01 giữ theo báo cáo do Owner chuyển, không tuyên bố đã đọc review Claude mới. P0-03..P0-06 là design candidates, không là Owner sign-off. §11.3..11.5 giữ nguyên checkpoint lịch sử; current P0-06 record tại §11.6.
+### 11.2 Checkpoint thực tế (cập nhật P0-07 ngày 13/11/2026)
+
+Workspace/Git đã được Codex kiểm tra trực tiếp trong P0-07 và khớp exact P0-06 checkpoint; các nhận định lịch sử về P0-01 giữ theo báo cáo do Owner chuyển, không tuyên bố đã đọc review Claude mới. P0-03..P0-07 là design candidates, không là Owner sign-off. §11.3..11.5 giữ nguyên checkpoint lịch sử; P0-06 record tại §11.6, current P0-07 record tại §11.7.
 
 | Mốc | Trạng thái | Căn cứ |
 |---|---|---|
@@ -3564,13 +3784,14 @@ Workspace/Git đã được Codex kiểm tra trực tiếp trong P0-06 và khớ
 | P0-04 | **PASS_CANDIDATE / OWNER_REVIEW_PENDING** ở mức thiết kế | §7: 48 threats, 37 scenarios, security model/limitations/assumptions và traceability; application tests NOT RUN |
 | P0-05 | **PASS_CANDIDATE / OWNER_REVIEW_PENDING** ở mức ADR/readiness design | §8: năm ADR PROPOSED, source/math/settlement/manifest/traceability/readiness; build/runtime/economic tests NOT RUN |
 | P0-06 | **PASS_CANDIDATE / OWNER_REVIEW_PENDING** ở mức frontend engineering design | §3.L: modules/sources/screens/swap/approval/tx/LP/numeric/errors/cache, 44 scenarios và implementation handoff; no application implementation/test proof |
-| P0-07 / P0-08 | NOT STARTED / DESIGN PENDING | FE data consumption/test scenarios không thay API/DB/indexer hoặc full test strategy work packages |
+| P0-07 | PASS_CANDIDATE / OWNER_REVIEW_PENDING design | §9 canonical indexer/schema/API, 32 planned scenarios; no runtime proof |
+| P0-08 | NOT STARTED / DESIGN PENDING | Full test strategy task chưa thực hiện |
 | P0-09 / P0-10 | NOT EXECUTED | Chờ gate, quyền công việc |
 | G0A | NOT APPROVED | Chưa có sign-off |
 | G0B | NOT APPROVED | Chưa có skeleton/CI evidence |
-| Git repository | **LOCAL DOCUMENTATION REPOSITORY**, local docs branch/commit theo quyền P0-05/P0-06 | Baseline main 9306b75d18ceacfc37ace0d0fe5327cf5bf607a4; P0-06 branch docs/p0-06-frontend-integration từ a8f10ffcc670e6b382fe1d76782a7e6bf24a7f25; exact final HEAD/status trong báo cáo P0-06; no remote |
+| Git repository | **LOCAL DOCUMENTATION REPOSITORY**, local docs branch/commit theo quyền P0-05/P0-06 | Baseline main 9306b75d18ceacfc37ace0d0fe5327cf5bf607a4; P0-07 branch docs/p0-07-backend-indexer từ72417ec481fff46aa911e852136626d1d29914c3; exact final HEAD/status trong báo cáo P0-07; no remote |
 | On-chain deployments / application tests | NONE VERIFIED | Không có application receipts/build/CI logs; P0-06 chỉ official source/docs reads và independent math/document checks |
-| Phase 0 | IN PROGRESS | P0-01 audit, P0-02 DRAFT, P0-03..P0-06 design candidates; G0A/G0B chưa duyệt |
+| Phase 0 | IN PROGRESS | P0-01 audit, P0-02 DRAFT, P0-03..P0-07 design candidates; G0A/G0B chưa duyệt |
 | Phase 1 | NOT STARTED | Chưa có AMM lab implementation/tests |
 | Phase 2 | NOT STARTED | Chưa có v4 backbone/deployment/receipt |
 | Phase 3 | NOT STARTED | Chưa có LP implementation/tests |
@@ -3624,6 +3845,15 @@ Workspace/Git đã được Codex kiểm tra trực tiếp trong P0-06 và khớ
 - Files modified: **LIQSENTRY_MASTER_SPEC.md only** cùng necessary local `.git` metadata; không specification/ADR/backup/evidence/skill-observation file riêng, không temporary Master copy hoặc source application. Checks đọc Git object và chạy trong memory. Không scaffold/React/TypeScript runtime/Solidity/dependency/manifest/deployment artifacts.
 - Application build/typecheck/lint/unit/component/integration/mock-wallet/Playwright/fuzz/invariant/static analysis/gas benchmark/CI: **NOT RUN**; không fake receipt/hash/indexed success. Không chạy Anvil/forge, chain RPC, ký/broadcast/deploy/public attack hoặc backend signer. Public source/docs reads có; remote creation/push/PR/merge và chỉnh TrustLaunch **NONE**.
 - P0-06 **PASS_CANDIDATE design / OWNER_REVIEW_PENDING**, independent review chưa diễn ra; G0A/G0B NOT APPROVED, Phase0 IN PROGRESS, Phase5/6 implementation NOT STARTED. Known blockers/Owner choices §3.L.13/14; P0-07/P0-08 vẫn pending, không tự bắt đầu task kế tiếp. Dừng sau local commit và final report.
+
+### 11.7 P0-07 workspace/evidence record
+
+- Input verified: 2.5-DRAFT /3641 lines, SHA-256 dad725ad65ef36f47abe35d9d51ae76c8b0e919df3b0299dfd0e985e7fcd2201; P0-06 HEAD72417ec481fff46aa911e852136626d1d29914c3, branch docs/p0-06-frontend-integration, clean/no remote. Whole Master retained in session context, sections related to P0-07 rechecked before edit.
+- Output2.6-DRAFT: §9 plus header/§0/§11 current metadata only; historical records §11.3..6 preserved. Branch docs/p0-07-backend-indexer from exact P0-06 HEAD, local writes authorized through sandbox escalation for read-only .git mount. Final checksum/line count/commit reported after validation, not self-referential in document.
+- Official source/doc reads §9.2/6/9 verify source event layouts, PosM emissions, ERC721 standard, NUMERIC/BIGINT constraints and dependency lifecycle candidates. No compiled ABI/deployed bytecode/DB/runtime proof. All32 P07-T scenarios NOT RUN; document checks do not prove backend operation.
+- Actual correction: initial in-memory test-row assembly failed before file write; corrected missing threat field. Cleanup command subsequently removed Master accidentally; restored exact HEAD bytes and reapplied authorized edit, then verified §1..8/§10/§12 byte-for-byte. No Git reset/history rewrite. Temporary edit script removed; final workspace only Master modified.
+- Validation: installed markdown-it parse/table widths, 32 rows each11 fields, section preservation and git diff --check PASS; no application test claim.
+- Only Master Spec and necessary local Git metadata modified. No backend code/migration/temporary Master copy/dependency install/DB or Anvil process, chain RPC/sign/broadcast/deploy/public attack, push/remote/PR/merge or TrustLaunch changes. Owner/independent review pending; G0A/G0B unchanged; P0-08 not started. Final report contains actual structural/preservation/Git checks and exact HEAD.
 
 ## 12. P0-01 Audit Context & References
 
