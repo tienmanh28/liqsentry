@@ -18,7 +18,10 @@ additional_compiler_profiles = [{ name = "v4", via_ir = true, optimizer_runs = 2
 compilation_restrictions = [
     { paths = "lib/v4-periphery/**", via_ir = true, optimizer_runs = 200 },
     { paths = "test/integration/v4/**", via_ir = true, optimizer_runs = 200 },
+    { paths = "lib/universal-router/**", via_ir = true, optimizer_runs = 200 },
 ]
+# P2-02: tests may only read the separately built official Permit2 artifact.
+fs_permissions = [{ access = "read", path = "./out-permit2/Permit2.sol/Permit2.json" }]
 
 [profile.default.fuzz]
 runs = 256
@@ -32,3 +35,22 @@ show_metrics = true
 
 [fmt]
 line_length = 100
+
+# P2-02: official Permit2 requires EXACT solc 0.8.17. Build it separately with the checksum-verified
+# local binary and Permit2's upstream profile; never with the global 0.8.26 graph.
+#   FOUNDRY_PROFILE=permit2 forge build
+[profile.permit2]
+src = "lib/v4-periphery/lib/permit2/src/Permit2.sol"
+test = "lib/v4-periphery/lib/permit2/src/Permit2.sol"
+script = "lib/v4-periphery/lib/permit2/src/Permit2.sol"
+out = "out-permit2"
+cache_path = "cache-permit2"
+solc = ".tools/solc-0.8.17"
+evm_version = "london"
+via_ir = true
+optimizer = true
+optimizer_runs = 1000000
+bytecode_hash = "none"
+additional_compiler_profiles = []
+compilation_restrictions = []
+fs_permissions = []

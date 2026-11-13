@@ -84,6 +84,40 @@ library V4SwapReference {
         s.feeGrowthDelta = (s.fee * Q128) / liquidity;
     }
 
+    /// Exact OUTPUT that does not reach the step target: output is delivered exactly, the input is
+    /// rounded UP and the fee is ceil(amountIn * fee / (1e6 - fee)). Added in P2-02.
+    function exactOutput(
+        uint160 sqrtP,
+        uint128 liquidity,
+        uint256 amountOut,
+        bool zeroForOne,
+        uint24 fee
+    ) internal pure returns (Step memory s) {
+        if (liquidity == 0 || sqrtP == 0 || sqrtP > type(uint128).max) {
+            revert ReferenceDomain();
+        }
+        uint256 l96 = uint256(liquidity) << 96;
+        uint256 next;
+        uint256 amountIn;
+        if (zeroForOne) {
+            // token1 out: sqrt falls by ceil(out*Q96/L); token0 in rounds UP.
+            uint256 drop = FullMath.mulDivRoundingUp(amountOut, Q96, liquidity);
+            if (drop >= sqrtP) revert ReferenceDomain();
+            next = uint256(sqrtP) - drop;
+            amountIn = FullMath.mulDivRoundingUp(l96, uint256(sqrtP) - next, uint256(sqrtP) * next);
+        } else {
+            // token0 out: sqrtQ = ceil(L*Q96*sqrtP / (L*Q96 - out*sqrtP)); token1 in rounds UP.
+            if (amountOut * sqrtP >= l96) revert ReferenceDomain();
+            next = FullMath.mulDivRoundingUp(l96, sqrtP, l96 - amountOut * sqrtP);
+            amountIn = FullMath.mulDivRoundingUp(liquidity, next - sqrtP, Q96);
+        }
+        s.fee = FullMath.mulDivRoundingUp(amountIn, fee, PIPS - fee);
+        s.consumed = amountIn + s.fee;
+        s.amountOut = amountOut;
+        s.sqrtAfter = SafeCast.toUint160(next);
+        s.feeGrowthDelta = (s.fee * Q128) / liquidity;
+    }
+
     /// Token amounts owed for adding `liquidity` to an in-range position [sa, sb] at price sp.
     /// Both round UP against the depositor; ceil(ceil(x/b)/a) == ceil(x/(a*b)).
     function depositInRange(uint160 sp, uint160 sa, uint160 sb, uint128 liquidity)

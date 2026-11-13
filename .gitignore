@@ -8,3 +8,5 @@
 .env
 .env.*
 !.env.example
+/out-permit2/
+/cache-permit2/
