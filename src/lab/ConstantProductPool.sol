@@ -9,7 +9,7 @@ interface LabToken {
     function transferFrom(address from, address to, uint256 amount) external returns (bool);
 }
 
-/// @notice Test-only custody lab. Bootstrap funds have NO LP shares or redemption path.
+/// @notice Test-only custody lab with nontransferable internal LP shares. Never use real assets.
 /// @dev Only standard, honest balance-reporting tokens are supported. Never use real assets.
 contract ConstantProductPool {
     address public immutable token0;
@@ -21,6 +21,16 @@ contract ConstantProductPool {
     uint256 public reserve1;
     bool public bootstrapped;
     bool private entered;
+    uint256 public totalSupply;
+    mapping(address => uint256) public balanceOf;
+    uint256 private constant MAX = type(uint112).max;
+
+    struct LiquidityContext {
+        uint256 before0;
+        uint256 before1;
+        uint256 recipient0;
+        uint256 recipient1;
+    }
 
     struct SwapContext {
         address outputToken;
@@ -42,6 +52,27 @@ contract ConstantProductPool {
     error Reentrancy();
     error TransferFailed();
     error BalanceMismatch();
+    error InvalidAmount();
+    error LiquidityOutOfRange();
+    error ZeroShares();
+    error ZeroWithdrawal();
+    error InsufficientShares();
+    error LiquiditySlippage();
+
+    event LiquidityAdded(
+        address indexed payer,
+        address indexed recipient,
+        uint256 amount0,
+        uint256 amount1,
+        uint256 shares
+    );
+    event LiquidityRemoved(
+        address indexed owner,
+        address indexed recipient,
+        uint256 amount0,
+        uint256 amount1,
+        uint256 shares
+    );
 
     event Bootstrap(address indexed provider, uint256 amount0, uint256 amount1);
     event Swap(
@@ -89,7 +120,117 @@ contract ConstantProductPool {
         reserve0 = amount0;
         reserve1 = amount1;
         bootstrapped = true;
+        uint256 shares = sqrt(amount0 * amount1);
+        totalSupply = shares;
+        balanceOf[msg.sender] = shares;
         emit Bootstrap(msg.sender, amount0, amount1);
+        emit LiquidityAdded(msg.sender, msg.sender, amount0, amount1, shares);
+    }
+
+    /// @notice Budgets are maxima; only ceil(shares * reserve / supply) is pulled.
+    /// @dev Rounding favors existing LPs by less than one raw unit per token. No refunds.
+    function addLiquidity(
+        uint256 max0,
+        uint256 max1,
+        uint256 minShares,
+        address recipient,
+        uint256 deadline
+    ) external nonReentrant returns (uint256 amount0, uint256 amount1, uint256 shares) {
+        validateLiquidity(recipient, deadline);
+        if (max0 == 0 || max1 == 0) revert InvalidAmount();
+        if (max0 > MAX || max1 > MAX) revert LiquidityOutOfRange();
+        uint256 supply = totalSupply;
+        if (supply == 0) {
+            // A fully redeemed pool may be reseeded. Old donations remain excluded.
+            amount0 = max0;
+            amount1 = max1;
+            shares = sqrt(max0 * max1);
+        } else {
+            uint256 s0 = max0 * supply / reserve0;
+            uint256 s1 = max1 * supply / reserve1;
+            shares = s0 < s1 ? s0 : s1;
+        }
+        if (shares == 0) revert ZeroShares();
+        if (shares < minShares) revert LiquiditySlippage();
+        if (shares > MAX - supply) revert LiquidityOutOfRange();
+        if (supply != 0) {
+            amount0 = ceilDiv(shares * reserve0, supply);
+            amount1 = ceilDiv(shares * reserve1, supply);
+        }
+        if (amount0 > MAX - reserve0 || amount1 > MAX - reserve1) {
+            revert LiquidityOutOfRange();
+        }
+        LiquidityContext memory c = snapshot();
+        reserve0 += amount0;
+        reserve1 += amount1;
+        totalSupply = supply + shares;
+        balanceOf[recipient] += shares;
+        pullExact(token0, amount0);
+        pullExact(token1, amount1);
+        if (
+            balance(token0, address(this)) != c.before0 + amount0
+                || balance(token1, address(this)) != c.before1 + amount1
+        ) revert BalanceMismatch();
+        emit LiquidityAdded(msg.sender, recipient, amount0, amount1, shares);
+    }
+
+    /// @notice Redeem only caller-owned shares. Each output must be positive; minima protect rounding.
+    function removeLiquidity(
+        uint256 shares,
+        uint256 min0,
+        uint256 min1,
+        address recipient,
+        uint256 deadline
+    ) external nonReentrant returns (uint256 amount0, uint256 amount1) {
+        validateLiquidity(recipient, deadline);
+        if (shares == 0) revert InvalidAmount();
+        if (shares > balanceOf[msg.sender]) revert InsufficientShares();
+        amount0 = shares * reserve0 / totalSupply;
+        amount1 = shares * reserve1 / totalSupply;
+        if (amount0 == 0 || amount1 == 0) revert ZeroWithdrawal();
+        if (amount0 < min0 || amount1 < min1) revert LiquiditySlippage();
+        LiquidityContext memory c = snapshot();
+        c.recipient0 = balance(token0, recipient);
+        c.recipient1 = balance(token1, recipient);
+        balanceOf[msg.sender] -= shares;
+        totalSupply -= shares;
+        reserve0 -= amount0;
+        reserve1 -= amount1;
+        safeCall(token0, abi.encodeCall(LabToken.transfer, (recipient, amount0)));
+        safeCall(token1, abi.encodeCall(LabToken.transfer, (recipient, amount1)));
+        if (
+            balance(token0, address(this)) != c.before0 - amount0
+                || balance(token1, address(this)) != c.before1 - amount1
+                || balance(token0, recipient) != c.recipient0 + amount0
+                || balance(token1, recipient) != c.recipient1 + amount1
+        ) revert BalanceMismatch();
+        emit LiquidityRemoved(msg.sender, recipient, amount0, amount1, shares);
+    }
+
+    function validateLiquidity(address recipient, uint256 deadline) private view {
+        if (!bootstrapped) revert NotBootstrapped();
+        if (recipient == address(0) || recipient == address(this)) revert InvalidRecipient();
+        if (block.timestamp > deadline) revert Expired();
+    }
+
+    function snapshot() private view returns (LiquidityContext memory c) {
+        c.before0 = balance(token0, address(this));
+        c.before1 = balance(token1, address(this));
+        if (c.before0 < reserve0 || c.before1 < reserve1) revert BalanceMismatch();
+    }
+
+    function ceilDiv(uint256 n, uint256 d) private pure returns (uint256) {
+        return n / d + (n % d == 0 ? 0 : 1);
+    }
+
+    /// @dev Binary search: sqrt(n) <= uint112.max; mid*mid is therefore below 2^224.
+    function sqrt(uint256 n) private pure returns (uint256 low) {
+        uint256 high = MAX;
+        while (low < high) {
+            uint256 mid = low + (high - low + 1) / 2;
+            if (mid * mid <= n) low = mid;
+            else high = mid - 1;
+        }
     }
 
     function swapExactInput(

@@ -1,15 +1,15 @@
 # LIQSENTRY — MASTER SPECIFICATION
 
-**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.10-DRAFT** · **Ngày cập nhật: 13/11/2026**\
+**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.11-DRAFT** · **Ngày cập nhật: 13/11/2026**\
 **Tên file cố định:** `LIQSENTRY_MASTER_SPEC.md`  
 **Project workspace đã kiểm tra:** `/home/tienm/blockchain/liqsentry`  
-**Trạng thái:** P1-02 test-only AMM pool có local stateful swap/accounting tests; **chưa phê duyệt G0A/G0B**, production implementation chưa bắt đầu.
+**Trạng thái:** P1-03 test-only AMM pool có bootstrap LP ownership/add/remove/internal shares và local tests; **chưa phê duyệt G0A/G0B**, production implementation chưa bắt đầu.
 
 > **QUY TẮC QUẢN LÝ TÀI LIỆU:** LiqSentry chỉ duy trì **một file đặc tả này**. Mỗi nhiệm vụ thiết kế P0-02, P0-03… cập nhật **đúng phần tương ứng trong file** (theo diff, version/changelog). **Không tạo thêm** `PRODUCT_REQUIREMENTS.md`, `ARCHITECTURE.md`, `THREAT_MODEL.md`, các file ADR riêng, v.v. Tài liệu cũ All-in-One v2.0 và bản PRD riêng được thay thế bằng nội dung hợp nhất này, không cần giữ trong thư mục dự án sau khi đã kiểm tra bản mới. Mã nguồn, CI YAML, `README.md`, `.env.example`, test và bằng chứng chạy tự động là **artifact kỹ thuật**, không phải bản đặc tả song song.
 
 ## PROJECT STATUS & AI HANDOFF
 
-**Checkpoint P1-02 — 13/11/2026 / 2.10-DRAFT.** Đọc mục này trước; sau đó kiểm repository và các section liên quan.
+**Checkpoint P1-03 — 13/11/2026 / 2.11-DRAFT.** Đọc mục này trước; sau đó kiểm repository và các section liên quan.
 Đây là shared project knowledge base cho Codex/Claude, không bộ nhớ chat và không thay Owner approval.
 
 ### Project identity
@@ -32,7 +32,7 @@
 | Custom contracts | LiqSentryHook + oracle adapter + deviation-adaptive LP fee, WETH/MockUSDC fixture | Chưa source/artifacts/deployment; A/B/domain/feed/fee policy vẫn OPEN |
 | Frontend | React/TS/Vite, wagmi/viem, wallet, swap/LP, original-chain transaction jobs | Dependency candidates §3.L.1; chưa app/typecheck/browser/E2E |
 | Backend | Node/TS/PostgreSQL, canonical indexer, read-only API, generation rebuild/reorg | Logical schema/routes §9; chưa DB/service/indexing runtime |
-| Learning Lab | Math baseline + ConstantProductPool test-only bootstrap/swap with mock ERC20 custody | P1-02 compiled/unit/fuzz tested; no LP shares/redemption/production use; §11.10 |
+| Learning Lab | Math + ConstantProductPool mock custody/swap/internal LP shares/add/remove | P1-03 local unit/fuzz PASS; test-only, no production use; §11.11 |
 
 ### Progress and implementation truth
 
@@ -48,12 +48,13 @@
 | P0-08 Readiness | Shared handoff/readiness/kickoff design candidate; Owner review pending | §10 |
 | P0-09 Foundation | PASS_CANDIDATE Lab foundation/smoke; Owner review pending | §11.8 |
 | P1-01 Math baseline | PASS_CANDIDATE pure math; preserved with smoke | §11.9 |
-| P1-02 Current package | PASS_CANDIDATE stateful Lab swap/accounting;44 combined tests PASS | §11.10 |
+| P1-02 Swap package | PASS_CANDIDATE stateful Lab swap/accounting;44 tests preserved | §11.10 |
+| P1-03 Current package | PASS_CANDIDATE liquidity/internal LP shares;71 combined tests PASS | §11.11 |
 
 - **DESIGNED:** requirements, architecture, threats, ADR recommendations, FE/BE contracts và planned tests.
-- **IMPLEMENTED:** test-only ConstantProductPool holds mock bootstrap funds, exact-input swaps; no LP shares/redemption, no real funds/production AMM.
-- **TESTED:** P1-02 fmt/build +44 tests PASS (26 new+18 preserved); default256 and extended1024 per7 fuzz tests,0 failed/skipped.
-- **OWNER_APPROVED:** staged P1-02 Lab-only mock custody/swap/source/test/local commit AUTHORIZED; chưa overall G0A/G0B/five ADR acceptance.
+- **IMPLEMENTED:** test-only mock bootstrap ownership, exact-input swaps, internal nontransferable LP ledger, ratio-based add and owner-only redemption; no real funds/production AMM.
+- **TESTED:** P1-03 fmt/build +71 tests PASS (27 new+44 preserved); default256 and extended1024 per10 fuzz properties,0 failed/skipped; no stateful invariant handler.
+- **OWNER_APPROVED:** explicit P1-03 Lab-only LP accounting/source/test/Master/local commit AUTHORIZED; chưa overall G0A/G0B/five ADR acceptance.
 - **DEPLOYED:** NONE verified; không LiqSentry contract address/transaction/DB/API runtime evidence.
 - Transaction state machine đã thiết kế không đồng nghĩa orchestration đã viết; scenario count không test PASS count.
 - Python arithmetic không Foundry unit/fuzz/integration hoặc chain receipt; source read không bytecode/runtime verification.
@@ -62,7 +63,7 @@
 
 | Phase | Deliverable | Gate before execution |
 |---|---|---|
-| P1 | AMM Fundamentals Lab IN PROGRESS; math + P1-02 swap candidates | Staged P1-02 authorized; LP/redemption and full P1 acceptance remain future assigned work |
+| P1 | AMM Fundamentals Lab IN PROGRESS; math/swap/LP candidates | P1-03 authorized and implemented; full P1 acceptance/review remain pending |
 | P2 | Official v4 local swaps | P1 + graph/Router/approval/fill proof |
 | P3 | Concentrated LP NFT | P2 + bounds/auth/accounting proof |
 | P4 | TradeGuard/oracle/fee | P3 + policy decisions và hook proof |
@@ -86,15 +87,15 @@
 
 ### Engineering evidence and Git checkpoint
 
-- Latest verified **completed-task commit trước P1-02:** `6da07c995f160007f4c4e2704ff9a0a0fa7e037e` (P1-01).
-- Verified entry branch `feat/p1-01-amm-math`; entry working tree CLEAN; no remote; local history từ baseline v2.3.
-- This work branch `feat/p1-02-stateful-amm-swap`; HEAD/working tree là mutable state, phải kiểm lại bằng Git khi nhận việc.
+- Latest verified **completed-task commit trước P1-03:** `06f12112c0947d5867f3ee1dbb4af86211978394` (P1-02).
+- Verified entry branch `feat/p1-02-stateful-amm-swap`; entry working tree CLEAN; no remote; local history từ baseline v2.3.
+- This work branch `feat/p1-03-liquidity-accounting`; HEAD/working tree là mutable state, phải kiểm lại bằng Git khi nhận việc.
 - Không nhúng current-file checksum hoặc hash commit đang tạo; exact completed commit/checksum ở final report/Git history.
 - Prior actual math: P0-05 reported20.103 assertions, P0-06 reported6.028; records §11.5/6, không tái gọi chúng runtime tests.
 - P0-07 actual checks: Markdown/preservation/scenario/type-range/Git; record §11.7; failed edit/cleanup recovery đã công khai.
 - P0-09 smoke build/tests ACTUALLY_EXECUTED; CI CONFIGURED_LOCALLY; GitHub-hosted CI NOT RUN/no remote. No Anvil node/DB/product integration/Uniswap execution.
-- Next recommendation: Owner review P1-02 accounting/security §11.10; next LP/redemption milestone only after separate task. No auto P1-03.
-- P1-02 staged authorization không approve overall G0A/G0B/production ADR hoặc P1-03; price/impact API remains OPEN.
+- Next recommendation: Owner/independent review P1-03 accounting/security §11.11; P1 Final Review chỉ sau nhiệm vụ riêng, không tự bắt đầu Phase2.
+- P1-03 staged authorization không approve overall G0A/G0B/production ADR/full P1; price/impact API remains OPEN.
 
 ### Codex/Claude receive → execute → handoff
 
@@ -177,6 +178,7 @@
 | 13/11/2026 | **v2.8-DRAFT** | P0-09: root Foundry scaffold, pure bounded-reserve smoke contract, 5 tests/fuzz, checksum-verified local Solc and pinned local CI; handoff/§11 updated, no Phase1 or production integration | PASS_CANDIDATE; local smoke PASS, GitHub CI NOT RUN, G0A/G0B Owner approval pending |
 | 13/11/2026 | **v2.9-DRAFT** | P1-01: bounded pure ConstantProductMath/quote/reserve transition, 13 new tests, preserved5 smoke; handoff/§11.9 evidence and numerical proof. No token custody/LP/production integration | PASS_CANDIDATE; local fmt/build/unit/fuzz PASS, Owner/CI-hosted pending |
 | 13/11/2026 | **v2.10-DRAFT** | P1-02 test-only ConstantProductPool, two mock ERC20s/adversarial fixtures, one-time bootstrap, exact-input swaps/accounting/security tests;26 new tests +18 preserved; handoff/§11.10 | PASS_CANDIDATE; local tests PASS; no LP redemption, no production/hosted CI proof |
+| 13/11/2026 | **v2.11-DRAFT** | P1-03 bootstrap ownership/internal LP ledger/add/remove,27 new tests +44 preserved; handoff/§11.11 | PASS_CANDIDATE Lab; Owner review pending; no production/hosted CI |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
@@ -3961,9 +3963,9 @@ P0-08 self-assessment covers handoff fields/protocol, eight-task matrix, separat
 | B07-D01..04 | Confirmation/recovery/retention, operational bounds, dependency pins và attribution/cursor policy §9.11 | OPEN / OWNER_DECISION_REQUIRED; no runtime proof |
 | A08-01..05 | Lab/gate/toolchain/install/CI/acceptance §10.3 | P0-09 explicitly AUTHORIZED limited smoke source/install/local CI; remaining gate/Phase1/ADR choices OPEN |
 
-### 11.2 Checkpoint thực tế (cập nhật P1-02 ngày 13/11/2026)
+### 11.2 Checkpoint thực tế (cập nhật P1-03 ngày 13/11/2026)
 
-Workspace/Git đã được Codex kiểm tra trực tiếp trong P1-02 và khớp exact P1-01 checkpoint; các nhận định lịch sử về P0-01 giữ theo báo cáo do Owner chuyển, không tuyên bố đã đọc review Claude mới. P0-03..P0-08 là design candidates, không là Owner sign-off. §11.3..11.5 giữ nguyên checkpoint lịch sử; P0-06 record tại §11.6, P0-07 record tại §11.7; P0-08 summary ở §10; P0-09 evidence tại §11.8; P1-01 evidence tại §11.9; P1-02 current evidence tại §11.10.
+Workspace/Git đã được Codex kiểm tra trực tiếp trong P1-03 và khớp exact P1-02 checkpoint; các nhận định lịch sử về P0-01 giữ theo báo cáo do Owner chuyển, không tuyên bố đã đọc review Claude mới. P0-03..P0-08 là design candidates, không là Owner sign-off. §11.3..11.5 giữ nguyên checkpoint lịch sử; P0-06 record tại §11.6, P0-07 record tại §11.7; P0-08 summary ở §10; P0-09 evidence tại §11.8; P1-01 evidence tại §11.9; P1-02 historical evidence tại §11.10; P1-03 current evidence tại §11.11.
 
 | Mốc | Trạng thái | Căn cứ |
 |---|---|---|
@@ -3979,10 +3981,10 @@ Workspace/Git đã được Codex kiểm tra trực tiếp trong P1-02 và khớ
 | P0-10 | NOT EXECUTED | Independent review/Owner disposition chưa thực hiện |
 | G0A | NOT APPROVED | Chưa có sign-off |
 | G0B | G0B_PASS_CANDIDATE (Lab foundation only); NOT OWNER_APPROVED | Actual smoke evidence §11.8; full/product integration and remote CI chưa proven |
-| Git repository | **LOCAL REPOSITORY WITH FOUNDRY SMOKE**, P0-05..08 docs permissions và P0-09 scoped implementation | Baseline main 9306b75d18ceacfc37ace0d0fe5327cf5bf607a4; P1-02 branch feat/p1-02-stateful-amm-swap từ6da07c995f160007f4c4e2704ff9a0a0fa7e037e; final HEAD/status trong báo cáo P1-02; no remote |
+| Git repository | **LOCAL REPOSITORY WITH FOUNDRY SMOKE**, P0-05..08 docs permissions và P0-09 scoped implementation | Baseline main 9306b75d18ceacfc37ace0d0fe5327cf5bf607a4; P1-03 branch feat/p1-03-liquidity-accounting từ06f12112c0947d5867f3ee1dbb4af86211978394; final HEAD/status trong báo cáo P1-03; no remote |
 | On-chain deployments / tests | No external deployments; local smoke TESTED | §11.8 5 Foundry smoke tests; no public receipts/product tests/GitHub CI |
 | Phase 0 | IN PROGRESS | P0-01 audit, P0-02 DRAFT, P0-03..P0-08 design candidates; G0A/G0B chưa duyệt |
-| Phase 1 | IN PROGRESS — P1-02 PASS_CANDIDATE | Stateful mock-token swap tested §11.10; LP/full liquidity lifecycle/stateful invariant harness not implemented |
+| Phase 1 | IN PROGRESS — P1-03 PASS_CANDIDATE | Mock swap/LP add/remove tested §11.11; full P1 review/stateful invariant harness pending |
 | Phase 2 | NOT STARTED | Chưa có v4 backbone/deployment/receipt |
 | Phase 3 | NOT STARTED | Chưa có LP implementation/tests |
 | Phase 4 | NOT STARTED | Chưa có custom hook/oracle implementation/tests |
@@ -4105,6 +4107,23 @@ forge test -vv
 - **Actual commands/toolchain:** unchanged Foundry1.7.1/4072e48705af9d93e3c0f6e29e93b5e9a40caed8; Solc0.8.26+8a97fa7a; compiler SHA d5f23436f443edb85d8e76906d12f0a86ce0490e7663a9e608efeb7a93f149ef verified at .tools/solc-0.8.26; compiler/runtime Cancun, optimizer200/viaIR=false. Local PATH prepend, FOUNDRY_SOLC=$PWD/.tools/solc-0.8.26, FOUNDRY_OFFLINE=true. `forge fmt --check`, `forge build`, `forge test -vv`, `forge test -vv --fuzz-runs 1024`: all final exit0. No Solidity compiler warnings; Forge lint2 timestamp notices reflect explicit deadline guard/equality test, and known nonblocking read-only global signature-cache warning remains. No gas report/production gas claim.
 - **Corrections:** source initially hit stack-too-deep; memory SwapContext reduced locals without changing compiler profile. Foundry rejected testFailed... reserved testFail prefix; renamed testOutputFailure... without changing assertions. Scoped formatter required second pass for try/catch layout; final fmt PASS. No prior file overwritten/deleted, no test disabled or assertion weakened.
 - **CI/remaining:** existing workflow/config unchanged, local commands ACTUALLY_EXECUTED; GitHub-hosted CI NOT RUN/no remote. No Anvil node/public chain/fork/RPC/sign/broadcast/deploy/push/PR/merge/TrustLaunch changes; only isolated EVM test deployments. Owner/independent review pending; full P1/LP shares/redemption/stateful harness/production safety remain unimplemented/unproven. Next: Owner review accounting/security and separately assign next milestone; **do not start P1-03**. Exact final commit/SHA/clean status in task report.
+
+### 11.11 P1-03 Liquidity management & LP share accounting — TEST ONLY
+
+- **Authority/checkpoint:** explicit P1-03 Lab-only assignment; PASS_CANDIDATE, not full P1/Owner/G0A/G0B/production ADR acceptance. Input2.10-DRAFT/4122 lines/SHA256 bc18183c0c5e2d150e33b93dc1ae8d93b263bce2317d8da62518b6aade99d445; HEAD06f12112c0947d5867f3ee1dbb4af86211978394, feat/p1-02-stateful-amm-swap CLEAN/no remote → feat/p1-03-liquidity-accounting. §11.10 describes historical P1-02; ownership below applies to NEW test deployments, no existing deployment migration.
+- **Files/API:** modify src/lab/ConstantProductPool.sol and test/lab/helpers/MockLabToken.sol (configurable callback payload; old default preserved); create test/lab/ConstantProductLiquidity.t.sol; update only this Master/handoff. Math/smoke/all44 prior tests/config/CI unchanged; no new dependency. Add totalSupply/balanceOf, addLiquidity(max0,max1,minShares,recipient,deadline), removeLiquidity(shares,min0,min1,recipient,deadline); LiquidityAdded/LiquidityRemoved events and typed errors. Existing bootstrap/swap/surplus signatures preserved.
+- **Design:** internal nontransferable LP ledger minimizes ownership/allowance/external-token surface for this Lab; ERC20-compatible LP would permit transfers/integration but needs extra allowance/event/security scope. No share transfer/approval/delegated burn. Add credits explicitly chosen recipient; remove burns only msg.sender. Sum of LP balances equals totalSupply through paired mint/burn updates; zero/pool recipients rejected, deadline equality valid.
+- **Bootstrap:** only original authority/once; positive raw reserves ≤M, S=floor(sqrt(a0*a1)) entirely to bootstrap caller after exact transfers. Binary-search sqrt on [0,M] satisfies S²≤product<(S+1)²; independent Newton reference fuzzed. No minimum locked shares: minimum(1,1)→1, all initial capital redeemable. Raw18/6 decimals affect scale/price, no USD normalization. No arbitrary address allocation or pretend migration.
+- **Established add:** s=min(floor(max0*T/R0),floor(max1*T/R1)); reject zero, enforce minShares/caps; used_i=ceil(s*Ri/T), only used amounts pulled, no excess/refund. used_i≤max_i and min(floor(used_i*T/Ri))=s. Since used_i*T≥s*Ri, old LP per-share raw backing cannot decrease from add; rounding excess <1 raw unit/token, possibly material for tiny/imbalanced deposits. New LP may lose rounding dust; minShares/explicit budgets do not guarantee fair market price.
+- **Remove:** outputs_i=floor(s*Ri/T), caller ownership checked before multiplication; reject zero shares or either zero output, enforce min0/min1. Burn/update reserves under shared lock, verify both pool debits and recipient credits exactly, second-transfer failure rolls everything back. No locked minimum; burn T returns all tracked reserves, leaves T=R0=R1=0 and bootstrapped=true. add may reseed that empty pool via sqrt to explicit recipient; bootstrap cannot repeat.
+- **Dust counterexample:** R=(1000,4000),T=2000,s=1 gives output0=0 → ZeroWithdrawal, shares retained; s=3 pays(1,6), remainder favors remaining LPs. Tiny LP may be unable to exit until backing/holding is sufficient; nontransferable shares cannot be consolidated by transfer. Thus redemption liveness is conditional, not absolute. Full-supply withdrawal always positive for an active supported pool.
+- **Numerical domain:** M=2^112−1; live reserves and T in [1,M], empty state all0; budgets in [1,M], s≤owned≤T on burn. max_i*T and validated s*Ri <2^224; candidate s validated ≤M−T BEFORE multiplying by reserve; sum caps checked via subtraction, ceilDiv avoids n+d−1 overflow. sqrt midpoint²<2^224, at most112 iterations. P1-01 swap domain/formula unchanged. Partial burn s<T leaves both reserves positive.
+- **Fees:** swaps leave totalSupply and ownership unchanged; gross input including fee remains tracked once, no separate fee mint/claim. Equal-seed fee30 vs fee0 test checks independent quote, less output/more retained token1 backing for same token0 input and larger k; proportional removal claims retained balances. This does not imply both token balances grow on every swap or guaranteed economic profit.
+- **Surplus:** actual_i=tracked_i+surplus_i at successful operation boundaries for honest supported tokens. Donations before bootstrap/add/remove/after swaps and full withdrawal/reseed leave surplus unchanged, never alter quotes/share mint or LP claims; surplus stranded in v1, no sync/sweep/admin rescue. Deficits fail closed; no guarantee for rebasing/lying/blacklisted tokens. First-provider price choice and coarse share rounding remain risks; donation-based reserve/share inflation is excluded by tracked-only policy, not a general economic-attack proof.
+- **Security/invariants:** unit/fuzz cover share conservation, caller-only ownership, reconciliation, ceil-add/floor-remove proportionality, swap k/nonmint compatibility, atomic rollback and domain caps with explicit preconditions above. Cross-entry bootstrap/swap/add/remove use one lock; caught callbacks retain outer success, propagated failure rolls back/releases lock. Exact payer/pool/recipient deltas reject tax tokens, false/revert transfers; honest no-return tokens tested. Read-only callbacks can observe intermediate CEI state; no oracle/MEV/arbitrary-token/production guarantee.
+- **Actual verification:** forge fmt --check; forge build; forge test -vv; forge test -vv --fuzz-runs 1024 all exit0. 71 passed/0 failed/0 skipped each run =27 new(24 deterministic+3 fuzz)+44 preserved(37 deterministic+7 fuzz). Final two validations: 10*(256+1024)=12800 fuzz executions,3840 new liquidity cases; sequence property executes8 swap/add/remove rounds with2 LPs and donations per case. Full uint112 sqrt fuzz, bounded established-liquidity/sequence fuzz and deterministic cap/ratio/dust extremes; independent Newton and arithmetic references.
+- **Proof limits/toolchain:** bounded operation-sequence fuzz is NOT a Foundry stateful invariant handler; handler/shrinking/reachability review deferred to separately assigned P1 Final Review. No gas benchmark/audit/independent review. Foundry1.7.1/4072e48705af9d93e3c0f6e29e93b5e9a40caed8, Solc0.8.26+8a97fa7a, Cancun/optimizer200/viaIR=false/compiler SHA d5f23436f443edb85d8e76906d12f0a86ce0490e7663a9e608efeb7a93f149ef unchanged. No Solidity compiler warnings; Forge lint3 timestamp notices (2 deadline guards+existing equality test), known nonblocking readonly signature-cache warning; no global edits.
+- **Corrections/next:** initial reference constant required uint256 cast; test locals hit stack-too-deep, fixed with helper/scoped locals, no viaIR/toolchain change and no assertion/test removal. Local CI config unchanged; hosted CI NOT RUN/no remote. No RPC/fork/Anvil node/sign/broadcast/public deploy/push/PR/merge/v4 integration. Only in-process test EVM deployments. Owner decisions G0A/G0B/five ADRs and independent acceptance remain OPEN; next recommendation review P1-03, then separately assign P1 Final Review. STOP: no automatic review/Phase2. Exact final commit/checksum in task report.
 
 ## 12. P0-01 Audit Context & References
 

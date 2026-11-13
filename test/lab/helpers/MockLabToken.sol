@@ -20,6 +20,7 @@ contract MockLabToken {
     bool public bubbleCallback;
     bytes32 public callbackError;
     uint256 public callbackCount;
+    bytes public callbackData;
 
     constructor(uint8 precision) {
         decimals = precision;
@@ -59,6 +60,10 @@ contract MockLabToken {
         bubbleCallback = bubble;
     }
 
+    function configureCallbackData(bytes calldata data) external {
+        callbackData = data;
+    }
+
     function transfer(address to, uint256 amount) external returns (bool) {
         move(msg.sender, to, amount);
         callback();
@@ -93,12 +98,14 @@ contract MockLabToken {
     function callback() private {
         if (callbackPool == address(0)) return;
         ++callbackCount;
-        (bool ok, bytes memory data) = callbackPool.call(
-            abi.encodeCall(
+        bytes memory payload = callbackData;
+        if (payload.length == 0) {
+            payload = abi.encodeCall(
                 ConstantProductPool.swapExactInput,
                 (address(this), 1, 0, address(0xbeef), type(uint256).max)
-            )
-        );
+            );
+        }
+        (bool ok, bytes memory data) = callbackPool.call(payload);
         require(!ok, "reentrancy unexpectedly succeeded");
         callbackError = keccak256(data);
         if (bubbleCallback) revert("callback propagated");
