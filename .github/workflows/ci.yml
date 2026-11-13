@@ -1,0 +1,52 @@
+name: Foundry smoke
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      FOUNDRY_SOLC: ${{ github.workspace }}/.tools/solc-0.8.26
+      FOUNDRY_OFFLINE: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          submodules: false
+          clean: false
+          set-safe-directory: false
+      - name: Setup Foundry
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.7.1
+          cache: false
+      - name: Install checksum-verified Solidity compiler
+        run: |
+          mkdir -p .tools
+          curl --fail --location --retry 3 --max-time 120 \
+            https://raw.githubusercontent.com/ethereum/solc-bin/d0728e01505f60b6d0c1bf66c6db5bfeb1cad7fd/linux-amd64/solc-linux-amd64-v0.8.26+commit.8a97fa7a \
+            --output .tools/solc-0.8.26
+          printf '%s  %s\n' d5f23436f443edb85d8e76906d12f0a86ce0490e7663a9e608efeb7a93f149ef .tools/solc-0.8.26 | sha256sum --check
+          chmod +x .tools/solc-0.8.26
+      - name: Toolchain versions
+        run: |
+          forge --version
+          cast --version
+          anvil --version
+          .tools/solc-0.8.26 --version
+      - name: Effective configuration
+        run: forge config
+      - name: Formatting
+        run: forge fmt --check
+      - name: Build
+        run: forge build
+      - name: Unit, negative, boundary and fuzz tests
+        run: forge test -vv

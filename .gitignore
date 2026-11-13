@@ -1,0 +1,10 @@
+# Generated Foundry artifacts and local compiler binaries.
+/out/
+/cache/
+/broadcast/
+/.tools/
+
+# Local credentials must never be committed.
+.env
+.env.*
+!.env.example

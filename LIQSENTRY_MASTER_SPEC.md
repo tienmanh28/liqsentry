@@ -1,15 +1,15 @@
 # LIQSENTRY — MASTER SPECIFICATION
 
-**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.7-DRAFT** · **Ngày cập nhật: 13/11/2026**\
+**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.8-DRAFT** · **Ngày cập nhật: 13/11/2026**\
 **Tên file cố định:** `LIQSENTRY_MASTER_SPEC.md`  
 **Project workspace đã kiểm tra:** `/home/tienm/blockchain/liqsentry`  
-**Trạng thái:** Thiết kế đang hoàn thiện; **chưa phê duyệt G0A/G0B**, chưa có bằng chứng triển khai code.
+**Trạng thái:** P0-09 Lab foundation/smoke có local build/tests; **chưa phê duyệt G0A/G0B**, Phase1/product implementation chưa bắt đầu.
 
 > **QUY TẮC QUẢN LÝ TÀI LIỆU:** LiqSentry chỉ duy trì **một file đặc tả này**. Mỗi nhiệm vụ thiết kế P0-02, P0-03… cập nhật **đúng phần tương ứng trong file** (theo diff, version/changelog). **Không tạo thêm** `PRODUCT_REQUIREMENTS.md`, `ARCHITECTURE.md`, `THREAT_MODEL.md`, các file ADR riêng, v.v. Tài liệu cũ All-in-One v2.0 và bản PRD riêng được thay thế bằng nội dung hợp nhất này, không cần giữ trong thư mục dự án sau khi đã kiểm tra bản mới. Mã nguồn, CI YAML, `README.md`, `.env.example`, test và bằng chứng chạy tự động là **artifact kỹ thuật**, không phải bản đặc tả song song.
 
 ## PROJECT STATUS & AI HANDOFF
 
-**Checkpoint P0-08 — 13/11/2026 / 2.7-DRAFT.** Đọc mục này trước; sau đó kiểm repository và các section liên quan.
+**Checkpoint P0-09 — 13/11/2026 / 2.8-DRAFT.** Đọc mục này trước; sau đó kiểm repository và các section liên quan.
 Đây là shared project knowledge base cho Codex/Claude, không bộ nhớ chat và không thay Owner approval.
 
 ### Project identity
@@ -24,7 +24,7 @@
 - **AMM x*y=k:** laboratory độc lập ở P1 để học/kiểm chứng; không engine hoặc quote fallback của Uniswap v4.
 - **Priorities:** exact accounting, minimal authority, reproducibility, truthful provenance/unknown states, small reviewable changes.
 
-### Architecture snapshot — candidates, chưa executable proof
+### Architecture snapshot — candidates và limited Lab smoke proof
 
 | Layer | Design snapshot | Evidence boundary |
 |---|---|---|
@@ -32,7 +32,7 @@
 | Custom contracts | LiqSentryHook + oracle adapter + deviation-adaptive LP fee, WETH/MockUSDC fixture | Chưa source/artifacts/deployment; A/B/domain/feed/fee policy vẫn OPEN |
 | Frontend | React/TS/Vite, wagmi/viem, wallet, swap/LP, original-chain transaction jobs | Dependency candidates §3.L.1; chưa app/typecheck/browser/E2E |
 | Backend | Node/TS/PostgreSQL, canonical indexer, read-only API, generation rebuild/reorg | Logical schema/routes §9; chưa DB/service/indexing runtime |
-| Learning Lab | Pure constant-product accounting/math và Foundry tests, không custody/deploy | Kickoff §10.4; model/parameters proposed, chưa code |
+| Learning Lab | ReserveProductProbe engineering smoke; full model §10.4 vẫn proposed | P0-09: compiled/tested Solc0.8.26 + Foundry1.7.1/Cancun; chưa AMM/swaps/LP |
 
 ### Progress and implementation truth
 
@@ -45,12 +45,13 @@
 | P0-05 ADR | Năm ADR PROPOSED, Owner disposition OPEN | §8 |
 | P0-06 Frontend Engineering | PASS_CANDIDATE design; 44 planned scenarios, NOT RUN | §3.L |
 | P0-07 Backend/Indexer | PASS_CANDIDATE design; 32 planned scenarios, NOT RUN | §9 |
-| P0-08 Current package | Shared handoff/readiness/kickoff design candidate; Owner review pending | §10 |
+| P0-08 Readiness | Shared handoff/readiness/kickoff design candidate; Owner review pending | §10 |
+| P0-09 Current package | PASS_CANDIDATE Lab foundation/smoke; 5 local tests PASS, remote CI NOT RUN | §11.8 |
 
 - **DESIGNED:** requirements, architecture, threats, ADR recommendations, FE/BE contracts và planned tests.
-- **IMPLEMENTED:** application NONE; repository hiện chỉ Master Spec và local Git metadata.
-- **TESTED:** prior Python arithmetic/document checks có báo cáo; không application executable suite.
-- **OWNER_APPROVED:** single-Master policy/task-scoped local documentation writes; chưa G0A/G0B/ADR acceptance.
+- **IMPLEMENTED:** root Foundry config, ReserveProductProbe/test và local CI workflow; product/Phase1 AMM chưa implement.
+- **TESTED:** P0-09 actual fmt/build + 5 Foundry smoke tests PASS, fuzz256 runs/lượt, 0 failed/skipped; prior Python checks riêng.
+- **OWNER_APPROVED:** task-scoped P0-09 source/test/config/install/local CI/commit AUTHORIZED; chưa G0A/G0B/ADR acceptance.
 - **DEPLOYED:** NONE verified; không LiqSentry contract address/transaction/DB/API runtime evidence.
 - Transaction state machine đã thiết kế không đồng nghĩa orchestration đã viết; scenario count không test PASS count.
 - Python arithmetic không Foundry unit/fuzz/integration hoặc chain receipt; source read không bytecode/runtime verification.
@@ -72,7 +73,7 @@
 - All ADR-0001..0005 **PROPOSED**, không ACCEPTED/REJECTED bởi AI; registry §11.1 và §8.9 giữ authority.
 - Owner queue trước Lab/environment: A08-01..05 §10.3; technical recommendations không tự là approval.
 - Later-phase decisions giữ OPEN: guard A/B, bounded-domain liveness, oracle authority/age, fees, settlement/Permit2, LP, C/W, Sepolia.
-- **G0A NOT APPROVED**; design coverage candidate không approved freeze. **G0B NOT APPROVED**; chưa engineering evidence.
+- **G0A NOT APPROVED**; G0A_DESIGN_PASS_CANDIDATE. P0-09_AUTHORIZED → G0B_EVIDENCE_IN_PROGRESS → lab-only G0B_PASS_CANDIDATE; G0B_OWNER_APPROVED=false, review pending.
 - beforeSwap-only không post-price guarantee; bounded math có swap liveness risk; afterSwap chưa selected.
 - MockUSDC không USD-backed; fresh oracle không đảm bảo economic truth; không USD/APR/PnL giả.
 - Direct LP exit không phụ thuộc oracle preview; runtime auth/token/bounds/RPC vẫn cần hợp lệ.
@@ -83,15 +84,15 @@
 
 ### Engineering evidence and Git checkpoint
 
-- Latest verified **completed-task commit trước P0-08:** `17ac05fc70bbe35c4b5b788e4521b22b870c043e` (P0-07).
-- Verified entry branch `docs/p0-07-backend-indexer`; entry working tree CLEAN; no remote; local history từ baseline v2.3.
-- This work branch `docs/p0-08-readiness-ai-handoff`; HEAD/working tree là mutable state, phải kiểm lại bằng Git khi nhận việc.
+- Latest verified **completed-task commit trước P0-09:** `7c34e06f0543d49527d4f93dbb07c7d11c90b985` (P0-08).
+- Verified entry branch `docs/p0-08-readiness-ai-handoff`; entry working tree CLEAN; no remote; local history từ baseline v2.3.
+- This work branch `chore/p0-09-foundry-foundation`; HEAD/working tree là mutable state, phải kiểm lại bằng Git khi nhận việc.
 - Không nhúng current-file checksum hoặc hash commit đang tạo; exact completed commit/checksum ở final report/Git history.
 - Prior actual math: P0-05 reported20.103 assertions, P0-06 reported6.028; records §11.5/6, không tái gọi chúng runtime tests.
 - P0-07 actual checks: Markdown/preservation/scenario/type-range/Git; record §11.7; failed edit/cleanup recovery đã công khai.
-- Application tests/build/Foundry/Anvil/DB/CI: **NOT RUN / chưa implementation**. Remote CI NONE, no workflow/remote.
-- Next recommendation: Owner review package/Group A/gate disposition, sau đó giao **P0-09 — G0B Lab Foundation & Smoke** §10.5.
-- Sau G0B accepted mới giao P1-01; không tự bắt đầu một trong hai từ chỉ thị P0-08.
+- P0-09 smoke build/tests ACTUALLY_EXECUTED; CI CONFIGURED_LOCALLY; GitHub-hosted CI NOT RUN/no remote. No Anvil node/DB/product integration/Uniswap execution.
+- Next recommendation: Owner review P0-09 evidence/G0B disposition; chỉ sau approval/task riêng mới giao P1-01 math baseline §10.5.
+- P0-09 authorization không tự mở P1-01; five ADR policies/production stack vẫn PROPOSED.
 
 ### Codex/Claude receive → execute → handoff
 
@@ -171,6 +172,7 @@
 | 13/11/2026 | **v2.5-DRAFT** | P0-06: bổ sung §3.L frontend engineering/transaction UX, official dependency candidates/peer constraints, 8 existing route mappings, exact-in/out, two-layer approval/15-state tx lifecycle, LP/precision/errors/cache, 44 meaningful test scenarios, readiness/handoff và Owner queue. Bảo toàn §3.A..K và P0-02..05; cập nhật header/§0/§11, local documentation branch/commit theo quyền task | **PASS_CANDIDATE design / Owner review pending; all application tests NOT RUN; no ADR ACCEPTED; no scaffold/install/runtime/deploy; G0A/G0B chưa approved** |
 | 13/11/2026 | **v2.6-DRAFT** | P0-07: thay §9 placeholder bằng components/events/identity/sync/reorg/schema/projections/API/FE/security/operations, 32 scenarios và handoff; giữ nguyên §1..8/§10/§12, cập nhật §0/§11 và local docs checkpoint | PASS_CANDIDATE design; Owner decisions OPEN, no runtime proof |
 | 13/11/2026 | **v2.7-DRAFT** | P0-08: front PROJECT STATUS & AI HANDOFF, §10 readiness/traceability/gates, Group A/B decisions và scoped Lab foundation/kickoff; §0/§11 metadata. No code/install/cleanup, previous technical sections preserved | PASS_CANDIDATE / Owner review pending; G0A/G0B NOT APPROVED |
+| 13/11/2026 | **v2.8-DRAFT** | P0-09: root Foundry scaffold, pure bounded-reserve smoke contract, 5 tests/fuzz, checksum-verified local Solc and pinned local CI; handoff/§11 updated, no Phase1 or production integration | PASS_CANDIDATE; local smoke PASS, GitHub CI NOT RUN, G0A/G0B Owner approval pending |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
@@ -3953,11 +3955,11 @@ P0-08 self-assessment covers handoff fields/protocol, eight-task matrix, separat
 | ADR-0001..0005 | Năm proposed technical decisions và Owner queue §8.1..8.9, traceability §8.7/readiness §8.8 | PROPOSED; Owner disposition OPEN; chưa có ACCEPTED/REJECTED |
 | FE-D01..09 | Existing visual/default/freshness/impact choices và LP/confirmation/job persistence/dependency follow-up §3.K/§3.L.14 | PROPOSED / OPEN; Owner chưa duyệt, no executable FE proof |
 | B07-D01..04 | Confirmation/recovery/retention, operational bounds, dependency pins và attribution/cursor policy §9.11 | OPEN / OWNER_DECISION_REQUIRED; no runtime proof |
-| A08-01..05 | Lab-only scoped gate, toolchain, code/install authority, Git/CI, minimum acceptance §10.3 | OPEN / OWNER_APPROVAL_REQUIRED; no code permission inferred |
+| A08-01..05 | Lab/gate/toolchain/install/CI/acceptance §10.3 | P0-09 explicitly AUTHORIZED limited smoke source/install/local CI; remaining gate/Phase1/ADR choices OPEN |
 
-### 11.2 Checkpoint thực tế (cập nhật P0-08 ngày 13/11/2026)
+### 11.2 Checkpoint thực tế (cập nhật P0-09 ngày 13/11/2026)
 
-Workspace/Git đã được Codex kiểm tra trực tiếp trong P0-08 và khớp exact P0-07 checkpoint; các nhận định lịch sử về P0-01 giữ theo báo cáo do Owner chuyển, không tuyên bố đã đọc review Claude mới. P0-03..P0-08 là design candidates, không là Owner sign-off. §11.3..11.5 giữ nguyên checkpoint lịch sử; P0-06 record tại §11.6, P0-07 record tại §11.7; P0-08 current summary ở front handoff/§10.
+Workspace/Git đã được Codex kiểm tra trực tiếp trong P0-09 và khớp exact P0-08 checkpoint; các nhận định lịch sử về P0-01 giữ theo báo cáo do Owner chuyển, không tuyên bố đã đọc review Claude mới. P0-03..P0-08 là design candidates, không là Owner sign-off. §11.3..11.5 giữ nguyên checkpoint lịch sử; P0-06 record tại §11.6, P0-07 record tại §11.7; P0-08 summary ở §10; P0-09 current evidence tại §11.8.
 
 | Mốc | Trạng thái | Căn cứ |
 |---|---|---|
@@ -3969,11 +3971,12 @@ Workspace/Git đã được Codex kiểm tra trực tiếp trong P0-08 và khớ
 | P0-06 | **PASS_CANDIDATE / OWNER_REVIEW_PENDING** ở mức frontend engineering design | §3.L: modules/sources/screens/swap/approval/tx/LP/numeric/errors/cache, 44 scenarios và implementation handoff; no application implementation/test proof |
 | P0-07 | PASS_CANDIDATE / OWNER_REVIEW_PENDING design | §9 canonical indexer/schema/API, 32 planned scenarios; no runtime proof |
 | P0-08 | PASS_CANDIDATE / OWNER_REVIEW_PENDING design | Front handoff + §10 final readiness/kickoff; no implementation/Foundry/CI proof |
-| P0-09 / P0-10 | NOT EXECUTED | Chờ gate, quyền công việc |
+| P0-09 | PASS_CANDIDATE engineering smoke | §11.8 local fmt/build/5 tests; CI configured only; Owner review pending |
+| P0-10 | NOT EXECUTED | Independent review/Owner disposition chưa thực hiện |
 | G0A | NOT APPROVED | Chưa có sign-off |
-| G0B | NOT APPROVED | Chưa có skeleton/CI evidence |
-| Git repository | **LOCAL DOCUMENTATION REPOSITORY**, local docs branch/commit theo quyền từng task P0-05..08 | Baseline main 9306b75d18ceacfc37ace0d0fe5327cf5bf607a4; P0-08 branch docs/p0-08-readiness-ai-handoff từ17ac05fc70bbe35c4b5b788e4521b22b870c043e; exact final HEAD/status trong báo cáo P0-08; no remote |
-| On-chain deployments / application tests | NONE VERIFIED | Không có application receipts/build/CI logs; P0-06 chỉ official source/docs reads và independent math/document checks |
+| G0B | G0B_PASS_CANDIDATE (Lab foundation only); NOT OWNER_APPROVED | Actual smoke evidence §11.8; full/product integration and remote CI chưa proven |
+| Git repository | **LOCAL REPOSITORY WITH FOUNDRY SMOKE**, P0-05..08 docs permissions và P0-09 scoped implementation | Baseline main 9306b75d18ceacfc37ace0d0fe5327cf5bf607a4; P0-09 branch chore/p0-09-foundry-foundation từ7c34e06f0543d49527d4f93dbb07c7d11c90b985; exact final HEAD/status trong báo cáo P0-09; no remote |
+| On-chain deployments / tests | No external deployments; local smoke TESTED | §11.8 5 Foundry smoke tests; no public receipts/product tests/GitHub CI |
 | Phase 0 | IN PROGRESS | P0-01 audit, P0-02 DRAFT, P0-03..P0-08 design candidates; G0A/G0B chưa duyệt |
 | Phase 1 | NOT STARTED | Chưa có AMM lab implementation/tests |
 | Phase 2 | NOT STARTED | Chưa có v4 backbone/deployment/receipt |
@@ -4037,6 +4040,32 @@ Workspace/Git đã được Codex kiểm tra trực tiếp trong P0-08 và khớ
 - Actual correction: initial in-memory test-row assembly failed before file write; corrected missing threat field. Cleanup command subsequently removed Master accidentally; restored exact HEAD bytes and reapplied authorized edit, then verified §1..8/§10/§12 byte-for-byte. No Git reset/history rewrite. Temporary edit script removed; final workspace only Master modified.
 - Validation: installed markdown-it parse/table widths, 32 rows each11 fields, section preservation and git diff --check PASS; no application test claim.
 - Only Master Spec and necessary local Git metadata modified. No backend code/migration/temporary Master copy/dependency install/DB or Anvil process, chain RPC/sign/broadcast/deploy/public attack, push/remote/PR/merge or TrustLaunch changes. Owner/independent review pending; G0A/G0B unchanged; P0-08 not started. Final report contains actual structural/preservation/Git checks and exact HEAD.
+
+### 11.8 P0-09 Foundry foundation & engineering smoke evidence
+
+- **Authorization:** Owner task grants root Foundry/source/tests/minimal install/local workflow/local commit for P0-09, staged Lab-only. G0A_DESIGN_PASS_CANDIDATE; P0-09_AUTHORIZED; G0B_EVIDENCE_IN_PROGRESS completed as **G0B_PASS_CANDIDATE (Lab foundation)**; **G0B_OWNER_APPROVED=false**. No five ADR accepted, no P1-01 permission.
+- **Input:** exact 2.7-DRAFT/4054 lines/SHA-256 d35ac3068f81dceb87996b2ce14e19d044d6dcb6901ff2112188b30d58b9c140; branch docs/p0-08-readiness-ai-handoff, HEAD7c34e06f0543d49527d4f93dbb07c7d11c90b985, CLEAN/no remote. Only Master tracked before scaffold. New local branch chore/p0-09-foundry-foundation, no reset/cleanup/nested repo/global config changes.
+- **Files:** foundry.toml, .gitignore, src/lab/ReserveProductProbe.sol, test/lab/ReserveProductProbe.t.sol, .github/workflows/ci.yml; Master updated to2.8-DRAFT. Root layout follows latest assignment rather than prior planned labs/amm-math path; P1 scope still unimplemented. No forge-std/external Solidity dependency/submodule because native assertions/staticcall suffice.
+- **Installed toolchain:** forge/cast/anvil **1.7.1**, commit4072e48705af9d93e3c0f6e29e93b5e9a40caed8, build dist, timestamp2026-05-08T07:50:55Z; git2.53.0. Binaries already in /home/tienm/.foundry/bin, absent PATH initially (bare commands exit127); use per-command PATH, no upgrade/downgrade/global install. Existing version matches official v1.7.1 tag via ls-remote. Scope smoke only, not validation of §8 Uniswap graph candidate Foundry1.4.3/profiles.
+- **Compiler:** Solc0.8.26+commit.8a97fa7a.Linux.g++; initial official binaries host returned HTTP403. Downloaded ignored .tools/solc-0.8.26 from [official solc-bin pinned mirror](https://github.com/ethereum/solc-bin/tree/d0728e01505f60b6d0c1bf66c6db5bfeb1cad7fd/linux-amd64); SHA-256 d5f23436f443edb85d8e76906d12f0a86ce0490e7663a9e608efeb7a93f149ef matched official list.json before executable permission. No global compiler writes. Runtime/compiler Cancun explicit, optimizer200/viaIR=false, FFI=false, no forks/RPC permissions; config has no Solidity libraries.
+- **Probe:** positive reserves≤uint128.max, product uint256; ZeroReserve and ReserveOutOfRange reject invalid inputs before multiplication. Max product=(2^128−1)^2 fits; checked arithmetic, no truncating cast/unchecked block. Engineering smoke only; no swap/fees/LP shares/transfers/router/hook/oracle.
+- **Tests:** one deterministic known-product test, max-boundary identity, zero inputs each side, out-of-range inputs each side/maxuint256 with exact custom-error bytes, fuzz exact divisibility/remainder/symmetry/product lower bounds. **5 passed /0 failed /0 skipped**, fuzz256 runs per suite invocation, seed0x9; two successful invocations total512 fuzz cases. No P1 accounting/stateful invariant/security/integration/Uniswap/FE/BE tests implemented or run.
+- **Actual commands** (workspace root, existing binary path only prepended locally):
+
+```bash
+export PATH="/home/tienm/.foundry/bin:$PATH"
+export FOUNDRY_SOLC="$PWD/.tools/solc-0.8.26"
+export FOUNDRY_OFFLINE=true
+forge config
+forge fmt --check
+forge build
+forge test -vv
+```
+
+- Actual config inspected with forge config --json: selected compiler path0.8.26, evm_version=cancun, hardfork=Cancun, offline=true, fuzz256/seed0x9. A validation assertion initially compared case-sensitive hardfork text to lowercase; corrected to enum-aware check PASS, no runtime/config defect. First formatter check failed only new test layout; scoped forge fmt applied, subsequent fmt/build/test exit0. Initial build compiled2 files with Solc0.8.26 successfully; final cached build succeeded. No Solidity compiler warnings. Nonblocking Foundry warning: failed signature-cache flush to read-only ~/.foundry/cache/signatures; no global cache modified or permission expansion for this warning; tests still PASS.
+- **CI CONFIGURED_LOCALLY:** [checkout v6.1.0](https://github.com/actions/checkout/tree/d23441a48e516b6c34aea4fa41551a30e30af803) and [official foundry-toolchain v1.9.2](https://github.com/foundry-rs/foundry-toolchain/tree/dba66c27052e63476d886f22216e119ba7e615bf) full SHA pins verified with official refs/action metadata; Node24 actions, ubuntu24.04, Foundry v1.7.1, same pinned compiler mirror/checksum/offline tests. Checkout no credential persistence/submodules/clean/global-safe-directory write, read-only job permissions, no private/RPC/wallet secrets. TOML/YAML parsed locally; GitHub-hosted CI **NOT RUN**, no remote. No claim hosted runner/dependency availability verified by local test.
+- **Preservation/security:** .gitignore excludes out/cache/broadcast/.tools and .env; generated outputs/local compiler are ignored, not committed. No forge init --force, clean/delete/reset, source outside task, Anvil node, chain RPC, signed/broadcast/public-deployed tx, public attack, remote creation/push/PR/merge or TrustLaunch changes. Only simulated in-process EVM contract creation in tests.
+- **Remaining:** global signature cache warning nonblocking; independent review/Owner G0B acceptance pending; full monorepo/product/toolchain security/Uniswap/runtime compatibility and GitHub CI not proven. Recommended next: Owner review P0-09/G0B, then separately authorize P1-01 math baseline. Stop here. Final exact commit/checksum/clean status in task report, not self-referential in this file.
 
 ## 12. P0-01 Audit Context & References
 
