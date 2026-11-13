@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # P2-03 LOCAL Anvil end-to-end runner (reproducible on a FRESH node).
-# - Starts its OWN Anvil on 127.0.0.1 (chain 31337); STOPS if a port is busy (never reuses or kills
-#   another project's node). Override ports with P203_PORT / P203_WRONG_CHAIN_PORT.
+# - Starts its OWN Anvil on 127.0.0.1 (chain 31337); never reuses or kills another project's node.
+#   P203_PORT unset: picks the first FREE loopback port pair from 8545 upward (P2-04).
+#   P203_PORT set: uses exactly that port (and P203_WRONG_CHAIN_PORT or PORT+1); STOPS if busy.
 # - Signs nothing itself: Anvil dev accounts are node-unlocked; forge uses --unlocked and the
 #   verifier uses eth_sendTransaction. No private key / mnemonic is read, printed or stored.
 # - Stops only the node processes it started. Evidence goes to out-p203/ (gitignored).
@@ -9,15 +10,28 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 HOST=127.0.0.1
-PORT="${P203_PORT:-8545}"
-BAD_PORT="${P203_WRONG_CHAIN_PORT:-$((PORT + 1))}"
-RPC="http://${HOST}:${PORT}"
-BAD_RPC="http://${HOST}:${BAD_PORT}"
 OUT=out-p203
 SCRIPT=script/local/P203LocalFlow.s.sol:P203LocalFlow
 mkdir -p "$OUT"
 
 busy() { (exec 3<>"/dev/tcp/${HOST}/$1") 2>/dev/null; }
+if [ -n "${P203_PORT:-}" ]; then
+  PORT="$P203_PORT"
+  BAD_PORT="${P203_WRONG_CHAIN_PORT:-$((PORT + 1))}"
+else
+  PORT=""
+  for candidate in $(seq 8545 2 8643); do
+    if ! busy "$candidate" && ! busy "$((candidate + 1))"; then
+      PORT=$candidate
+      break
+    fi
+  done
+  [ -n "$PORT" ] || { echo "STOP: no free loopback port pair in 8545-8644" >&2; exit 2; }
+  BAD_PORT=$((PORT + 1))
+fi
+RPC="http://${HOST}:${PORT}"
+BAD_RPC="http://${HOST}:${BAD_PORT}"
+echo "== endpoints: main ${RPC} (chain 31337), wrong-chain probe ${BAD_RPC} (chain 1337)"
 for p in "$PORT" "$BAD_PORT"; do
   if busy "$p"; then
     echo "STOP: ${HOST}:${p} is already in use; refusing to reuse or terminate a foreign node" >&2

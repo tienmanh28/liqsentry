@@ -8,64 +8,29 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  smoke:
+  verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    env:
-      FOUNDRY_SOLC: ${{ github.workspace }}/.tools/solc-0.8.26
-      FOUNDRY_OFFLINE: "true"
+    # Cold viaIR build of v4 + UniversalRouter (~130 s on an 8-core dev box) + two full test runs
+    # + the Anvil end-to-end flow; generous bound for 4-vCPU hosted runners.
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-          submodules: true
-          clean: false
-          set-safe-directory: false
-      - name: Initialize pinned v4 production dependency closure
-        run: |
-          git -C lib/v4-periphery submodule update --init lib/v4-core lib/permit2
-          git -C lib/v4-periphery/lib/v4-core submodule update --init lib/solmate lib/openzeppelin-contracts
-          git -C lib/universal-router submodule update --init lib/solmate lib/v3-periphery
-          git submodule status --recursive
+          # The exact, minimal dependency closure is initialized by script/ci/bootstrap.sh.
+          submodules: false
       - name: Setup Foundry
         uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
         with:
           version: v1.7.1
           cache: false
-      - name: Install checksum-verified Solidity compiler
-        run: |
-          mkdir -p .tools
-          curl --fail --location --retry 3 --max-time 120 \
-            https://raw.githubusercontent.com/ethereum/solc-bin/d0728e01505f60b6d0c1bf66c6db5bfeb1cad7fd/linux-amd64/solc-linux-amd64-v0.8.26+commit.8a97fa7a \
-            --output .tools/solc-0.8.26
-          printf '%s  %s\n' d5f23436f443edb85d8e76906d12f0a86ce0490e7663a9e608efeb7a93f149ef .tools/solc-0.8.26 | sha256sum --check
-          chmod +x .tools/solc-0.8.26
-          curl --fail --location --retry 3 --max-time 120 \
-            https://raw.githubusercontent.com/ethereum/solc-bin/d0728e01505f60b6d0c1bf66c6db5bfeb1cad7fd/linux-amd64/solc-linux-amd64-v0.8.17+commit.8df45f5f \
-            --output .tools/solc-0.8.17
-          printf '%s  %s\n' 99f2070b776e9714f1f76c43c229cf99b8978a92938ee8d2364c6de11c1a03d4 .tools/solc-0.8.17 | sha256sum --check
-          chmod +x .tools/solc-0.8.17
-      - name: Toolchain versions
-        run: |
-          forge --version
-          cast --version
-          anvil --version
-          .tools/solc-0.8.26 --version
-          .tools/solc-0.8.17 --version
-      - name: Effective configuration
-        run: forge config
-      - name: Formatting
-        run: forge fmt --check
-      - name: Build official Permit2 with exact solc 0.8.17
-        env:
-          FOUNDRY_SOLC: ${{ github.workspace }}/.tools/solc-0.8.17
-          FOUNDRY_PROFILE: permit2
-        run: forge build
-      - name: Build
-        run: forge build
-      - name: Lab regression, invariants and v4 integration tests
-        run: forge test -vv
-      - name: P2-03 local Anvil end-to-end transactions and receipts (fresh loopback node)
-        run: script/local/p203_run.sh
+      - name: Bootstrap pinned dependencies, toolchain check and checksum-verified compilers
+        run: script/ci/bootstrap.sh
+      - name: Verify hygiene, fmt, Permit2/main build, tests, fuzz 1024, invariants, Anvil E2E
+        run: script/ci/verify.sh
