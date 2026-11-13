@@ -21,6 +21,7 @@ contract MockLabToken {
     bytes32 public callbackError;
     uint256 public callbackCount;
     bytes public callbackData;
+    uint256 public returnMode;
 
     constructor(uint8 precision) {
         decimals = precision;
@@ -64,9 +65,14 @@ contract MockLabToken {
         callbackData = data;
     }
 
+    function configureReturnMode(uint256 mode) external {
+        returnMode = mode;
+    }
+
     function transfer(address to, uint256 amount) external returns (bool) {
         move(msg.sender, to, amount);
         callback();
+        malformedReturn();
         if (noReturn) assembly { return(0, 0) }
         return !failTransfer;
     }
@@ -78,6 +84,7 @@ contract MockLabToken {
         allowance[from][msg.sender] = allowed - amount;
         move(from, to, amount);
         callback();
+        malformedReturn();
         if (noReturn) assembly { return(0, 0) }
         return !failFrom;
     }
@@ -92,6 +99,29 @@ contract MockLabToken {
         if (charge != 0) {
             totalSupply -= charge;
             emit Transfer(from, address(0), charge);
+        }
+    }
+
+    function malformedReturn() private view {
+        uint256 mode = returnMode;
+        if (mode == 1) {
+            assembly {
+                mstore(0, 2)
+                return(0, 32)
+            }
+        }
+        if (mode == 2) {
+            assembly {
+                mstore(0, 1)
+                return(31, 1)
+            }
+        }
+        if (mode == 3) {
+            assembly {
+                mstore(0, 1)
+                mstore(32, 0)
+                return(0, 64)
+            }
         }
     }
 

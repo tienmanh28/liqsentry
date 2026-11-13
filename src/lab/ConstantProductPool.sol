@@ -305,7 +305,9 @@ contract ConstantProductPool {
     function safeCall(address token, bytes memory data) private {
         (bool success, bytes memory result) = token.call(data);
         if (
-            !success || (result.length != 0 && (result.length != 32 || !abi.decode(result, (bool))))
+            !success
+                || (result.length != 0
+                    && (result.length != 32 || abi.decode(result, (uint256)) != 1))
         ) {
             revert TransferFailed();
         }
