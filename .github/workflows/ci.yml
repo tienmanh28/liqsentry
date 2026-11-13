@@ -67,3 +67,5 @@ jobs:
         run: forge build
       - name: Lab regression, invariants and v4 integration tests
         run: forge test -vv
+      - name: P2-03 local Anvil end-to-end transactions and receipts (fresh loopback node)
+        run: script/local/p203_run.sh
