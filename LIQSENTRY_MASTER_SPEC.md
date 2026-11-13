@@ -1,11 +1,125 @@
 # LIQSENTRY — MASTER SPECIFICATION
 
-**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.6-DRAFT** · **Ngày cập nhật: 13/11/2026**\
+**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.7-DRAFT** · **Ngày cập nhật: 13/11/2026**\
 **Tên file cố định:** `LIQSENTRY_MASTER_SPEC.md`  
 **Project workspace đã kiểm tra:** `/home/tienm/blockchain/liqsentry`  
 **Trạng thái:** Thiết kế đang hoàn thiện; **chưa phê duyệt G0A/G0B**, chưa có bằng chứng triển khai code.
 
 > **QUY TẮC QUẢN LÝ TÀI LIỆU:** LiqSentry chỉ duy trì **một file đặc tả này**. Mỗi nhiệm vụ thiết kế P0-02, P0-03… cập nhật **đúng phần tương ứng trong file** (theo diff, version/changelog). **Không tạo thêm** `PRODUCT_REQUIREMENTS.md`, `ARCHITECTURE.md`, `THREAT_MODEL.md`, các file ADR riêng, v.v. Tài liệu cũ All-in-One v2.0 và bản PRD riêng được thay thế bằng nội dung hợp nhất này, không cần giữ trong thư mục dự án sau khi đã kiểm tra bản mới. Mã nguồn, CI YAML, `README.md`, `.env.example`, test và bằng chứng chạy tự động là **artifact kỹ thuật**, không phải bản đặc tả song song.
+
+## PROJECT STATUS & AI HANDOFF
+
+**Checkpoint P0-08 — 13/11/2026 / 2.7-DRAFT.** Đọc mục này trước; sau đó kiểm repository và các section liên quan.
+Đây là shared project knowledge base cho Codex/Claude, không bộ nhớ chat và không thay Owner approval.
+
+### Project identity
+
+- **Project:** LiqSentry — DEX tích hợp Uniswap v4, lớp kiểm tra giao dịch TradeGuard và quản lý concentrated liquidity.
+- **Mission:** demo có thể tái lập, giao dịch test thật ở phase được giao, giải thích được math/security/integration bằng evidence.
+- **Users:** trader, liquidity provider, reviewer/Owner; personas và measurable requirements tại §2.
+- **Objective:** hoàn thành tám phase bằng code/tests/review/Owner disposition; tài liệu alone không hoàn thành sản phẩm.
+- **v1:** một product hooked pool WETH18/MockUSDC6; single-hop exact-in/out; LP NFT; guard; FE; indexer; local Lab.
+- **Networks:** isolated Anvil trước; Sepolia cuối sau exact-action approval. Không mainnet/real funds/custodial signer.
+- **Out-of-scope:** arbitrary listing/multi-hop/cross-chain, custom production AMM/router, DAO/yield farm và trading bot.
+- **AMM x*y=k:** laboratory độc lập ở P1 để học/kiểm chứng; không engine hoặc quote fallback của Uniswap v4.
+- **Priorities:** exact accounting, minimal authority, reproducibility, truthful provenance/unknown states, small reviewable changes.
+
+### Architecture snapshot — candidates, chưa executable proof
+
+| Layer | Design snapshot | Evidence boundary |
+|---|---|---|
+| Official contracts | v4 Core/PoolManager, Universal Router, PositionManager, Permit2 theo graph §8.1 | Exact source references có; build/runtime/addresses chưa verified |
+| Custom contracts | LiqSentryHook + oracle adapter + deviation-adaptive LP fee, WETH/MockUSDC fixture | Chưa source/artifacts/deployment; A/B/domain/feed/fee policy vẫn OPEN |
+| Frontend | React/TS/Vite, wagmi/viem, wallet, swap/LP, original-chain transaction jobs | Dependency candidates §3.L.1; chưa app/typecheck/browser/E2E |
+| Backend | Node/TS/PostgreSQL, canonical indexer, read-only API, generation rebuild/reorg | Logical schema/routes §9; chưa DB/service/indexing runtime |
+| Learning Lab | Pure constant-product accounting/math và Foundry tests, không custody/deploy | Kickoff §10.4; model/parameters proposed, chưa code |
+
+### Progress and implementation truth
+
+| Task | Current evidence-backed status | Locate |
+|---|---|---|
+| P0-01 Initial Audit | Hai báo cáo AI do Owner chuyển; Owner sign-off chưa xác nhận | §12/§11.2 |
+| P0-02 Product Requirements | DRAFT integrated; FR-001..022/NFR, chưa Owner-approved | §2 |
+| P0-03 Architecture | PASS_CANDIDATE design, chưa implementation proof | §6 |
+| P0-04 Threat Model | PASS_CANDIDATE design; 48 threats/37 adversarial scenarios, NOT RUN | §7 |
+| P0-05 ADR | Năm ADR PROPOSED, Owner disposition OPEN | §8 |
+| P0-06 Frontend Engineering | PASS_CANDIDATE design; 44 planned scenarios, NOT RUN | §3.L |
+| P0-07 Backend/Indexer | PASS_CANDIDATE design; 32 planned scenarios, NOT RUN | §9 |
+| P0-08 Current package | Shared handoff/readiness/kickoff design candidate; Owner review pending | §10 |
+
+- **DESIGNED:** requirements, architecture, threats, ADR recommendations, FE/BE contracts và planned tests.
+- **IMPLEMENTED:** application NONE; repository hiện chỉ Master Spec và local Git metadata.
+- **TESTED:** prior Python arithmetic/document checks có báo cáo; không application executable suite.
+- **OWNER_APPROVED:** single-Master policy/task-scoped local documentation writes; chưa G0A/G0B/ADR acceptance.
+- **DEPLOYED:** NONE verified; không LiqSentry contract address/transaction/DB/API runtime evidence.
+- Transaction state machine đã thiết kế không đồng nghĩa orchestration đã viết; scenario count không test PASS count.
+- Python arithmetic không Foundry unit/fuzz/integration hoặc chain receipt; source read không bytecode/runtime verification.
+
+### Roadmap — tất cả implementation phases chưa bắt đầu
+
+| Phase | Deliverable | Gate before execution |
+|---|---|---|
+| P1 | AMM Fundamentals Lab | Owner-scoped design approval, G0B acceptance và task code riêng |
+| P2 | Official v4 local swaps | P1 + graph/Router/approval/fill proof |
+| P3 | Concentrated LP NFT | P2 + bounds/auth/accounting proof |
+| P4 | TradeGuard/oracle/fee | P3 + policy decisions và hook proof |
+| P5 | Frontend implementation | P4 + approved FE policy/real local receipts |
+| P6 | Indexer/analytics/Security Lab | P5 + canonical/replay/API/Lab evidence |
+| P7 | Hardening + approved Sepolia evidence | Prior phase/review gates + exact public actions/gas approval |
+
+### Decisions and security
+
+- All ADR-0001..0005 **PROPOSED**, không ACCEPTED/REJECTED bởi AI; registry §11.1 và §8.9 giữ authority.
+- Owner queue trước Lab/environment: A08-01..05 §10.3; technical recommendations không tự là approval.
+- Later-phase decisions giữ OPEN: guard A/B, bounded-domain liveness, oracle authority/age, fees, settlement/Permit2, LP, C/W, Sepolia.
+- **G0A NOT APPROVED**; design coverage candidate không approved freeze. **G0B NOT APPROVED**; chưa engineering evidence.
+- beforeSwap-only không post-price guarantee; bounded math có swap liveness risk; afterSwap chưa selected.
+- MockUSDC không USD-backed; fresh oracle không đảm bảo economic truth; không USD/APR/PnL giả.
+- Direct LP exit không phụ thuộc oracle preview; runtime auth/token/bounds/RPC vẫn cần hợp lệ.
+- Hash/Quoter/indexer row không trade success; original-chain receipt/effect/canonicality xử lý riêng.
+- Two allowance layers tách cap/expiry/spender; no automatic signing/resubmission, no backend keys.
+- Critical proof gaps: exact-input full consumption, exact-output fill/debt, PosM net-credit/fees/auth, hook callbacks, reorg/replay.
+- No audited/production-ready/MEV-proof/security-profit guarantee; limitations §7.2 vẫn bắt buộc.
+
+### Engineering evidence and Git checkpoint
+
+- Latest verified **completed-task commit trước P0-08:** `17ac05fc70bbe35c4b5b788e4521b22b870c043e` (P0-07).
+- Verified entry branch `docs/p0-07-backend-indexer`; entry working tree CLEAN; no remote; local history từ baseline v2.3.
+- This work branch `docs/p0-08-readiness-ai-handoff`; HEAD/working tree là mutable state, phải kiểm lại bằng Git khi nhận việc.
+- Không nhúng current-file checksum hoặc hash commit đang tạo; exact completed commit/checksum ở final report/Git history.
+- Prior actual math: P0-05 reported20.103 assertions, P0-06 reported6.028; records §11.5/6, không tái gọi chúng runtime tests.
+- P0-07 actual checks: Markdown/preservation/scenario/type-range/Git; record §11.7; failed edit/cleanup recovery đã công khai.
+- Application tests/build/Foundry/Anvil/DB/CI: **NOT RUN / chưa implementation**. Remote CI NONE, no workflow/remote.
+- Next recommendation: Owner review package/Group A/gate disposition, sau đó giao **P0-09 — G0B Lab Foundation & Smoke** §10.5.
+- Sau G0B accepted mới giao P1-01; không tự bắt đầu một trong hai từ chỉ thị P0-08.
+
+### Codex/Claude receive → execute → handoff
+
+1. Đọc handoff này, xác minh cwd/branch/HEAD/status/remotes/checksum; dirty hoặc checkpoint mismatch phải xác định nguồn trước sửa.
+2. Đọc latest Master các section liên quan, actual component code và test/CI evidence; không cần private chat của AI kia.
+3. Xác định task ID/files/permissions/Owner-approved decisions và OPEN blockers; nói rõ scope trước edits.
+4. Chỉ implement task được giao, kiểm test phù hợp; không tự approve gate/scope hoặc push/merge/deploy.
+5. Không đồng thời sửa cùng worktree/Master trên cùng branch. Branch/worktree song song chỉ khi Owner cho phép.
+6. Nếu có reviewer, chuyển exact base/head/diff/evidence/findings; không tự giao Claude hoặc tuyên bố independent review chưa có.
+7. Kết thúc: inspect diff, phân biệt PASS/FAIL/BLOCKED/NOT RUN, update technical sections và handoff này khi facts đổi.
+8. Local commit chỉ khi được cấp; báo exact commit/files/tests/blockers/unfinished work, rồi dừng task kế tiếp.
+9. Bằng chứng ưu tiên: actual repo/source/receipts/test outputs/CI runs và Owner decision, không narrative AI mạnh hơn repository.
+10. Không cleanup/delete/reset để tiện; dùng narrow edits + preservation checks, không mất lịch sử/nội dung cũ.
+
+### Navigation — read references, không duplicate chapters
+
+| Topic | Master section | Purpose |
+|---|---|---|
+| Product requirements | §2 | FR/NFR/personas/scope |
+| Architecture | §6 | Components/calls/trust boundaries |
+| Frontend UX/engineering | §3/§3.L | Screens/wallet/approval/transaction/LP/tests |
+| Threat model | §7 | TH/ADV/limitations/evidence |
+| ADR | §8 | Source graph/math/policy/proof dependencies |
+| Backend/indexer | §9 | Events/DB/canonical recovery/read-only API |
+| Readiness/testing/kickoff | §10 | Gates/decision queue/reference map/first task |
+| Roadmap/work package | §1/§4 | Phase order and acceptance |
+| Open decisions/current evidence | §11 | Owner authority/checkpoints |
+| Initial audit context | §12 | Historical inputs, not fresh runtime proof |
 
 ## 0. Document Control — đọc trước khi thực hiện
 
@@ -41,7 +155,7 @@
 | **§7** | P0-04 — Threat Model, Known Limitations, Adversarial Test Plan | **PASS_CANDIDATE ở mức thiết kế — chờ Owner review; chưa executable tests** |
 | **§8** | P0-05 — ADR 0001..0005 và implementation readiness | **PASS_CANDIDATE thiết kế; cả năm ADR PROPOSED, Owner decisions OPEN; chưa build/runtime proof** |
 | **§9** | P0-07 — Backend, canonical indexer, PostgreSQL, read-only API | PASS_CANDIDATE design / Owner review pending; 32 scenarios NOT RUN |
-| **§10** | P0-08 — Test Strategy & Traceability | Chưa đặc tả chi tiết / TODO |
+| **§10** | P0-08 — Final readiness, shared AI handoff, traceability pointers và Lab kickoff | PASS_CANDIDATE design; gates/Owner review pending |
 | **§11** | Decision Register & Phase Status | Mở, chưa được phê duyệt |
 | **§12** | Thông tin lưu trữ P0-01 và nguồn tham khảo | P0-01 có hai báo cáo độc lập; chưa có Owner sign-off |
 
@@ -56,6 +170,7 @@
 | 13/11/2026 | **v2.4-DRAFT** | P0-05: tích hợp năm ADR PROPOSED tại §8, source compatibility/profile matrix, exact math/domain/boundary vectors, A/B guard và A/B/C fee analysis, Router/approval/settlement invariants, conceptual manifest và toàn bộ security/FR/FE/decision mappings; readiness bảy phases. Tạo local baseline Git checkpoint theo quyền task; cập nhật §0/§11, sửa duy nhất pipe escape cũ ở bảng §3.D | **PASS_CANDIDATE design / Owner review pending; no ADR ACCEPTED; no dependency/build/deploy; G0A/G0B chưa approved** |
 | 13/11/2026 | **v2.5-DRAFT** | P0-06: bổ sung §3.L frontend engineering/transaction UX, official dependency candidates/peer constraints, 8 existing route mappings, exact-in/out, two-layer approval/15-state tx lifecycle, LP/precision/errors/cache, 44 meaningful test scenarios, readiness/handoff và Owner queue. Bảo toàn §3.A..K và P0-02..05; cập nhật header/§0/§11, local documentation branch/commit theo quyền task | **PASS_CANDIDATE design / Owner review pending; all application tests NOT RUN; no ADR ACCEPTED; no scaffold/install/runtime/deploy; G0A/G0B chưa approved** |
 | 13/11/2026 | **v2.6-DRAFT** | P0-07: thay §9 placeholder bằng components/events/identity/sync/reorg/schema/projections/API/FE/security/operations, 32 scenarios và handoff; giữ nguyên §1..8/§10/§12, cập nhật §0/§11 và local docs checkpoint | PASS_CANDIDATE design; Owner decisions OPEN, no runtime proof |
+| 13/11/2026 | **v2.7-DRAFT** | P0-08: front PROJECT STATUS & AI HANDOFF, §10 readiness/traceability/gates, Group A/B decisions và scoped Lab foundation/kickoff; §0/§11 metadata. No code/install/cleanup, previous technical sections preserved | PASS_CANDIDATE / Owner review pending; G0A/G0B NOT APPROVED |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
@@ -70,7 +185,7 @@
 - Counterexamples về overshoot, fee/recovery sensitivity và MockUSDC basis tại §7.7 là phân tích định lượng, không là on-chain test/audit/profitability proof. Known Limitations ở §7.2 vẫn là giới hạn bắt buộc công bố.
 - P0-05 tại §8 đã cụ thể hóa recommendations và experiments, không đóng các lựa chọn trên: graph/profile/runtime mapping, bounded-domain liveness, M/maxAge/feed, A/B guard, fee economics, fixed-input proof, approvals và LP/FE/data defaults vẫn Owner/implementation queue. Git docs-only được cấp riêng trong task P0-05; không mở quyền scaffold/spike/code/deploy.
 
-- P0-06 §3.L đã thiết kế frontend engineering/transaction UX và 44 scenarios; dependency candidates chỉ source/peer checked, Query/tool patches/SDKs/build/browser/runtime chưa verified. FE-D01..09 và related ARC/SEC/ADR vẫn OPEN/PROPOSED; P0-07/P0-08 chưa thực hiện, không có FE implementation/E2E.
+- P0-06 §3.L đã thiết kế frontend engineering/transaction UX và 44 scenarios; dependency candidates chỉ source/peer checked, Query/tool patches/SDKs/build/browser/runtime chưa verified. FE-D01..09 và related ARC/SEC/ADR vẫn OPEN/PROPOSED; P0-07/P0-08 được cập nhật theo current §9/§10; không có FE implementation/E2E.
 
 ---
 
@@ -3732,13 +3847,81 @@ Dependency candidates: Node22.x supported security patch to pin after [official 
 
 P0-07 covers design acceptance criteria through §9.1..11, not indexing already operational. No application/backend/migrations/dependencies created; no application build/tests/CI/DB process/chain RPC/signed transaction executed. Document/source verification and local Git evidence recorded §11.7/final report. Independent review and Owner sign-off pending; stop at P0-07, no P0-08 execution.
 
-## 10. P0-08 — Test Strategy & Requirements Traceability (PENDING DESIGN)
+## 10. P0-08 — Final Readiness, Shared AI Handoff & Implementation Kickoff
 
-**Trạng thái:** `NOT SPECIFIED / NOT APPROVED`.
+**2.7-DRAFT / 13/11/2026; PASS_CANDIDATE design, OWNER_REVIEW_PENDING.** Assignment P0-08 hiện tại kết hợp shared context/readiness/kickoff; không scaffold/code/Phase1. Old §4 P0-08 test-strategy brief giữ làm historical requirement: compact traceability dưới đây không tự claim full executable test implementation/coverage đã đạt. Không viết lại §2..9.
 
-Định nghĩa ma trận `FR-* → TH-* / FE-AC-* → TEST-* → Phase → Evidence` và test levels (Foundry unit/fuzz/invariant, Anvil integration, Playwright E2E, static analysis, replay/reorg). Các test chưa chạy phải ghi `TO_BUILD_IN_Pn` hoặc `NOT_RUN`, không ghi PASS.
+### 10.1 Phase 0 acceptance matrix and traceability
 
-**Exit:** tất cả yêu cầu có test mapping hoặc lý do hoãn được Owner duyệt.
+| Task | Deliverable/design status | Evidence | Unverified assumptions/open blockers | Required Owner disposition |
+|---|---|---|---|---|
+| P0-01 | Audit reported, sign-off pending | §12/§11.2 supplied reports | Reports không independent current runtime audit | Accept findings/scope |
+| P0-02 | PRD DRAFT integrated | §2 FR-001..022/NFR | Chưa implemented/product accepted | Approve scope/AC |
+| P0-03 | Architecture PASS_CANDIDATE | §6 sources/flows/traceability | Graph/runtime/config và financial proofs missing | Approve relevant boundaries |
+| P0-04 | Security PASS_CANDIDATE | §7 48TH/37ADV/limitations | Mitigation/economic proofs NOT RUN, residuals chưa accepted | Review assumptions/risks |
+| P0-05 | ADR design PASS_CANDIDATE | §8 five PROPOSED ADR + P05-T01..18 | No approved lock/build/runtime/ADR acceptance | Phase-scoped decision §10.3 |
+| P0-06 | FE design PASS_CANDIDATE | §3.L 44 scenarios/FE-AC mapping | No app/SDK/receipt/E2E; defaults OPEN | Review UX/policy before P5 |
+| P0-07 | BE design PASS_CANDIDATE | §9 32 scenarios/schema/API | No DB/replay/service; C/W/pins OPEN | Review data/policy before P6 |
+| P0-08 | Handoff/readiness/kickoff PASS_CANDIDATE | Front handoff + §10 + document/Git checks | No code/Foundry/CI/independent review | Owner accept package and scoped next action |
+
+Traceability pointers (all tests **TO_BUILD/NOT RUN**, not redundant new suites): FR-001/002→§3.L.12 FE001..006/040/042, TH-011/040/041; FR-003..008→FE007..029/043 and P05-T08..12, TH-001..011/042..044; FR-009..011→FE030..035/P05-T13, TH-026..031; FR-012..015→ADV001..008/016..019 and FE021..023, TH-012..025/048; FR-016/017→P07-T001..031/ADV024..030, TH-032..038; FR-018/019→P07-T023/032 + FE036..039/044, TH-020/029/039/046; FR-020→P05-T17/LAB-MATH-001..004 + §10.4; FR-021→E0/F0/F7 and gate evidence; FR-022→DEP-001..004/P05-T14/18, TH-013/019/041/047. Prefix FE means P06-FE, ADV means ADV-, tables in origin sections remain canonical. NFR01..09 map §6.12/§7.10; FE-AC01..15 map §3.L.12; all48 threats/all37ADV map §8.7. No missing executable evidence được gọi PASS bởi pointer coverage.
+
+### 10.2 G0A vs G0B — no automatic approval
+
+- **G0A design coverage:** PASS_CANDIDATE for Owner review of §2..10; architecture/assumptions/test references sufficiently concrete to prepare scoped work. **G0A approval remains NOT APPROVED**: ADRs/PRD policies/independent review and Owner sign-off missing.
+- Material unresolved choices are disclosed §6.13/§8.9: before-only vs after, three-vs-five ADR wording, fixed-input proof, operator beneficiary and public rejection evidence. No newly established fatal contradiction blocking documentation; these are blockers before corresponding implementation acceptance.
+- §4 G0A currently asks all five ADR dispositions; Group B deferral below cannot silently waive that gate. Owner must explicitly approve staged design freeze for Lab-only work (record scope/exception/deferred decisions), or complete full gate first. AI does neither.
+- **READY_TO_START_G0B_WORK** is a scoped planning recommendation conditional on Group A + required G0A disposition + explicit coding task; not current permission to execute. Repo docs/history exist, toolchain/scaffold/build/tests/repro environment/workflow do not.
+- **G0B_ACCEPTED = false / NOT APPROVED.** Obtain authorized install/pins → isolated Foundry lab scaffold/smoke → actual fmt/build/unit/fuzz/invariant logs → independent review → Owner disposition. No remote CI claim without actual run; workflow plan/local checks alone insufficient for cloud CI PASS.
+- G0B baseline monorepo brief §4 broader than Lab-only first task: record accepted staged scope if Owner chooses; incomplete FE/indexer scaffold cannot be called full G0B accepted without explicit exception. Phase1 remains blocked until applicable G0B acceptance.
+
+### 10.3 Owner decision queue — Group A now, Group B later
+
+All A08 decisions **OPEN / OWNER_APPROVAL_REQUIRED**, no inferred acceptance from this documentation task. Recommendations optimize small surface, maintainability, testability and Owner explanation; production-policy choices require later proofs.
+
+| Group A ID | Recommended option / rationale | Risk / required evidence | Approval |
+|---|---|---|---|
+| A08-01 Scope/gate | Pure AMM Lab separate from v4; approve staged G0A/G0B scope explicitly or finish full gates; linked ADR-0001/ARC-D10 | Confusing lab with production or bypassing gates; signed scope/exception/deferred list in §11 required | OPEN |
+| A08-02 Toolchain | Evaluate existing Foundry v1.4.3/Solidity0.8.26 candidate §8.1 as Lab baseline; exact binary/integrity/license/known-issue check, deterministic profiles; no latest/nightly default | Candidate not runtime proof; approve install paths/commands/network and pins first; capture version/digest/build evidence | OPEN |
+| A08-03 Code/install authority | Permit only P0-09 paths §10.5 and required minimal forge-std pin; no full Uniswap/FE/DB dependencies for smoke Lab | Supply-chain/init scripts; reviewed source/integrity/transitive/license and narrow local install authorization; no real keys | OPEN |
+| A08-04 Git/CI | Local feature branches/commits; CI workflow design below, creation only when approved; remote/push/PR separate later | Local green mislabelled remote CI; actual command logs + workflow review, remote CI pending until authorized run | OPEN |
+| A08-05 Acceptance | Exact independent vectors, negative/boundary/fuzz/state invariants, deterministic seeds, review + Owner walkthrough; no unexplained failing test | Tests mirroring implementation miss bugs; reference math/seed/counterexample/exit logs and Owner explanation required | OPEN |
+
+Group B phase-timed references only: before P2 ADR-0001/0004 source graph/Router full-consumption/full-fill/Permit2 caps/expiry; before P3 ARC-D05 LP limits/operators; before P4 ADR-0002/0003/0005 A/B/domain/oracle authority/maxAge/M/fees; before P5 FE-D01..09 including C_FE; before P6 B07-D01..04 C_IDX/W/recovery/cursor/metrics; before P7 exact runtime/feed/manifest/gas/public actions and P0-D06. Prefer official stack/minimal stateless hook/finite authority proposals §8, but do not force choices before experiment evidence. All remain PROPOSED/OPEN. Lab fee fixture is separate from TradeGuard fee policy.
+
+### 10.4 Phase1 AMM Fundamentals kickoff — model only, PROPOSED
+
+Minimal future layout: `labs/amm-math/foundry.toml`, `src/ConstantProductMath.sol`, `src/AMMAccountingModel.sol`, `test/ConstantProductMath.t.sol`, `test/AMMAccountingModel.t.sol`, `test/AMMInvariant.t.sol` + handler; root `.github/workflows/amm-lab.yml` only if approved. Scripts unnecessary initially; no ERC20/router/factory/deployment/server/UI. Source paths are planned artifacts, no files created here.
+
+Lab is noncustodial arithmetic/accounting harness; virtual reserves R0/R1, total shares T and per-actor shares, not transferable production LP token. User assignment asks add/remove/share modules; these remain scoped educational accounting, no token custody/production feature. Bounded proposed domain each reserve/share/input ≤2^128−1, checked preconditions and intermediate products; arithmetic helpers use sufficiently wide exact integers with explicit overflow rejection. Limits/fee model Owner A08-01/05 confirmation before implementation, not protocol caps.
+
+| Module | Exact candidate behavior / rounding | Verification obligation |
+|---|---|---|
+| Reserves/init | Both positive or both zero with T0; initialize T=floor(sqrt(R0×R1)), shares assigned virtual actor; no minimum locked liquidity in pure model | Reject one-sided/zero-share init; disclose not production mint design |
+| Swap/fees | B=10000,0≤f<B fixture; effective=floor(grossIn×(B−f)/B); out=floor(Rout×effective/(Rin+effective)); newRin=Rin+grossIn,newRout=Rout−out | gross/effective/out>0,cap/bounds valid; fees retained input reserve, no double subtraction; fee fixture not ADR-0003 |
+| Add liquidity | T>0: minted=min(floor(budget0×T/R0),floor(budget1×T/R1)); actual_i=ceil(minted×Ri/T); unused budgets stay virtual actor | minted>0; actual_i≤budget_i; explicit minimum shares; no automatic donation of surplus |
+| Remove/LP shares | 0<burn≤actorShares; out_i=floor(Ri×burn/T); update reserves and T; full last burn returns all reserves, resets empty | Sum actor shares=T; no unauthorized burn; rounding dust stays remaining reserves, no free shares |
+| Slippage/impact | Swap out≥minOut enforced; add minShares and remove token minima; optional deadline only if model explicitly timestamp-bound | No auto widening; pre/post accounting atomic on failure. Average out-per-in vs pre-mid as rational, fee-inclusive label |
+| Invariants | k=R0×R1 nondecreasing only across valid swaps with retained fees, **not across LP withdrawals**; shares conservation; reserves/actor inventory reconcile | Stateful handler classifies operations, ghost ledger exact, no unconditional global k invariant; model not v4 invariant |
+
+Concrete independent vectors (raw equal-unit fixture, f=30bps): R0=R1=1000000,gross10000 → effective9970,out9871,new reserves1010000/990129,k=1000030290000; use exact multiplication in test reference, never rounded decimal assertion. Add at R0=R1=1000,T1000,budgets100/120 → minted100,actual100/100,unused0/20. Burn250 of T1000 at reserves1000/2000 →250/500. Invalid precision/zero/cap/insufficient shares/minOut failures must preserve model state.
+
+Unit: independent integer/rational expected output/fee/add/remove; boundaries:0/1,empty/extreme caps,fee0/B−1/B,one-unit rounding; negative:minOut too high/invalid shares/div0/cast/overflow; fuzz valid bounded domain with reproducible seed and exact inequalities; stateful invariant sequence init/add/swap/remove using multiple virtual actors, ghost conservation and last-burn/reset. Reserve units documented, decimals formatting separate, no x*y=k model used for v4 quote. Owner must independently derive one vector and explain k qualification before P1 acceptance.
+
+CI plan only: checkout and Foundry action pinned by reviewed commit, tool/binary/source versions fixed; isolated fmt→build→unit/boundary→fuzz/invariants, bounded runs/depth/timeouts, seed/counterexample logs archived without secrets. Candidate CI fuzz256/invariant64×depth32 to tune after measured local run; not approved targets, never pass by weakening a failing property. No network RPC/deploy step, no private key secret; read-only job permissions. CI creation/run separately approved A08-04; local evidence remains valid but REMOTE_CI_PENDING when no remote.
+
+### 10.5 First coding task — P0-09 G0B Lab Foundation & Smoke (NOT STARTED)
+
+- **Exact scope:** after A08/gate/task approval, create minimal isolated Foundry lab configuration and deterministic smoke/reference tests; prove tooling only. No AMM feature, Uniswap stack, Solidity deployment, FE/DB or Phase1 execution in this foundation task.
+- **Planned files:** `labs/amm-math/foundry.toml`, `labs/amm-math/test/Smoke.t.sol`; minimal pinned forge-std dependency/lock metadata only if approved; optional workflow path above only with A08-04 permission. Master updates for actual versions/evidence/handoff; no parallel spec files.
+- **Commands planned / NOT RUN:** `forge --version`, `forge fmt --check --root labs/amm-math`, `forge build --root labs/amm-math`, `forge test --root labs/amm-math -vv`; use approved CI profile flags only after config exists. Record binary digests/compiler/profile and exact commands/exit status; don't run stale tutorial commands blindly.
+- **Smoke tests:** independent arithmetic known vector + fuzz arithmetic bound and trivial stateful fixture sufficient to prove harness invocation, clearly **not** AMM security/feature acceptance; keep scope small and no implementation-mirroring tests.
+- **AC:** exact authorized paths/pins, reproducible clean local build/test/fmt logs, no unexplained failure, scoped diff/local checkpoint, independent review and Owner disposition for applicable G0B; CI cloud pending if absent. Green smoke alone not full G0B acceptance.
+- **STOP:** unknown existing files/checkpoint, required install/source write outside scope, unverified dependency integrity, failing build/property, need key/broadcast/remote or missing gate approval; preserve work and report, no cleanup/reset.
+- **After foundation only:** Owner may assign **P1-01 — Constant-product Math Baseline**, limited Math.sol and unit/boundary/fuzz vectors; virtual accounting/add/remove/invariant handler delivered in subsequent assigned slices. No automatic chaining tasks.
+- **P1 milestone DoD:** compile/fmt+required unit/boundary/negative/fuzz/stateful invariant PASS with actual evidence, no unresolved failures/material findings, review exact diff, local commit, updated Master/handoff, Owner walkthrough/sign-off. No deploy needed for pure Lab.
+
+P0-08 self-assessment covers handoff fields/protocol, eight-task matrix, separate gates, Group A/B, scoped kickoff/first task, preservation and local checkpoint. It does not close five ADRs or authorize code. Final checks/commit recorded in task report; G0A/G0B still NOT APPROVED; stop for Owner review.
 
 ## 11. Decision Register & Current Project Status
 
@@ -3754,7 +3937,7 @@ P0-07 covers design acceptance criteria through §9.1..11, not indexing already 
 | P0-D05 | Dynamic fees; trước/sau swap; permission flags | PENDING |
 | P0-D06 | Local `eth_call` vs Sepolia revert tx evidence | PENDING |
 | P0-D07 | Confirmations, canonical chain, rollback window | PENDING |
-| P0-D08 | Local docs Git checkpoint, remote CI G0B | TASK-SCOPED AUTHORIZED: P0-05 và P0-06 được cấp riêng local docs branch/commit; remote/scaffold/CI/G0B vẫn PENDING |
+| P0-D08 | Local docs Git checkpoint, remote CI G0B | TASK-SCOPED AUTHORIZED: P0-05..08 được cấp riêng local docs branch/commit; remote/scaffold/CI/G0B vẫn PENDING |
 | P0-D09 | Official dependency version pin / Permit2 path | PENDING |
 | ARC-D01 | Source graph/compiler/EVM tại §6.1/§8.1; liên kết P0-D09/ADR-0001/0005 | PROPOSED / chưa build hoặc Owner duyệt |
 | ARC-D02 | Canonical price/domain/math và app amount cap §6.5/6.8 | OPEN / ADR-0002 |
@@ -3765,16 +3948,16 @@ P0-07 covers design acceptance criteria through §9.1..11, not indexing already 
 | ARC-D07 | Fee tiers/direction/incentives §6.8.4 | OPEN / P0-D05/ADR-0003 |
 | ARC-D08 | C/W, canonical DB/cursor/attribution/metrics §6.9/§9 | OPEN / P0-07 design candidate; B07-D01..04 await Owner |
 | ARC-D09 | UI defaults/TTL/SDK/confirmation/lifecycle copy §6.10 và §3.L | OPEN / P0-06 design candidate; Owner choices và executable proof vẫn pending |
-| ARC-D10 | Gate/evidence alignment và permissions cho Git/spike/remote/on-chain | OPEN; tasks P0-05/P0-06 cấp riêng local docs Git, không mở spike/code/remote/on-chain hoặc G0A/G0B |
+| ARC-D10 | Gate/evidence alignment và permissions cho Git/spike/remote/on-chain | OPEN; tasks P0-05..08 cấp riêng local docs Git, không mở spike/code/remote/on-chain hoặc G0A/G0B |
 | SEC-O01..09 | P0-04 security proof/decision queue §7.11; liên kết các ARC/Owner/ADR IDs hiện có, không tạo policy đã duyệt | OPEN / PROPOSED; chờ Owner disposition và tests ở phase liên quan |
 | ADR-0001..0005 | Năm proposed technical decisions và Owner queue §8.1..8.9, traceability §8.7/readiness §8.8 | PROPOSED; Owner disposition OPEN; chưa có ACCEPTED/REJECTED |
 | FE-D01..09 | Existing visual/default/freshness/impact choices và LP/confirmation/job persistence/dependency follow-up §3.K/§3.L.14 | PROPOSED / OPEN; Owner chưa duyệt, no executable FE proof |
-
 | B07-D01..04 | Confirmation/recovery/retention, operational bounds, dependency pins và attribution/cursor policy §9.11 | OPEN / OWNER_DECISION_REQUIRED; no runtime proof |
+| A08-01..05 | Lab-only scoped gate, toolchain, code/install authority, Git/CI, minimum acceptance §10.3 | OPEN / OWNER_APPROVAL_REQUIRED; no code permission inferred |
 
-### 11.2 Checkpoint thực tế (cập nhật P0-07 ngày 13/11/2026)
+### 11.2 Checkpoint thực tế (cập nhật P0-08 ngày 13/11/2026)
 
-Workspace/Git đã được Codex kiểm tra trực tiếp trong P0-07 và khớp exact P0-06 checkpoint; các nhận định lịch sử về P0-01 giữ theo báo cáo do Owner chuyển, không tuyên bố đã đọc review Claude mới. P0-03..P0-07 là design candidates, không là Owner sign-off. §11.3..11.5 giữ nguyên checkpoint lịch sử; P0-06 record tại §11.6, current P0-07 record tại §11.7.
+Workspace/Git đã được Codex kiểm tra trực tiếp trong P0-08 và khớp exact P0-07 checkpoint; các nhận định lịch sử về P0-01 giữ theo báo cáo do Owner chuyển, không tuyên bố đã đọc review Claude mới. P0-03..P0-08 là design candidates, không là Owner sign-off. §11.3..11.5 giữ nguyên checkpoint lịch sử; P0-06 record tại §11.6, P0-07 record tại §11.7; P0-08 current summary ở front handoff/§10.
 
 | Mốc | Trạng thái | Căn cứ |
 |---|---|---|
@@ -3785,13 +3968,13 @@ Workspace/Git đã được Codex kiểm tra trực tiếp trong P0-07 và khớ
 | P0-05 | **PASS_CANDIDATE / OWNER_REVIEW_PENDING** ở mức ADR/readiness design | §8: năm ADR PROPOSED, source/math/settlement/manifest/traceability/readiness; build/runtime/economic tests NOT RUN |
 | P0-06 | **PASS_CANDIDATE / OWNER_REVIEW_PENDING** ở mức frontend engineering design | §3.L: modules/sources/screens/swap/approval/tx/LP/numeric/errors/cache, 44 scenarios và implementation handoff; no application implementation/test proof |
 | P0-07 | PASS_CANDIDATE / OWNER_REVIEW_PENDING design | §9 canonical indexer/schema/API, 32 planned scenarios; no runtime proof |
-| P0-08 | NOT STARTED / DESIGN PENDING | Full test strategy task chưa thực hiện |
+| P0-08 | PASS_CANDIDATE / OWNER_REVIEW_PENDING design | Front handoff + §10 final readiness/kickoff; no implementation/Foundry/CI proof |
 | P0-09 / P0-10 | NOT EXECUTED | Chờ gate, quyền công việc |
 | G0A | NOT APPROVED | Chưa có sign-off |
 | G0B | NOT APPROVED | Chưa có skeleton/CI evidence |
-| Git repository | **LOCAL DOCUMENTATION REPOSITORY**, local docs branch/commit theo quyền P0-05/P0-06 | Baseline main 9306b75d18ceacfc37ace0d0fe5327cf5bf607a4; P0-07 branch docs/p0-07-backend-indexer từ72417ec481fff46aa911e852136626d1d29914c3; exact final HEAD/status trong báo cáo P0-07; no remote |
+| Git repository | **LOCAL DOCUMENTATION REPOSITORY**, local docs branch/commit theo quyền từng task P0-05..08 | Baseline main 9306b75d18ceacfc37ace0d0fe5327cf5bf607a4; P0-08 branch docs/p0-08-readiness-ai-handoff từ17ac05fc70bbe35c4b5b788e4521b22b870c043e; exact final HEAD/status trong báo cáo P0-08; no remote |
 | On-chain deployments / application tests | NONE VERIFIED | Không có application receipts/build/CI logs; P0-06 chỉ official source/docs reads và independent math/document checks |
-| Phase 0 | IN PROGRESS | P0-01 audit, P0-02 DRAFT, P0-03..P0-07 design candidates; G0A/G0B chưa duyệt |
+| Phase 0 | IN PROGRESS | P0-01 audit, P0-02 DRAFT, P0-03..P0-08 design candidates; G0A/G0B chưa duyệt |
 | Phase 1 | NOT STARTED | Chưa có AMM lab implementation/tests |
 | Phase 2 | NOT STARTED | Chưa có v4 backbone/deployment/receipt |
 | Phase 3 | NOT STARTED | Chưa có LP implementation/tests |
