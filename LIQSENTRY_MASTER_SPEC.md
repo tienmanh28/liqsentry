@@ -1,15 +1,15 @@
 # LIQSENTRY — MASTER SPECIFICATION
 
-**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.19-DRAFT** · **Ngày cập nhật: 14/11/2026**\
+**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.20-DRAFT** · **Ngày cập nhật: 14/11/2026**\
 **Tên file cố định:** `LIQSENTRY_MASTER_SPEC.md`  
 **Project workspace đã kiểm tra:** `/home/tienm/blockchain/liqsentry`  
-**Trạng thái:** P2-05 Stage B: PRIVATE repo tienmanh28/liqsentry, main=0eb9f2cd, HOSTED_CI_PASS (run 43530469624); P2-04 LOCAL_READINESS_PASS_CANDIDATE trên nền P2-00..P2-03 PASS_CANDIDATE; chưa PositionManager/LP NFT/hook/oracle/public deployment, chưa Phase1 Owner acceptance/G0A/G0B hoặc production approval.
+**Trạng thái:** P3-00 official PositionManager/LP NFT lifecycle PASS_CANDIDATE trong Foundry EVM;175 local tests PASS. Baseline main cc788250/hosted CI43532361749 SUCCESS; P3-00 hosted CI NOT_RUN. Phase acceptance/G0A/G0B/production ADR/license vẫn OPEN.
 
 > **QUY TẮC QUẢN LÝ TÀI LIỆU:** LiqSentry chỉ duy trì **một file đặc tả này**. Mỗi nhiệm vụ thiết kế P0-02, P0-03… cập nhật **đúng phần tương ứng trong file** (theo diff, version/changelog). **Không tạo thêm** `PRODUCT_REQUIREMENTS.md`, `ARCHITECTURE.md`, `THREAT_MODEL.md`, các file ADR riêng, v.v. Tài liệu cũ All-in-One v2.0 và bản PRD riêng được thay thế bằng nội dung hợp nhất này, không cần giữ trong thư mục dự án sau khi đã kiểm tra bản mới. Mã nguồn, CI YAML, `README.md`, `.env.example`, test và bằng chứng chạy tự động là **artifact kỹ thuật**, không phải bản đặc tả song song.
 
 ## PROJECT STATUS & AI HANDOFF
 
-**Checkpoint P2-05 Stage B — 14/11/2026 / 2.19-DRAFT (Claude; Codex nhận lại từ Git + mục này + §11.17–§11.19).** Remote `origin` = PRIVATE github.com/tienmanh28/liqsentry (main=0eb9f2cd); commit ghi nhận này CHỈ LOCAL, chưa push (cần Owner duyệt). Một lệnh tái lập: `script/ci/bootstrap.sh && script/ci/verify.sh` (Linux x86_64, Foundry 1.7.1; runner tự chọn port loopback trống). Trước `forge test` phải chạy `FOUNDRY_PROFILE=permit2 forge build` (cần `.tools/solc-0.8.17` sha256-verified, §11.15). Đọc mục này trước; sau đó kiểm repository và các section liên quan.
+**Checkpoint P3-00 — 14/11/2026 / 2.20-DRAFT (Codex implementation; shared handoff cho Claude/Codex tại §11.20).** Remote `origin` = PRIVATE github.com/tienmanh28/liqsentry; P2-05 PR#1 MERGED/main=cc788250, CI43532361749 SUCCESS. P3-00 branch/local commit chưa push; hosted CI cho P3-00 NOT_RUN. Một lệnh tái lập: `script/ci/bootstrap.sh && script/ci/verify.sh` (Linux x86_64, Foundry 1.7.1; runner tự chọn port loopback trống). Trước `forge test` phải chạy `FOUNDRY_PROFILE=permit2 forge build` (cần `.tools/solc-0.8.17` sha256-verified, §11.15). Đọc mục này trước; sau đó kiểm repository và các section liên quan.
 Đây là shared project knowledge base cho Codex/Claude, không bộ nhớ chat và không thay Owner approval.
 
 ### Project identity
@@ -28,7 +28,7 @@
 
 | Layer | Design snapshot | Evidence boundary |
 |---|---|---|
-| Official contracts | Pinned core/periphery/Permit2 source closure; PoolManager/StateView + official test-only adapters PoolModifyLiquidityTest/PoolSwapTest | P2-00 initialization + P2-01 liquidity/settlement + P2-02 official UniversalRouter 2.1.2/Permit2 (solc 0.8.17) exact-in/out PASS in local test EVM; PosM/descriptor compiled only; §11.13–§11.15 |
+| Official contracts | Pinned PoolManager/Permit2/UniversalRouter + PositionManager/PositionDescriptor | P3-00 new official LP NFTs/mint/increase/decrease/collect/transfer/burn PASS in Foundry EVM; P2-03 seeded positions remain separate/locked; §11.20 |
 | Custom contracts | LiqSentryHook + oracle adapter + deviation-adaptive LP fee, WETH/MockUSDC fixture | Chưa source/artifacts/deployment; A/B/domain/feed/fee policy vẫn OPEN |
 | Frontend | React/TS/Vite, wagmi/viem, wallet, swap/LP, original-chain transaction jobs | Dependency candidates §3.L.1; chưa app/typecheck/browser/E2E |
 | Backend | Node/TS/PostgreSQL, canonical indexer, read-only API, generation rebuild/reorg | Logical schema/routes §9; chưa DB/service/indexing runtime |
@@ -57,23 +57,25 @@
 | P2-03 Anvil receipts | PASS_CANDIDATE local Anvil broadcast + receipts, guarded seeder;3 tests preserved | §11.16 |
 | P2-04 CI readiness | LOCAL_READINESS_PASS_CANDIDATE; hosted CI NOT_RUN | §11.17 |
 | P2-05 Stage A | Preflight READY_FOR_OWNER_APPROVAL (approved by Owner) | §11.18 |
-| P2-05 Stage B (current) | PRIVATE repo + push 0eb9f2cd→main; HOSTED_CI_PASS run 43530469624 (149/0/0 ×2, Anvil E2E) | §11.19 |
+| P2-05 Stage B | PRIVATE publication/first hosted CI PASS | §11.19 |
+| P2-05 Stages C/D | PR#1 merged cc788250; main synchronized; post-merge CI43532361749 SUCCESS | §11.20 baseline record |
+| P3-00 Current package | Official PosM/LP NFT lifecycle PASS_CANDIDATE;26 new+149 preserved=175 local tests PASS | §11.20 |
 
 - **DESIGNED:** requirements, architecture, threats, ADR recommendations, FE/BE contracts và planned tests.
-- **IMPLEMENTED:** P1 Lab math/swap/internal LP lifecycle; P2-00 official PoolManager/StateView + WETH18/MockUSDC6 no-hook initialization fixtures; P2-01 real modifyLiquidity + exact-input swaps via official test-only adapters and an explicit test-only settlement probe; P2-02 official UniversalRouter V4_SWAP + Permit2 AllowanceTransfer/signed permits exact-in/out (test fixtures only). No PosM LP NFT/custom hook/oracle/runtime app.
-- **TESTED:** P2-04 verify.sh PASS in workspace AND clean checkout (fresh HOME): fmt/permit2-build/build +149/0/0 default and fuzz-1024; Anvil E2E PASS; all3 P1 stateful fixtures128×32 per full run PASS/0 unexpected reverts. Historical P1-04 extended evidence §11.12.
-- **OWNER_APPROVED:** explicit P2-00 limited official dependency/build/initialize/test/local commit P2-01 local liquidity/settlement and P2-02 local UniversalRouter/Permit2 integration P2-03 local Anvil broadcast/receipts (Lab policy A) and P2-04 reproducibility/CI readiness/local commit AUTHORIZED; chưa full Phase2/Phase1 Owner acceptance/G0A/G0B/five production ADR acceptance.
-- **DEPLOYED:** in-process Foundry EVM (P2-00..02) AND fresh local Anvil chain 31337 (P2-03, disposable, receipts verified); no public/Sepolia/mainnet deployment, DB/API runtime.
+- **IMPLEMENTED:** P1 Lab; official v4/Router/Permit2 tests + P2-03 local Anvil flow; P3-00 new official PositionManager LP NFTs with full local lifecycle and official descriptor. No custom hook/oracle/dynamic fee/frontend LP/public app.
+- **TESTED:** P3-00 bootstrap.sh/verify.sh PASS:175/0/0 default+fuzz1024, all149 old tests preserved,3 P1 invariant fixtures128×32 PASS/0 unexpected reverts; existing P2-03 Anvil52 success+6 expected reverts PASS. P3 suite26/0/0; local gas measured, no hosted P3 run.
+- **OWNER_APPROVED:** explicit P2-00 limited official dependency/build/initialize/test/local commit P2-01 local liquidity/settlement and P2-02 local UniversalRouter/Permit2 integration P2-03 local Anvil broadcast/receipts (Lab policy A), P2-04 reproducibility/CI readiness, P2-05 PR#1 merge and P3-00 Foundry LP NFT/source-test/local commit AUTHORIZED; chưa full Phase2/Phase1 Owner acceptance/G0A/G0B/five production ADR acceptance.
+- **DEPLOYED:** official PosM/descriptor only in P3-00 Foundry EVM; P2-03 existing disposable Anvil regression unchanged. No P3 Anvil deployment flow or public/Sepolia/mainnet deployment, DB/API runtime.
 - Transaction state machine đã thiết kế không đồng nghĩa orchestration đã viết; scenario count không test PASS count.
 - Python arithmetic không Foundry unit/fuzz/integration hoặc chain receipt; source read không bytecode/runtime verification.
 
-### Roadmap — P1 candidate; P2 limited foundation only
+### Roadmap — P1/P2 acceptance OPEN; P3 limited integration Lab
 
 | Phase | Deliverable | Gate before execution |
 |---|---|---|
 | P1 | AMM Fundamentals Lab final engineering PASS_CANDIDATE | P1-04 evidence §11.12; Owner walkthrough/sign-off pending; no auto Phase2 |
 | P2 | P2-00..P2-03 PASS_CANDIDATE: initialization, liquidity/settlement, official Router+Permit2 exact-in/out, local Anvil receipts | Task-scoped authorizations only; full Phase2 acceptance = Owner decision |
-| P3 | Concentrated LP NFT | P2 + bounds/auth/accounting proof |
+| P3 | P3-00 official LP NFT lifecycle PASS_CANDIDATE in Foundry EVM | Scoped task only; Owner review/full Phase3 acceptance and P3-01 assignment pending |
 | P4 | TradeGuard/oracle/fee | P3 + policy decisions và hook proof |
 | P5 | Frontend implementation | P4 + approved FE policy/real local receipts |
 | P6 | Indexer/analytics/Security Lab | P5 + canonical/replay/API/Lab evidence |
@@ -90,20 +92,20 @@
 - Direct LP exit không phụ thuộc oracle preview; runtime auth/token/bounds/RPC vẫn cần hợp lệ.
 - Hash/Quoter/indexer row không trade success; original-chain receipt/effect/canonicality xử lý riêng.
 - Two allowance layers tách cap/expiry/spender; no automatic signing/resubmission, no backend keys.
-- Critical proof gaps: P2-02 executed fixed-input/exact-output proofs locally (§11.15; partial-fill POLICY still Owner-OPEN); remaining: PosM net-credit/fees/auth, hook callbacks, reorg/replay.
+- Critical proof gaps: P2 Router and P3-00 PosM principal/net-credit/fees/auth exercised locally; production policies still OPEN. Remaining: arbitrary token/receiver/subscriber behavior, P3 stateful/cross-tick stress, hook callbacks, reorg/replay.
 - No audited/production-ready/MEV-proof/security-profit guarantee; limitations §7.2 vẫn bắt buộc.
 
 ### Engineering evidence and Git checkpoint
 
-- Latest verified **completed-task commit trước P2-05:** `7dfc13b9c0e7d3fb329c75d05f483a9fa9baba67` (P2-04; re-verified Master 2.17 SHA256, CLEAN tree, bootstrap+verify PASS 149/0/0).
-- Verified entry branch `chore/p2-04-ci-readiness`; entry working tree CLEAN; no root remote; P2-05 chưa bắt đầu; local history từ baseline v2.3.
-- This work branch `chore/p2-05-github-preflight` (remote: origin/main = 0eb9f2cd only); HEAD/working tree là mutable state, phải kiểm lại bằng Git khi nhận việc.
+- Latest verified **baseline trước P3-00:** `cc7882504295ab99f1ab9c3bc6b9e523203502c2` (P2-05 Stage D merge commit; PR#1 head248950d preserved, post-merge CI43532361749 SUCCESS).
+- Verified P3-00 entry branch main/HEAD cc788250=CURRENT remote main, working tree CLEAN; origin=https://github.com/tienmanh28/liqsentry.git, PRIVATE, active account tienmanh28.
+- This work branch `feat/p3-00-positionmanager-lp-nft` (LOCAL ONLY); HEAD/working tree mutable, kiểm lại bằng Git khi nhận việc; không tự push/PR/merge.
 - Không nhúng current-file checksum hoặc hash commit đang tạo; exact completed commit/checksum ở final report/Git history.
 - Prior actual math: P0-05 reported20.103 assertions, P0-06 reported6.028; records §11.5/6, không tái gọi chúng runtime tests.
 - P0-07 actual checks: Markdown/preservation/scenario/type-range/Git; record §11.7; failed edit/cleanup recovery đã công khai.
-- P0-09 smoke build/tests ACTUALLY_EXECUTED (historical). Current: GitHub-hosted CI PASS on PRIVATE repo (run 43530469624, commit 0eb9f2cd, §11.19); local CI-equivalent PASS (§11.17).
-- Next recommendation: Owner reviews §11.19 (HOSTED_CI_PASS) and decides whether to push this local Master record / adopt PR-based CI flow and branch protection; license P204-L1 stays OPEN; Owner Phase 2 acceptance review via §11.17 matrix and ADR-0004 policy; then separately assign Phase3 PositionManager/LP NFT. Phase1 walkthrough/acceptance remains OPEN.
-- P2-00..P2-05A staged authorizations (incl. Lab-only policy A) không approve G0A/G0B/production ADR/Phase1/full Phase2; hosted CI/independent review/price-impact API remain OPEN.
+- P2-05 baseline hosted CI43532361749 PASS on cc788250; P3-00 local bootstrap/verify PASS175/0/0; hosted P3-00 NOT_RUN until separately authorized push/actual run.
+- Next recommendation: Owner reviews P3-00 §11.20 (NFT/operator/recipient/fee semantics), then separately assigns P3-01 stateful LP/cross-tick/permit/receiver hardening. No auto next task or publication; phase acceptance/license P204-L1 remain OPEN.
+- P3-00/P2 staged authorizations không approve G0A/G0B/production ADR/Phase1/full Phase2/Phase3/license; independent review/price-impact API remain OPEN.
 
 ### Codex/Claude receive → execute → handoff
 
@@ -195,6 +197,7 @@
 | 14/11/2026 | **v2.17-DRAFT** | P2-04: two clean checkouts (fresh HOME, Git-history clones), byte-identical artifacts, script/ci/bootstrap.sh + verify.sh, runner free-port selection, CI hardened (45 min, concurrency, fuzz-1024, gates), history secret scan, license inventory, Phase 2 acceptance matrix; handoff/§11.2/§11.17 | LOCAL_READINESS_PASS_CANDIDATE; hosted CI NOT_RUN; Phase2 NOT OWNER_ACCEPTED |
 | 14/11/2026 | **v2.18-DRAFT** | P2-05 Stage A: local publication preflight — refs/history/privacy classification, license inventory at pins (BUSL parameters), CI readiness incl. pinned action inputs, read-only gh status, Stage B plan + Owner approval gate; handoff/§11.2/§11.18 | READY_FOR_OWNER_APPROVAL; no remote/push; hosted CI NOT_RUN |
 | 14/11/2026 | **v2.19-DRAFT** | P2-05 Stage B (Owner-approved): PRIVATE repo tienmanh28/liqsentry created empty, origin added, exactly 0eb9f2cd pushed to main, first hosted run 43530469624 SUCCESS with log evidence; handoff/§11.2/§11.19. This record is local-only (not pushed) | HOSTED_CI_PASS; Phase2 NOT OWNER_ACCEPTED |
+| 14/11/2026 | **v2.20-DRAFT** | P3-00 official PosM/descriptor LP NFT lifecycle,26 tests +149 preserved, local bootstrap/verify/gas; record Stage C/D baseline without rewriting history; handoff/§11.20 | PASS_CANDIDATE local only; hosted P3 CI NOT_RUN; no phase/ADR/license acceptance |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
@@ -3979,9 +3982,9 @@ P0-08 self-assessment covers handoff fields/protocol, eight-task matrix, separat
 | B07-D01..04 | Confirmation/recovery/retention, operational bounds, dependency pins và attribution/cursor policy §9.11 | OPEN / OWNER_DECISION_REQUIRED; no runtime proof |
 | A08-01..05 | Lab/gate/toolchain/install/CI/acceptance §10.3 | P0-09 explicitly AUTHORIZED limited smoke source/install/local CI; remaining gate/Phase1/ADR choices OPEN |
 
-### 11.2 Checkpoint thực tế (cập nhật P2-05 Stage B ngày 14/11/2026)
+### 11.2 Checkpoint thực tế (cập nhật P3-00 ngày 14/11/2026)
 
-Workspace/Git đã được Codex kiểm tra trực tiếp trong P2-00 và khớp exact P1-04 checkpoint; các nhận định lịch sử về P0-01 giữ theo báo cáo do Owner chuyển, không tuyên bố đã đọc review Claude mới. P0-03..P0-08 là design candidates, không là Owner sign-off. §11.3..11.5 giữ nguyên checkpoint lịch sử; P0-06 record tại §11.6, P0-07 record tại §11.7; P0-08 summary ở §10; P0-09 evidence tại §11.8; P1-01 evidence tại §11.9; P1-02 historical evidence tại §11.10; P1-03 historical evidence tại §11.11; P1-04 historical evidence tại §11.12; P2-00 historical evidence tại §11.13; P2-01 historical evidence tại §11.14; P2-02 historical evidence tại §11.15; P2-03 historical evidence tại §11.16; P2-04 evidence + Phase 2 acceptance matrix tại §11.17; P2-05 Stage A preflight/approval gate tại §11.18; P2-05 Stage B remote/hosted CI tại §11.19. P2-01 preflight do Claude kiểm trực tiếp: workspace/Git khớp exact P2-00 checkpoint trước mọi sửa đổi.
+Workspace/Git đã được Codex kiểm tra trực tiếp trong P2-00 và khớp exact P1-04 checkpoint; các nhận định lịch sử về P0-01 giữ theo báo cáo do Owner chuyển, không tuyên bố đã đọc review Claude mới. P0-03..P0-08 là design candidates, không là Owner sign-off. §11.3..11.5 giữ nguyên checkpoint lịch sử; P0-06 record tại §11.6, P0-07 record tại §11.7; P0-08 summary ở §10; P0-09 evidence tại §11.8; P1-01 evidence tại §11.9; P1-02 historical evidence tại §11.10; P1-03 historical evidence tại §11.11; P1-04 historical evidence tại §11.12; P2-00 historical evidence tại §11.13; P2-01 historical evidence tại §11.14; P2-02 historical evidence tại §11.15; P2-03 historical evidence tại §11.16; P2-04 evidence + Phase 2 acceptance matrix tại §11.17; P2-05 Stage A preflight/approval gate tại §11.18; P2-05 Stage B remote/hosted CI tại §11.19; P3-00 và baseline Stage C/D tại §11.20. P2-01 preflight do Claude kiểm trực tiếp: workspace/Git khớp exact P2-00 checkpoint trước mọi sửa đổi.
 
 | Mốc | Trạng thái | Căn cứ |
 |---|---|---|
@@ -3997,16 +4000,17 @@ Workspace/Git đã được Codex kiểm tra trực tiếp trong P2-00 và khớ
 | P0-10 | NOT EXECUTED | Independent review/Owner disposition chưa thực hiện |
 | G0A | NOT APPROVED | Chưa có sign-off |
 | G0B | G0B_PASS_CANDIDATE (Lab foundation only); NOT OWNER_APPROVED | Actual smoke evidence §11.8; full/product integration and remote CI chưa proven |
-| Git repository | **LOCAL REPOSITORY WITH FOUNDRY SMOKE**, P0-05..08 docs permissions và P0-09 scoped implementation | Baseline main 9306b75d18ceacfc37ace0d0fe5327cf5bf607a4; P2-00 branch feat/p2-00-v4-integration-foundation từ3be57177ea1ef27cd7fd09c8b5bc79265b8de67a; P2-01 branch feat/p2-01-v4-liquidity-swap từ d89f64c2dd9e57069d3f77be7358ae23fbbb607e; P2-02 branch feat/p2-02-universal-router-permit2 từ e7cd75d1b516a8400ea080d46e3d67e1e67be0af; P2-03 branch feat/p2-03-anvil-receipts từ 2f75f7b6bb07b198c53b3b2137568ffa0e212f8b; P2-04 branch chore/p2-04-ci-readiness từ bce4b6f44fd52379f1ddbbc2c9665ff534d7ebcb; P2-05 branch chore/p2-05-github-preflight từ 7dfc13b9c0e7d3fb329c75d05f483a9fa9baba67; remote origin = PRIVATE tienmanh28/liqsentry, main = 0eb9f2cd (hosted CI PASS run 43530469624); this record local-only |
-| On-chain deployments / tests | Local Anvil only (P2-03; also inside hosted CI runner), receipts verified; no public deployment | §11.16/§11.19; GitHub-hosted CI PASS (PRIVATE repo); no Sepolia/mainnet |
+| Git repository | PRIVATE origin, P3-00 LOCAL branch | Baseline main/origin-main cc7882504295ab99f1ab9c3bc6b9e523203502c2; branch feat/p3-00-positionmanager-lp-nft; final local commit/status in P3-00 report; no P3 push |
+| On-chain deployments / tests | P3 official PosM/NFT in Foundry EVM only; existing P2-03 disposable Anvil receipts unchanged | §11.20/§11.16; no P3 Anvil/public deployment; baseline hosted CI43532361749 PASS, P3 hosted CI NOT_RUN |
 | Phase 0 | IN PROGRESS | P0-01 audit, P0-02 DRAFT, P0-03..P0-08 design candidates; G0A/G0B chưa duyệt |
 | Phase 1 | ENGINEERING PASS_CANDIDATE — NOT OWNER_APPROVED | P1-04 review/real stateful harness/security regression/gas evidence §11.12; Owner walkthrough/acceptance pending |
-| Phase 2 | P2-00..P2-04 engineering PASS_CANDIDATE/LOCAL_READINESS — NOT OWNER_ACCEPTED | Matrix §11.17; hosted CI NOT_RUN; no public deployment |
-| Phase 3 | NOT STARTED | Chưa có LP implementation/tests |
+| Phase 2 | Engineering PASS_CANDIDATE — NOT OWNER_ACCEPTED | Matrix §11.17; baseline hosted CI43532361749 PASS, no public deployment |
+| Phase 3 | P3-00 PASS_CANDIDATE Integration Lab | Official PosM lifecycle26 new tests/175 total local PASS; hosted P3 NOT_RUN; full phase acceptance OPEN |
 | Phase 4 | NOT STARTED | Chưa có custom hook/oracle implementation/tests |
 | Phase 5 | NOT STARTED | Chưa có frontend implementation/E2E |
 | Phase 6 | NOT STARTED | Chưa có indexer/API/Lab implementation |
 | Phase 7 | NOT STARTED | Chưa hardening/CI/Sepolia execution |
+
 
 ### 11.3 P0-03 workspace/evidence record
 
@@ -4299,6 +4303,29 @@ forge test -vv
 - **Status changes:** GitHub-hosted CI: NOT_RUN → **PASS (run 43530469624 on 0eb9f2cd)**. Remote state: PRIVATE origin/main = 0eb9f2cd. This Master update (2.19-DRAFT) is a LOCAL commit on chore/p2-05-github-preflight, NOT pushed (requires separate Owner approval). Local `main` ref unchanged at 9306b75 (remote main is a fast-forward descendant).
 - **Still OPEN for Owner:** push of this Master commit; license P204-L1 (and BUSL non-production constraint); Phase 1 + Phase 2 acceptance (§11.17 matrix — hosted CI row now PASS); ADR-0001..0005 incl. production partial-fill/approval policy; G0A/G0B; whether to protect `main` (branch protection / required check) — not changed here.
 - **Next engineering checkpoint:** after Owner review, either approve pushing this record (and future CI-gated branches/PRs) or proceed to an Owner Phase 2 acceptance decision; Phase 3 PositionManager/LP NFT only by separate assignment. No public visibility, deployment, public-chain transaction, real wallet or GovVote/TrustLaunch action occurred.
+
+### 11.20 P3-00 Official PositionManager & LP NFT lifecycle — FOUNDRY EVM ONLY
+
+- **Authority/preflight:** Owner explicitly assigns P3-00 source/tests/local commit/Master, no push/PR/merge/P3 Anvil/public deployment. Input main=remote main cc7882504295ab99f1ab9c3bc6b9e523203502c2, CLEAN, Master2.19-DRAFT/4316 lines/SHA256 6db771034c92823035913a30758b97b60387594e651fd008c8cb3de7dee4b4ec; gh actual account tienmanh28/repo PRIVATE. Remote and CI43532361749 completed SUCCESS actually re-read; branch feat/p3-00-positionmanager-lp-nft. Master Phase3 scope aligns with this task; local Anvil and full phase acceptance remain outside this slice.
+- **Stage C/D baseline (historical record, supersedes stale current-state text in §11.19):** PR https://github.com/tienmanh28/liqsentry/pull/1 documents-only head248950d3736a1a88e645d782a550c80ff5ca20de merged via merge commit cc788250 (parents0eb9f2cd/248950d), local main synchronized; CI43532361749 SUCCESS on merge with149/0/0 twice + Anvil52 success/6 expected reverted. No new GitHub mutation in P3-00; this baseline CI is NOT P3 CI evidence. Production gates/license still OPEN.
+- **Files/dependencies:** create only test/integration/v4/V4PositionManager.t.sol + helpers/V4PositionFixture.sol and update this Master/handoff. All old src/test/script/config/CI byte-identical, no new dependency/upstream edit. Periphery545a5d2a87228167edde48f3b9eda122d1e3c4d6/core59d3ecf53afa9264a16bba0e38f4c5d2231f80bc/Permit2cc56ad0f3439c502c246fc5cfcc3db92bb8b7219/Router802fe4c18f47300e0f183e2a42e9146ec2ea9fc3 and transitive pins unchanged. Bootstrap verifies exact closure and compiler checksums.
+- **Official fixture:** extends P2 shared router plans/actors/assertions but overrides setup: FRESH PoolManager, separately built real Permit2, official PositionDescriptor(manager,WETH,"ETH"), official PositionManager(manager,Permit2,unsubscribeGasLimit100000,descriptor,IWETH9), official Router pointing at same manager/PosM/Permit2/WETH. Constructor links/runtime EIP170 bounds and tokenURI smoke checked. No dummy NFT/descriptor or P2 adapter seeding in P3 fixture. WETH18 + real CREATE2 MockUSDC6 above/below WETH; fee3000/spacing60/hooks0, price3000 fixture, two initialized pools with zero initial liquidity.
+- **Seeder boundary:** P2-03 LocalLiquiditySeeder/source/tests/history unchanged; its positions belong to that contract and remain permanently locked. P3 creates entirely NEW positions only through official PosM; no ownership migration, fabricated wrapper NFT or attempted redemption of seeder assets. Only the required old P2-03 Anvil regression is rerun, never a P3 Anvil deployment flow.
+- **Plans exercised:** modifyLiquidities(abi.encode(actions,params),deadline) with explicit-L MINT_POSITION/INCREASE_LIQUIDITY/DECREASE_LIQUIDITY/BURN_POSITION. SETTLE_PAIR pays actual debt from locker/caller through Permit2; TAKE_PAIR pays explicit chosen recipient; CLOSE_CURRENCY handles mixed positive fee credit/negative principal debt. NO MINT_POSITION_FROM_DELTAS/INCREASE_LIQUIDITY_FROM_DELTAS (pinned source deprecated/sandwich warning). Mint payer may gift to explicit recipient; operator increase pays operator, cannot choose victim funding via SETTLE_PAIR.
+- **Ownership/identity:** NFT IDs monotonic from1, ERC721 ownerOf=user; raw core owner=PosM contract, salt=bytes32(tokenId), ticks aligned. Full PoolKey recomputed PoolId checked; PositionInfo stores25-byte truncated ID + lower/upper/subscriber flag, not a full32-byte PoolId. StateLibrary raw position owner/salt liquidity matches getPositionLiquidity; user-owned raw position remains0. Same range/different tokenId salts and different pools isolated; transfer never changes the raw core key/liquidity.
+- **Principal/approvals:** independent clamped-range rational formulas via FullMath (not upstream LiquidityAmounts/SqrtPriceMath): deposits ceil, withdrawals floor, out-of-range one-sided. Exact payer/core balance and Permit2 amount deltas checked on mint; increase balances/allowance decrement; withdrawal core/recipient=principal+fees. Fixture caps WETH1000e18/each MockUSDC1000000e6 with L2 expiry now+600, no unlimited approval. NFT approval separate from ERC20→Permit2 and Permit2→PosM/Router; wrong spender, L1/L2 revoke/expiry/insufficient balance tested. Local caps NOT production UX defaults.
+- **Ranges/evidence:** in-range WETH0[-202260,-190260], WETH1[190200,202200], L=20000000000000000; second WETH0 preset[-190200,-189000] one-sided/inactive with0 fees during tested swaps. Case tokenId1 minted to Alice0x4158aeE9Ba89E446f1B723565A8433193ED04a37 with94586344862601315430 wei WETH +284055422128 raw MockUSDC; increase by1e16, decrease by6666666666666666, remaining23333333333333334. Separate both-order tests use tightly bounded inputs/outputs/events; gas/evidence case is deterministic, not a market valuation.
+- **Fee collection:** real UniversalRouter swaps both directions create growth; owed_i=floor((growthInside_i−last_i)*positionL/2^128) independently checked against actual received tokens/core debits. Two LPs L ratio2:1 receive only attributable fees; sum within3 raw units of each input fee in the bounded sample (3e13 wei WETH/90000 raw USDC). DECREASE0 + TAKE_PAIR collects without removing L; repeated collect returns0; INCREASE0 + TAKE_PAIR also collects. Fees follow transferred NFT to Bob; old owner fails collect. No separate collect() assumption or fee double counting.
+- **Principal vs net credit:** swap then small explicit increase gives positive net WETH credit despite nonzero principal cost; max0=0 still reverts MaximumAmountExceeded on principal. Valid CLOSE_CURRENCY plan gives fee−principal to caller and pulls other-token debt. Tested complete mint→swap→increase→decrease→collect sequence; minima on decrease/burn likewise constrain principal, not fee-inflated total receipt.
+- **Transfer/burn:** approve/ApprovalForAll/transferFrom/safeTransferFrom, receiver success/missing callback rollback, approval clearing, old-owner loss/new-owner gain/revocation checked. Burn with L>0 recovers floor principal+uncollected fees, burns NFT/clears PositionInfo/core L0; full decrease leaves NFT with L0 until separate burn. Invalid/burned IDs reject NOT_MINTED, ID not reused. Core fee-growth history/poolKeys may remain after burn; cleanup does NOT mean all upstream storage deleted. Rounding dust can remain at singleton manager, distinct from open debt.
+- **Security observations (expected upstream semantics, not bugs):** P300-O1 approved operators can collect/decrease/burn to ANY encoded recipient, full value-control capability (tested); recipient correctness and safe approval UX remain Owner/builder responsibility. P300-O2 mint uses _mint, not _safeMint: mint to nonreceiver contract succeeds while safeTransfer to it reverts (tested), so builder must validate intended beneficiary. No production policy adopted from adversarial gift/operator controls; ADR-0004 remains PROPOSED. P300-O3 fee claims accrue to the NFT's current owner, raw owner still PosM; salt/pool isolation verified. No confirmed correctness bug requiring upstream/Lab fixes; no independent-audit claim.
+- **Negative/atomicity:** NotApproved for unauthorized increase/decrease/collect/burn; unauthorized transfer, zero recipient, insufficient/expired/wrong-spender Permit2, missing L1/balance, principal max/min violations, transaction expiry (equality valid), invalid/burned IDs, reversed/uninitialized keys, misaligned/misordered/out-of-bounds ticks. Missing settlement rejects CurrencyNotSettled. Fingerprints cover NFT owner result/next ID/metadata/approvals/actor NFT balances, raw core L+fee checkpoints, pool price/L/growth, actor/core/router inventories and L1/L2 amounts/expiry/nonces; rollback checked, no catch-all success.
+- **Callbacks/token failures:** direct unlockCallback nonmanager rejects NotPoolManager. Test-only PositionTestUSDC defaults to standard mock behavior; payment callback confirms ContractLocked for nested modifyLiquidities and PoolManagerMustBeLocked for NFT transfer during unlock. False second outgoing ERC20 transfer causes exact WrappedError(target,transfer selector,false returndata,ERC20TransferFailed) and restores burned NFT/principal/fees/tokens; restoring token lets burn succeed. All successful plans leave PosM inventory0, currency deltas0/nonzeroDeltaCount0, manager locked and PosM locker cleared.
+- **Verification:** script/ci/bootstrap.sh PASS; script/ci/verify.sh FINAL PASS: formatting, exact Permit2 build, main build,175/0/0 default +175/0/0 fuzz1024, all149 baseline tests preserved. New26 tests=25 deterministic+1 fuzz; total156 deterministic+16 ordinary fuzz+3 P1 invariant fixtures. Across final full runs16*(256+1024)=20480 ordinary fuzz cases; P3 fuzz domain explicit L∈[1e12,1e12+1e16−1], both orderings, mint/increase/partial remove/transfer/burn. P3 suite separately26/0/0 at1024 fuzz runs. Existing P1 invariants128×32×3 per full run,0 unexpected reverts;24576 calls across two final full regressions. NO new P3 stateful invariant harness claimed.
+- **Anvil/toolchain/CI:** old P2-03 E2E P203_VERIFY: PASS/VERIFY: PASS,52 mined-success+6 expected mined-reverted, own disposable loopback nodes; no new P3 broadcasts. Foundry1.7.1/4072e487, Solc0.8.26+8a97fa7a Cancun/main v4IR200 + Permit2 exact0.8.17+8df45f5f London/IR1000000 unchanged, both binary checksums PASS. No Solidity compiler warnings; only3 pre-existing timestamp lints in final build; two literal-cast lint notices corrected without suppression. P3-00 hosted CI **NOT_RUN**, no push authorized.
+- **Gas MEASURED:** uninstrumented gasleft bracket around each external operation in deterministic testGasAndExactLifecycleEvidence: mint387897/increase56846/decrease44415/collect53015/transfer32697/burn57194; same transaction shares warm storage. Also --gas-report1 PASS: instrumentation changes bracket samples445353/183482/149755/126803/68437/144060, not comparable production estimates. Evidence case collects29999999999999 wei WETH/0 USDC fees then burns remaining L, Bob receives110360705673034871153 wei WETH +331368083182 raw MockUSDC. Gas excludes transaction intrinsic cost, approvals and independent reference checks; call-temperature/mock/profile dependent, not Sepolia/production gas.
+- **Corrections/review limits:** initial reserved testFail* prefix renamed, core ModifyLiquidity sender decoding corrected to indexed topic, missing ERC721 receiver callback expected empty revert rather than wrong-selector error; no upstream edit/test removal/assertion weakening. Self-review covers ownership vs raw custody, principal vs net fees, full approval capability, wrong beneficiary, exact settlement, expiry/rounding/rollback/reentry. Deferred: P3-specific stateful reachability, adversarial ERC721 receiver/subscriber callbacks, signed NFT permits, wide cross-tick fee stress/arbitrary taxed/rebasing tokens/MEV. Metadata is official descriptor runtime smoke, not production JSON/SVG/wallet compatibility certification.
+- **Disposition/stop:** P3-00 PASS_CANDIDATE local Integration Lab. Recommend separately assigned P3-01: stateful LP/NFT transfer+fee/cross-tick stress, NFT permits/receivers/subscribers and production recipient/approval policy review. Phase1/2/3 Owner acceptance, ADR-0001..0005/G0A/G0B/license P204-L1 remain OPEN. Local branch/commit only; no push/PR/merge/settings/public RPC/real wallet/public deployment/TrustLaunch/GovVote edits. No frontend LP/custom hook/oracle/dynamic fee or auto P3-01. Exact final commit/checksum/clean state in report, not self-reference.
 
 ## 12. P0-01 Audit Context & References
 
