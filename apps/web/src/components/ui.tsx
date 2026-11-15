@@ -63,7 +63,7 @@ export function TxStatus(props: { tx: TxSnapshot; onReset?: () => void }) {
   const t = TX_TEXT[props.tx.state];
   if (props.tx.state === 'IDLE') return null;
   return (
-    <div className={`tx tx-${t.tone}`} data-testid="tx-status" data-state={props.tx.state} role="status" aria-live="polite">
+    <div className={`tx tx-${t.tone}`} data-testid="tx-status" data-state={props.tx.state} data-hash={props.tx.hash ?? ''} role="status" aria-live="polite">
       <div className="tx-line">
         <strong>{props.tx.label}</strong> <Badge tone={t.tone}>{props.tx.state}</Badge>
       </div>

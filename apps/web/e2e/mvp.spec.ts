@@ -63,3 +63,113 @@ test('Gate A: connect, quote and swap through the UI on local Anvil', async ({ p
   expect(fmt6(got, usdc.decimals)).toBe(quoted);
   expect(receipts.every((r) => r.status === 'success')).toBe(true);
 });
+
+const posmAbi = parseAbi([
+  'function ownerOf(uint256) view returns (address)',
+  'function getPositionLiquidity(uint256) view returns (uint128)',
+  'function nextTokenId() view returns (uint256)',
+]);
+const posm = () => (stack.config['deployment'] as { positionManager: Address }).positionManager;
+const onchainLiquidity = (id: bigint) => stack.node.client.readContract({ address: posm(), abi: posmAbi, functionName: 'getPositionLiquidity', args: [id] });
+
+const sentHashes = (page: Page) => page.evaluate(() => (window as unknown as { __wallet: { sent: string[] } }).__wallet.sent);
+
+/** Waits until the wallet has sent a NEW transaction after `prev` sends, and THAT hash is CONFIRMED in the UI
+ *  (a stale CONFIRMED from the previous operation must not satisfy the wait). */
+async function confirmed(page: Page, prev: number) {
+  await expect.poll(async () => (await sentHashes(page)).length).toBeGreaterThan(prev);
+  await expect.poll(async () => {
+    const all = await sentHashes(page);
+    return page.getByTestId('tx-status').getAttribute('data-hash').then((h) => h === all[all.length - 1]);
+  }).toBe(true);
+  await expect(page.getByTestId('tx-status')).toHaveAttribute('data-state', 'CONFIRMED');
+}
+
+async function swapAsTrader(page: Page, amount: string) {
+  await open(page, 'trader');
+  await page.getByTestId('amount').fill(amount);
+  await page.getByTestId('get-quote').click();
+  await expect(page.getByTestId('quote')).toBeVisible();
+  await page.getByTestId('swap-submit').click();
+  await confirmed(page, 0);
+}
+
+test('WP3-B: LP lifecycle through the UI — mint, fees, collect, decrease 50%, burn', async ({ page, browser }) => {
+  const weth = token('WETH');
+  const usdc = token('mUSDC-A');
+  const alice = acct('alice');
+  await open(page, 'alice');
+  await page.getByTestId('nav-positions').click();
+  await expect(page.getByTestId('coverage')).toContainText('complete for this local chain');
+  await expect(page.getByTestId('no-positions')).toBeVisible();
+
+  // ---- mint (MEDIUM ±5%) with budgets in the pool's currency order
+  const wethIs0 = weth.address.toLowerCase() < usdc.address.toLowerCase();
+  const nextId = await stack.node.client.readContract({ address: posm(), abi: posmAbi, functionName: 'nextTokenId' });
+  let sent = 0;
+  await page.getByTestId('preset-MEDIUM').click();
+  await page.getByTestId('mint-amount0').fill(wethIs0 ? '1' : '4000');
+  await page.getByTestId('mint-amount1').fill(wethIs0 ? '4000' : '1');
+  await page.getByTestId('mint-submit').click();
+  await confirmed(page, sent);
+  sent = await recordSent(page, `mint #${nextId} WETH/mUSDC-A MEDIUM`, sent);
+  expect(await stack.node.client.readContract({ address: posm(), abi: posmAbi, functionName: 'ownerOf', args: [nextId] })).toBe(alice);
+  const L = await onchainLiquidity(nextId);
+  expect(L > 0n).toBe(true);
+  const id = nextId.toString();
+  await expect(page.getByTestId(`position-${id}`)).toBeVisible();
+  await expect(page.getByTestId(`range-${id}`)).toHaveText('In range');
+  await expect(page.getByTestId(`liquidity-${id}`)).toContainText(L.toString());
+
+  // ---- a trader swap (separate page / wallet) makes the position earn fees in WETH
+  const tp = await browser.newPage();
+  await swapAsTrader(tp, '2');
+  await recordSent(tp, 'trader swap 2 WETH (fee generation)', 0);
+  await tp.close();
+  await page.getByTestId('positions-refresh').click();
+  const feeText = page.getByTestId(`fees-${id}`);
+  await expect(feeText).not.toContainText(wethIs0 ? /^0 WETH/ : /\+ 0 WETH/);
+
+  // ---- collect: fees actually arrive in alice's wallet; liquidity untouched
+  const wethBefore = await bal(weth.address, alice);
+  await page.getByTestId(`collect-${id}`).click();
+  await confirmed(page, sent);
+  sent = await recordSent(page, `collect fees #${id}`, sent);
+  expect((await bal(weth.address, alice)) > wethBefore).toBe(true);
+  expect(await onchainLiquidity(nextId)).toBe(L);
+
+  // ---- decrease 50%: exactly floor(L * 50 / 100) removed
+  await page.getByTestId(`decrease-pct-${id}`).fill('50');
+  await page.getByTestId(`decrease-${id}`).click();
+  await confirmed(page, sent);
+  sent = await recordSent(page, `decrease #${id} by 50%`, sent);
+  const L2 = L - (L * 50n) / 100n;
+  expect(await onchainLiquidity(nextId)).toBe(L2);
+  await expect(page.getByTestId(`liquidity-${id}`)).toContainText(L2.toString());
+
+  // ---- risk panel shows position-derived signals with provenance
+  await page.getByTestId('nav-risk').click();
+  await expect(page.getByTestId('flag-FEE_ESTIMATE_ONLY')).toContainText('StateView');
+  await expect(page.getByTestId('activity-row')).toHaveCount(sent);
+  await expect(page.locator('[data-testid="activity-row"][data-state="CONFIRMED"]')).toHaveCount(sent);
+
+  // ---- burn (withdraw remaining + burn NFT)
+  await page.getByTestId('nav-positions').click();
+  await page.getByTestId(`burn-${id}`).click();
+  await confirmed(page, sent);
+  sent = await recordSent(page, `burn #${id}`, sent);
+  await expect(stack.node.client.readContract({ address: posm(), abi: posmAbi, functionName: 'ownerOf', args: [nextId] })).rejects.toThrow();
+  await expect(page.getByTestId(`position-${id}`)).toHaveCount(0);
+  await expect(page.getByTestId('no-positions')).toBeVisible();
+
+  // ---- wallet account switch (accountsChanged): view re-scopes to bob's seeded NFTs
+  const bob = acct('bob');
+  await page.evaluate((b) => {
+    const w = (window as unknown as { __wallet: { account: string }; ethereum: { emit: (e: string, ...a: unknown[]) => void } });
+    w.__wallet.account = b;
+    w.ethereum.emit('accountsChanged', [b]);
+  }, bob);
+  await expect(page.getByTestId('account')).toHaveAttribute('title', bob);
+  await expect(page.getByTestId(/^position-\d+$/)).toHaveCount(2);
+  expect(receipts.every((r) => r.status === 'success')).toBe(true);
+});
