@@ -1,6 +1,6 @@
 # LIQSENTRY — MASTER SPECIFICATION
 
-**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.27-DRAFT** · **Ngày cập nhật: 15/11/2026**\
+**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.28-DRAFT** · **Ngày cập nhật: 15/11/2026**\
 **Tên file cố định:** `LIQSENTRY_MASTER_SPEC.md`  
 **Project workspace đã kiểm tra:** `/home/tienm/blockchain/liqsentry`  
 **Trạng thái:** Phase 3 hosted CI PASS on PR #2 (ac0a2cd; OPEN, not merged, not Owner-accepted, no independent review). WP-1 SDK + WP-2 read model/quoter/risk flags PASS_CANDIDATE locally (§11.26, §11.27): clean checkout of df93888 PASS (208/0/0 ×2, P2-03, P3-02, SDK 47 unit + 2 Anvil); SDK/WP-2 hosted CI NOT_RUN.
@@ -9,7 +9,7 @@
 
 ## PROJECT STATUS & AI HANDOFF
 
-**Checkpoint WP-3 — 15/11/2026 / 2.27-DRAFT (Claude; WP-3 §11.28 = React web MVP on local Anvil, commits d33b2e2/b2f5bb4/56a4852 + spec commit on `feat/wp3-react-webapp`, local only, hosted CI NOT_RUN, Codex review NOT_STARTED; WP-2 §11.27, WP-1 §11.26, P3-04 §11.25, Phase 3 §11.20–§11.24)** Remote `origin` = PRIVATE github.com/tienmanh28/liqsentry; P2-05 PR#1 MERGED/main=cc788250, CI43532361749 SUCCESS. P3-00 (9926f8d), P3-01 (604e1a8), P3-01R (459bc44), P3-02 (6482dcd) và P3-03 local commits chưa push (push/PR chờ Owner phê duyệt riêng); hosted CI cho P3 NOT_RUN. Codex independent review của P3-01/P3-01R: NOT_STARTED (P3-01R là Claude self-verification, không phải independent review). Một lệnh tái lập: `script/ci/bootstrap.sh && script/ci/verify.sh` (Linux x86_64, Foundry 1.7.1; runner tự chọn port loopback trống). Trước `forge test` phải chạy `FOUNDRY_PROFILE=permit2 forge build` (cần `.tools/solc-0.8.17` sha256-verified, §11.15). Đọc mục này trước; sau đó kiểm repository và các section liên quan.
+**Checkpoint P4 start — 16/11/2026 / 2.28-DRAFT (Claude; Owner prompt 16/11 = Option A': Phase 4 TradeGuard trước, WP-4 draft giữ trong `git stash` "wp4-draft-2026-11-16" (chưa merge, chưa verify); branch `feat/p4-tradeguard` từ fbf7980; trạng thái thật theo audit 16/11 ở §11.2. Trước đó: Checkpoint WP-3 — 15/11/2026 / 2.27-DRAFT (Claude; WP-3 §11.28 = React web MVP on local Anvil, commits d33b2e2/b2f5bb4/56a4852 + spec commit on `feat/wp3-react-webapp`, local only, hosted CI NOT_RUN, Codex review NOT_STARTED; WP-2 §11.27, WP-1 §11.26, P3-04 §11.25, Phase 3 §11.20–§11.24)** Remote `origin` = PRIVATE github.com/tienmanh28/liqsentry; P2-05 PR#1 MERGED/main=cc788250, CI43532361749 SUCCESS. P3-00 (9926f8d), P3-01 (604e1a8), P3-01R (459bc44), P3-02 (6482dcd) và P3-03 local commits chưa push (push/PR chờ Owner phê duyệt riêng); hosted CI cho P3 NOT_RUN. Codex independent review của P3-01/P3-01R: NOT_STARTED (P3-01R là Claude self-verification, không phải independent review). Một lệnh tái lập: `script/ci/bootstrap.sh && script/ci/verify.sh` (Linux x86_64, Foundry 1.7.1; runner tự chọn port loopback trống). Trước `forge test` phải chạy `FOUNDRY_PROFILE=permit2 forge build` (cần `.tools/solc-0.8.17` sha256-verified, §11.15). Đọc mục này trước; sau đó kiểm repository và các section liên quan.
 Đây là shared project knowledge base cho Codex/Claude, không bộ nhớ chat và không thay Owner approval.
 
 ### Project identity
@@ -212,6 +212,7 @@
 | 15/11/2026 | **v2.25-DRAFT** | P3-04 hosted CI evidence for PR #2 recorded (§11.25); WP-1 TypeScript/viem SDK WP1-A + WP1-B implemented and verified locally (§11.26) | Phase 3 hosted CI PASS ≠ Owner acceptance ≠ audit; PR #2 not merged |
 | 15/11/2026 | **v2.26-DRAFT** | WP-2 (Claude): read model, event index, official V4Quoter flow, risk flags, Anvil E2E both orders, clean checkout after a WSL memory incident (staged cold build); handoff/§11.27 | PASS_CANDIDATE local only; SDK hosted CI NOT_RUN; Codex review NOT_STARTED |
 | 15/11/2026 | **v2.27-DRAFT** | WP-3 (Claude): React/Vite web MVP in apps/web on the SDK (wallet, swap via V4Quoter, LP dashboard + mint/increase/decrease/collect/burn, 11-state tx machine, risk panel, session activity), local Anvil devstack, 10 unit + 7 Playwright browser E2E, staged memory-bounded build in verify.sh/ci.yml (prepared locally), README; clean checkout PASS; handoff/§11.28 | PASS_CANDIDATE local only; hosted CI NOT_RUN; Codex review NOT_STARTED; not production-ready, not audited |
+| 16/11/2026 | **v2.28-DRAFT** | G2 (Claude): đối chiếu spec với audit 16/11 — §11.2 bảng Phase/Git cập nhật theo bằng chứng (P1–P3 PASS_CANDIDATE, P4 IN_PROGRESS, P5/P6/P7 PARTIAL); §11.1 thêm quyết định thứ tự roadmap Option A' (nguồn: prompt Owner 16/11), tham số P4 PROPOSED (granted for implementation) và các lệch NEEDS_OWNER_DECISION (layout repo, stack FE) | Docs only; không đổi ADR/G0A/G0B; không PASS |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
@@ -3995,8 +3996,13 @@ P0-08 self-assessment covers handoff fields/protocol, eight-task matrix, separat
 | FE-D01..09 | Existing visual/default/freshness/impact choices và LP/confirmation/job persistence/dependency follow-up §3.K/§3.L.14 | PROPOSED / OPEN; Owner chưa duyệt, no executable FE proof |
 | B07-D01..04 | Confirmation/recovery/retention, operational bounds, dependency pins và attribution/cursor policy §9.11 | OPEN / OWNER_DECISION_REQUIRED; no runtime proof |
 | A08-01..05 | Lab/gate/toolchain/install/CI/acceptance §10.3 | P0-09 explicitly AUTHORIZED limited smoke source/install/local CI; remaining gate/Phase1/ADR choices OPEN |
+| OWN-D16-01 | Thứ tự roadmap Option A' (audit 16/11): ổn định repo → **Phase 4 TradeGuard** → phần giá trị cao của WP-4 → P5/P7/P6. WP-1..3 đã được làm trước P4 theo các prompt Owner 15/11 (không có ghi nhận đổi thứ tự trước 16/11) | PROPOSED (granted for implementation by Owner prompt 16/11), chưa APPROVED |
+| OWN-D16-02 | Tham số P4: chỉ `beforeSwap` (không afterSwap/return-delta); `MockPriceOracleAdapter` local (không Chainlink); `maxAge`, `maxDeviationBps` immutable qua constructor, fixture 3600 s / 200 bps; fee 3 bậc ≤50→10 bps, (50,200]→30 bps, >200→60 bps, độc lập hướng (1 bps = 100 pips); ngoài M chặn worsening, cho improving; WETH(18)/MockUSDC(6) cả hai thứ tự; oracle lỗi không bao giờ chặn decrease/collect/burn | PROPOSED (granted for implementation, chưa phải APPROVED); ADR-0002/0003 vẫn PROPOSED |
+| OWN-D16-03 | Layout repo thực tế (`src/lab`, `packages/sdk`, `apps/web`, không `contracts/`, `services/indexer`, `labs/amm-math`) lệch skeleton Phase 0 §1.6 | NEEDS_OWNER_DECISION |
+| OWN-D16-04 | Stack FE thực tế không dùng Tailwind/wagmi như §1.6 Phase 5 (quyết định của agent ở WP-3) | NEEDS_OWNER_DECISION |
+| OWN-D16-05 | WP-4 draft (6 file, chưa compile) giữ trong `stash@{0}` "wp4-draft-2026-11-16"; không drop | Owner quyết định dùng lại / bỏ |
 
-### 11.2 Checkpoint thực tế (cập nhật P3-03 ngày 15/11/2026)
+### 11.2 Checkpoint thực tế (cập nhật 16/11/2026 theo audit read-only; trước đó P3-03 15/11/2026)
 
 Workspace/Git đã được Codex kiểm tra trực tiếp trong P2-00 và khớp exact P1-04 checkpoint; các nhận định lịch sử về P0-01 giữ theo báo cáo do Owner chuyển, không tuyên bố đã đọc review Claude mới. P0-03..P0-08 là design candidates, không là Owner sign-off. §11.3..11.5 giữ nguyên checkpoint lịch sử; P0-06 record tại §11.6, P0-07 record tại §11.7; P0-08 summary ở §10; P0-09 evidence tại §11.8; P1-01 evidence tại §11.9; P1-02 historical evidence tại §11.10; P1-03 historical evidence tại §11.11; P1-04 historical evidence tại §11.12; P2-00 historical evidence tại §11.13; P2-01 historical evidence tại §11.14; P2-02 historical evidence tại §11.15; P2-03 historical evidence tại §11.16; P2-04 evidence + Phase 2 acceptance matrix tại §11.17; P2-05 Stage A preflight/approval gate tại §11.18; P2-05 Stage B remote/hosted CI tại §11.19; P3-00 và baseline Stage C/D tại §11.20; P3-01 tại §11.21; P3-01R tại §11.22; P3-02 + architecture/roadmap tại §11.23; P3-03 release readiness tại §11.24. P2-01 preflight do Claude kiểm trực tiếp: workspace/Git khớp exact P2-00 checkpoint trước mọi sửa đổi.
 
@@ -4014,16 +4020,16 @@ Workspace/Git đã được Codex kiểm tra trực tiếp trong P2-00 và khớ
 | P0-10 | NOT EXECUTED | Independent review/Owner disposition chưa thực hiện |
 | G0A | NOT APPROVED | Chưa có sign-off |
 | G0B | G0B_PASS_CANDIDATE (Lab foundation only); NOT OWNER_APPROVED | Actual smoke evidence §11.8; full/product integration and remote CI chưa proven |
-| Git repository | PRIVATE origin, P3-00..P3-03 LOCAL branches | Baseline main/origin-main cc7882504295ab99f1ab9c3bc6b9e523203502c2; P3-00 9926f8d on feat/p3-00-positionmanager-lp-nft; P3-01 604e1a8 on test/p3-01-lp-nft-adversarial-invariants; P3-01R 459bc44 on refactor/p3-01-design-hardening; P3-02 6482dcd on feat/p3-02-anvil-lp-lifecycle; P3-03 commits on chore/p3-03-release-readiness (exact SHA in report/Git); no P3 push |
+| Git repository (16/11) | PRIVATE origin; main=cc78825 (PR #1 MERGED); PR #2 `phase3/lp-nft-lifecycle`@ac0a2cd **OPEN, chưa merge**; WP-1..3 (a0e37e9..fbf7980) LOCAL-only, hosted CI NOT_RUN; P4 trên `feat/p4-tradeguard` (local); WP-4 draft trong stash. Lịch sử trước 16/11: PRIVATE origin, P3-00..P3-03 LOCAL branches | Baseline main/origin-main cc7882504295ab99f1ab9c3bc6b9e523203502c2; P3-00 9926f8d on feat/p3-00-positionmanager-lp-nft; P3-01 604e1a8 on test/p3-01-lp-nft-adversarial-invariants; P3-01R 459bc44 on refactor/p3-01-design-hardening; P3-02 6482dcd on feat/p3-02-anvil-lp-lifecycle; P3-03 commits on chore/p3-03-release-readiness (exact SHA in report/Git); no P3 push |
 | On-chain deployments / tests | P3 official PosM/NFT in Foundry EVM + disposable local Anvil (P3-02 receipts); P2-03 Anvil unchanged | §11.20/§11.21/§11.16; no P3 Anvil/public deployment; baseline hosted CI43532361749 PASS, P3 hosted CI NOT_RUN |
 | Phase 0 | IN PROGRESS | P0-01 audit, P0-02 DRAFT, P0-03..P0-08 design candidates; G0A/G0B chưa duyệt |
 | Phase 1 | ENGINEERING PASS_CANDIDATE — NOT OWNER_APPROVED | P1-04 review/real stateful harness/security regression/gas evidence §11.12; Owner walkthrough/acceptance pending |
 | Phase 2 | Engineering PASS_CANDIDATE — NOT OWNER_ACCEPTED | Matrix §11.17; baseline hosted CI43532361749 PASS, no public deployment |
-| Phase 3 | P3-00..P3-02 PASS_CANDIDATE Integration Lab (roadmap PASS items evidenced locally) | P3-00 lifecycle26 tests; P3-01 adversarial/stateful22; P3-01R11;208 total local PASS; hosted P3 NOT_RUN; Codex review/full phase acceptance OPEN |
-| Phase 4 | NOT STARTED | Chưa có custom hook/oracle implementation/tests |
-| Phase 5 | NOT STARTED | Chưa có frontend implementation/E2E |
-| Phase 6 | NOT STARTED | Chưa có indexer/API/Lab implementation |
-| Phase 7 | NOT STARTED | Chưa hardening/CI/Sepolia execution |
+| Phase 3 | PASS_CANDIDATE (engineering) — NOT OWNER_ACCEPTED; PR #2 OPEN | 208 Foundry tests local (clean checkout 56a4852); hosted CI 43695183365 SUCCESS on ac0a2cd (§11.25); Codex review NOT_STARTED; hooked-pool LP re-run thuộc Phase 4 |
+| Phase 4 | IN_PROGRESS (16/11): bắt đầu P4-00 (xác minh semantics trên source đã pin); chưa có hook/oracle code | Audit 16/11: không có hook/oracle code; SDK `pool.ts` từ chối hook. Thứ tự Option A' (§11.1 OWN-D16-01) |
+| Phase 5 | PARTIAL (WP-1..3, local) — NOT OWNER_ACCEPTED | §11.26–§11.28: swap/LP UI chạy giao dịch thật trên Anvil với E2E test-wallet (mocked signer boundary); thiếu Guard Panel (cần P4), price impact, History persistence, ví extension thật (NOT_RUN), increase browser E2E, hosted CI |
+| Phase 6 | PARTIAL (thấp) | Chỉ có ERC-721 `PositionEventIndex` in-memory trong SDK (§11.27); PostgreSQL indexer, Data API, analytics, Security Lab NOT_STARTED; scope gốc không bị Owner thu hẹp |
+| Phase 7 | PARTIAL | CI + staged build + clean checkouts local (§11.28); hosted CI chỉ tới ac0a2cd; Slither/lint/coverage/license/Sepolia/independent review NOT_STARTED |
 
 
 ### 11.3 P0-03 workspace/evidence record
