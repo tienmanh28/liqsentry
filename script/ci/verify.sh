@@ -68,5 +68,9 @@ step "P2-03 local Anvil end-to-end transactions and receipts (fresh own node)"
 script/local/p203_run.sh 2>&1 | tee "$LOG/anvil-e2e.log"
 grep -q "P203_VERIFY: PASS" "$LOG/anvil-e2e.log"
 
+step "P3-02 official LP NFT lifecycle on a fresh local Anvil (mined receipts + negatives)"
+script/local/p302_run.sh 2>&1 | tee "$LOG/anvil-p302.log"
+grep -q "P302_VERIFY: PASS" "$LOG/anvil-p302.log"
+
 echo
 echo "VERIFY: PASS"
