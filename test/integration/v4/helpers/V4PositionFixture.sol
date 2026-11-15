@@ -4,6 +4,7 @@ pragma solidity 0.8.26;
 import {V4RouterFixture} from "./V4RouterFixture.sol";
 import {MockUSDC} from "./MockUSDC.sol";
 import {FixturePrice} from "./FixturePrice.sol";
+import {V4ReferenceMath} from "./V4ReferenceMath.sol";
 import {PoolManager} from "@uniswap/v4-core/src/PoolManager.sol";
 import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
@@ -239,23 +240,21 @@ abstract contract V4PositionFixture is V4RouterFixture {
             );
     }
 
-    /// Rational amount reference, handles in-range and either one-sided range.
+    /// Rational amount reference, handles in-range and either one-sided range. Delegates to the
+    /// shared V4ReferenceMath (nested division; P301-T2 full-range overflow fixed in P3-01R).
     function principal(Market memory m, uint128 l, bool roundUp)
         internal
         view
         returns (uint256 a0, uint256 a1)
     {
         (uint160 sp,,,) = reader.getSlot0(m.id);
-        uint256 sa = TickMath.getSqrtPriceAtTick(m.lower);
-        uint256 sb = TickMath.getSqrtPriceAtTick(m.upper);
-        uint256 p = sp < sa ? sa : sp > sb ? sb : sp;
-        uint256 n0 = uint256(l) << 96;
-        a0 = roundUp
-            ? FullMath.mulDivRoundingUp(n0, sb - p, sb * p)
-            : FullMath.mulDiv(n0, sb - p, sb * p);
-        a1 = roundUp
-            ? FullMath.mulDivRoundingUp(l, p - sa, 1 << 96)
-            : FullMath.mulDiv(l, p - sa, 1 << 96);
+        (a0, a1) = V4ReferenceMath.principal(
+            l,
+            sp,
+            TickMath.getSqrtPriceAtTick(m.lower),
+            TickMath.getSqrtPriceAtTick(m.upper),
+            roundUp
+        );
     }
 
     function cleanPosition(Market memory m) internal view {
