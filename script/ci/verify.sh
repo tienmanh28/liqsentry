@@ -72,9 +72,10 @@ step "P3-02 official LP NFT lifecycle on a fresh local Anvil (mined receipts + n
 script/local/p302_run.sh 2>&1 | tee "$LOG/anvil-p302.log"
 grep -q "P302_VERIFY: PASS" "$LOG/anvil-p302.log"
 
-step "WP-1 TypeScript SDK: strict typecheck, unit tests, Anvil integration (fresh own node)"
+step "TypeScript SDK (WP-1 + WP-2): strict typecheck, unit tests, Anvil integration (fresh own nodes)"
 (cd packages/sdk && npm run typecheck && npm test && npm run test:anvil) 2>&1 | tee "$LOG/sdk.log"
 grep -q '"WP1_ANVIL":"PASS"' "$LOG/sdk.log"
+grep -q '"WP2_ANVIL":"PASS"' "$LOG/sdk.log"
 
 echo
 echo "VERIFY: PASS"

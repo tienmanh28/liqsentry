@@ -21,6 +21,10 @@ The SDK never holds keys, never signs and never broadcasts. A plan is
 | Approvals | `readPermit2State`, `planPermit2Approvals`, `planPermit2Revoke`, `readNftApprovals`, `planNftApprove`, `planNftRevoke`, `planNftOperator` |
 | Recipient | `preflightRecipient`, `resolveRecipient` |
 | Simulation/errors | `simulatePlan`, `decodeRevert`, `classifyRevert`, `LiqSentryError` |
+| Read model (WP-2) | `readPoolState`, `readPosition`, `rangeStatus`, `price0In1`, `priceOf`, `invert`, `formatRatio` |
+| Discovery (WP-2) | `PositionEventIndex` (`sync`, `apply`, `snapshot`/`restore`, `history`, `candidatesFor`), `getPositionsByOwner`, `knownOperators` |
+| Quotes (WP-2) | `verifyQuoter`, `quoteExactInputSingle`, `quoteExactOutputSingle`, `quoteAge`, `prepareExactInputSwap`, `prepareExactOutputSwap` |
+| Risk (WP-2) | `assessPositionRisk`, `quoteRiskFlags`, `planRiskFlags` (flags with condition, source, block, confidence, action) |
 
 A complete, typechecked walkthrough is in [`examples/usage.ts`](examples/usage.ts); the same calls
 run against real contracts in [`test/lifecycle.anvil.ts`](test/lifecycle.anvil.ts).
@@ -47,6 +51,25 @@ run against real contracts in [`test/lifecycle.anvil.ts`](test/lifecycle.anvil.t
 These checks are application-level. The contracts accept whatever an authorized signer encodes;
 the SDK cannot stop a user who signs a broad approval elsewhere.
 
+## Read model, discovery and quotes (WP-2)
+
+- Every read is pinned to one block and labelled: `exact-onchain` (contract return value),
+  `derived` (computed exactly from those values at that block: principal at the current price,
+  uncollected fees from fee growth) or `unavailable` (collected-fee history, USD values, APR/PnL).
+  A derived amount is what an immediate transaction in that state would see, not a promise.
+- Range status uses the STORED pool tick with `tickLower <= tick < tickUpper` (`IN_RANGE`,
+  `BELOW_RANGE` = only currency0, `ABOVE_RANGE` = only currency1, `CLOSED` = L 0, `UNKNOWN`).
+- The PositionManager is not ERC721Enumerable: `PositionEventIndex` replays Transfer, Approval
+  and ApprovalForAll logs (deterministic order, de-duplicated, paged, resumable, rebuilt when the
+  cursor block hash changes) and only produces CANDIDATES; `getPositionsByOwner` and
+  `knownOperators` confirm them with `ownerOf` / `isApprovedForAll` at a reference block and report
+  whether coverage starts at the PositionManager deployment. "No operator found" with partial
+  coverage means unknown, not none. Unused off-chain permit signatures cannot be detected.
+- Quotes call the official V4Quoter with `eth_call` (its quote functions are not `view`; they
+  revert internally and return normally). A quote is valid for its block only; `quoteAge` and
+  `QUOTE_STALE` let the UI re-quote. The prepare* helpers chain quote → builder → simulation and
+  return each result; signing stays with the wallet.
+
 ## Errors
 
 `LiqSentryError.code` is one of `WRONG_CHAIN`, `INVALID_INPUT`, `INVALID_POOL`,
@@ -57,9 +80,9 @@ only from decoded revert data; unknown reverts stay `SIMULATION_REVERTED` with t
 
 ## Scope limits
 
-ERC-20 currencies only (no native ETH), static-fee hookless pools, single-pool swaps, no quoter
-(the caller supplies quotes), no position discovery or fee history (WP-2 read model), no NFT
-permits or subscriber management builders.
+ERC-20 currencies only (no native ETH), static-fee hookless pools, single-hop swaps and quotes,
+in-memory event index (no database), no collected-fee history, no USD prices/APR/PnL, no NFT
+permit or subscriber management builders.
 
 ## Commands
 
