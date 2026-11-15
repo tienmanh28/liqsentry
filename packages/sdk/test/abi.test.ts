@@ -19,6 +19,8 @@ import {
   positionManagerAbi,
   stateViewAbi,
   universalRouterAbi,
+  v4QuoterAbi,
+  positionManagerEventsAbi,
 } from '../src/index.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..');
@@ -45,6 +47,7 @@ test('function fragments exist in the pinned compiled artifacts', () => {
   assertFunctionsIn(stateViewAbi, 'out/StateView.sol');
   assertFunctionsIn(permit2Abi, 'out-permit2/Permit2.sol');
   assertFunctionsIn(erc20Abi.filter((f) => f.name !== 'decimals'), 'out/WETH.sol');
+  assertFunctionsIn(v4QuoterAbi, 'out/V4Quoter.sol');
 });
 
 test('every classified error selector is declared by a pinned contract or library', () => {
@@ -62,6 +65,19 @@ test('every classified error selector is declared by a pinned contract or librar
     assert.ok(declared.has(sig), `error ${sig} not declared in pinned artifacts`);
   }
   void toEventSelector;
+});
+
+test('quoter errors and ERC721 events match the pinned artifacts', () => {
+  const q = artifact('out/V4Quoter.sol').abi;
+  const sigs = new Set(q.filter((i) => i.type === 'error').map((i) => `${i.name}(${(i.inputs ?? []).map((x) => x.type).join(',')})`));
+  for (const e of v4QuoterAbi) {
+    if (e.type === 'error') assert.ok(sigs.has(`${e.name}(${e.inputs.map((i) => i.type).join(',')})`), `quoter error ${e.name}`);
+  }
+  const posm = artifact('out/PositionManager.sol').abi;
+  const events = new Set(posm.filter((i) => i.type === 'event').map((i) => `${i.name}(${(i.inputs ?? []).map((x) => x.type).join(',')})`));
+  for (const e of positionManagerEventsAbi) {
+    assert.ok(events.has(`${e.name}(${e.inputs.map((i) => i.type).join(',')})`), `event ${e.name}`);
+  }
 });
 
 test('action and command ids match the pinned Solidity sources', () => {

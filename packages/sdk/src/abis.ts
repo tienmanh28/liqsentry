@@ -46,6 +46,33 @@ export const erc20Abi = parseAbi([
 export const stateViewAbi = parseAbi([
   'function getSlot0(bytes32 poolId) view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee)',
   'function getLiquidity(bytes32 poolId) view returns (uint128)',
+  'function getPositionInfo(bytes32 poolId, address owner, int24 tickLower, int24 tickUpper, bytes32 salt) view returns (uint128 liquidity, uint256 feeGrowthInside0LastX128, uint256 feeGrowthInside1LastX128)',
+  'function getFeeGrowthInside(bytes32 poolId, int24 tickLower, int24 tickUpper) view returns (uint256 feeGrowthInside0X128, uint256 feeGrowthInside1X128)',
+]);
+
+/** solmate ERC721 events emitted by the PositionManager (it is NOT ERC721Enumerable). */
+export const positionManagerEventsAbi = parseAbi([
+  'event Transfer(address indexed from, address indexed to, uint256 indexed id)',
+  'event Approval(address indexed owner, address indexed spender, uint256 indexed id)',
+  'event ApprovalForAll(address indexed owner, address indexed operator, bool approved)',
+]);
+
+/**
+ * Official v4-periphery V4Quoter (single-hop only). The quote functions are NOT view: they
+ * simulate the swap inside PoolManager.unlock, revert internally with QuoteSwap(amount), catch it
+ * and return normally. Call them with eth_call only; never send them as transactions.
+ */
+export const v4QuoterAbi = parseAbi([
+  'struct PoolKey { address currency0; address currency1; uint24 fee; int24 tickSpacing; address hooks; }',
+  'struct QuoteExactSingleParams { PoolKey poolKey; bool zeroForOne; uint128 exactAmount; bytes hookData; }',
+  'function quoteExactInputSingle(QuoteExactSingleParams params) returns (uint256 amountOut, uint256 gasEstimate)',
+  'function quoteExactOutputSingle(QuoteExactSingleParams params) returns (uint256 amountIn, uint256 gasEstimate)',
+  'function poolManager() view returns (address)',
+  'error QuoteSwap(uint256 amount)',
+  'error NotEnoughLiquidity(bytes32 poolId)',
+  'error UnexpectedRevertBytes(bytes revertData)',
+  'error UnexpectedCallSuccess()',
+  'error NotSelf()',
 ]);
 
 /**
