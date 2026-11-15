@@ -638,13 +638,24 @@ def main():
                                                   "contractAddress")} for r in v.records]
     report["counts"] = {k: sum(1 for r in v.records if r["kind"] == k) for k in ("MINED_SUCCESS", "MINED_REVERTED")}
     report["counts"]["PRECHECK_BLOCKED"] = sum(1 for x in neg.values() if x["kind"] == "PRECHECK_BLOCKED")
+    # Unambiguous breakdown (P3-03): setup = the 24 forge-broadcast receipts; everything else was
+    # sent by this verifier. PRECHECK_BLOCKED operations were never broadcast (no receipt).
+    n_setup = len(v.bc["transactions"])
+    runner = v.records[n_setup:]
+    report["countsDetail"] = {
+        "setupMinedSuccess": n_setup,
+        "runnerMinedSuccess": sum(1 for r in runner if r["kind"] == "MINED_SUCCESS"),
+        "runnerMinedRevertedExpected": sum(1 for r in runner if r["kind"] == "MINED_REVERTED"),
+        "minedTotal": len(v.records),
+        "precheckBlockedInRun": report["counts"]["PRECHECK_BLOCKED"],
+    }
     if a.out:
         os.makedirs(os.path.dirname(a.out), exist_ok=True)
         with open(a.out, "w") as f:
             json.dump(report, f, indent=1)
     for r in report["transactions"]:
         print(f"{r['block']:>3} {r['status']} {r['gasUsed']:>8} {r['hash']} {r['from']:>8} -> {str(r['to']):<12} {r['label']}")
-    print(json.dumps({"counts": report["counts"], "tokenId": v.tid, "managerDust": mgr,
+    print(json.dumps({"counts": report["counts"], "countsDetail": report["countsDetail"], "tokenId": v.tid, "managerDust": mgr,
                       "fees": {k: steps[k]["fees"] for k in ("S7_collect", "S9_decrease", "S9c_operator_collect", "S10_burn")}}))
     print("P302_VERIFY: PASS")
 
