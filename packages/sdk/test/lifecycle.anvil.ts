@@ -6,19 +6,11 @@
  * Requires: forge/anvil 1.7.1, `forge build` + the Permit2 artifact (verify.sh does both).
  */
 import { test } from 'node:test';
+import { deployStack, execute as harnessExecute, startNode } from './anvil-harness.ts';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { createServer } from 'node:net';
-import { join } from 'node:path';
 import {
-  createPublicClient,
-  createWalletClient,
-  getAddress,
-  http,
   parseAbi,
   type Address,
-  type Hex,
 } from 'viem';
 import { foundry } from 'viem/chains';
 import {
@@ -33,7 +25,6 @@ import {
   buildMintPosition,
   chainNow,
   createPoolKey,
-  defineDeployment,
   maxWithSlippage,
   minWithSlippage,
   planPermit2Approvals,
@@ -46,7 +37,6 @@ import {
   type TransactionPlan,
 } from '../src/index.ts';
 
-const ROOT = join(import.meta.dirname, '..', '..', '..');
 const Q96 = 1n << 96n;
 const LOWER = { true: -202260, false: 190200 } as const;
 const UPPER = { true: -190260, false: 202200 } as const;
@@ -76,18 +66,6 @@ function refExactOut(sp: bigint, liq: bigint, out: bigint, zfo: boolean): { cons
   return { consumed: amt + ceilDiv(amt * 3000n, 997_000n) };
 }
 
-async function freePort(from: number): Promise<number> {
-  for (let p = from; p < from + 100; p++) {
-    const ok = await new Promise<boolean>((res) => {
-      const s = createServer();
-      s.once('error', () => res(false));
-      s.listen(p, '127.0.0.1', () => s.close(() => res(true)));
-    });
-    if (ok) return p;
-  }
-  throw new Error('no free loopback port');
-}
-
 const erc20 = parseAbi([
   'function balanceOf(address) view returns (uint256)',
   'function transferFrom(address from, address to, uint256 id)',
@@ -106,45 +84,18 @@ const posmRead = parseAbi([
 ]);
 
 test('SDK plans execute on a fresh Anvil node against the official stack', { timeout: 300_000 }, async () => {
-  const port = await freePort(8745);
-  const rpc = `http://127.0.0.1:${port}`;
-  const anvil = spawn('anvil', ['--host', '127.0.0.1', '--port', String(port), '--chain-id', '31337', '--silent'], {
-    stdio: 'ignore',
-  });
-  const receipts: { label: string; hash: Hex; block: bigint; status: string; gasUsed: bigint }[] = [];
+  const node = await startNode(8745);
+  const receipts = node.receipts;
   try {
-    const client = createPublicClient({ chain: foundry, transport: http(rpc) });
-    for (let i = 0; i < 100; i++) {
-      try {
-        await client.getChainId();
-        break;
-      } catch {
-        await new Promise((r) => setTimeout(r, 100));
-      }
-    }
-    const wallet = createWalletClient({ chain: foundry, transport: http(rpc) });
-    const [deployer, alice, bob, trader, mallory] = (await wallet.getAddresses()).map((a) => getAddress(a)) as [
-      Address, Address, Address, Address, Address,
-    ];
-
+    const { client, wallet } = node;
+    const { alice, bob, trader, mallory } = node.accounts;
     // --- official deployment via the existing P3-02 setup script (broadcast with unlocked accounts)
-    execFileSync(
-      'forge',
-      ['script', 'script/local/P302LocalLp.s.sol:P302LocalLp', '--rpc-url', rpc, '--broadcast', '--unlocked', '--sender', deployer, '--slow'],
-      {
-        cwd: ROOT,
-        stdio: 'pipe',
-        env: { ...process.env, P302_DEPLOYER: deployer, P302_ALICE: alice, P302_BOB: bob, P302_TRADER: trader, P302_MALLORY: mallory },
-      },
-    );
-    const bc = JSON.parse(readFileSync(join(ROOT, 'broadcast/P302LocalLp.s.sol/31337/run-latest.json'), 'utf8')) as {
-      transactions: { contractAddress: string | null }[];
-    };
-    const created = bc.transactions.slice(0, 9).map((t) => getAddress(t.contractAddress as string));
-    const [manager, sv, weth, usdc, permit2, , posm, , router] = created as [
-      Address, Address, Address, Address, Address, Address, Address, Address, Address,
-    ];
-    const d: Deployment = defineDeployment({ chainId: 31337, poolManager: manager, positionManager: posm, permit2, universalRouter: router, stateView: sv });
+    const stack = deployStack(node);
+    const d: Deployment = stack.deployment;
+    const { weth, usdc } = stack;
+    const sv = d.stateView;
+    const posm = d.positionManager;
+    const router = d.universalRouter;
     await verifyDeployment(client, d);
     await assert.rejects(verifyDeployment(client, { ...d, chainId: 1 }), (e) => e instanceof LiqSentryError && e.code === 'WRONG_CHAIN');
 
@@ -159,17 +110,8 @@ test('SDK plans execute on a fresh Anvil node against the official stack', { tim
     const bal = (t: Address, w: Address) => client.readContract({ address: t, abi: erc20, functionName: 'balanceOf', args: [w] });
     const balances = async (w: Address) => [await bal(key.currency0, w), await bal(key.currency1, w)] as const;
 
-    /** Wallet role: simulate (must pass) then send and require status 1. */
-    async function execute(plan: TransactionPlan, label: string) {
-      const sim = await simulatePlan(client, plan, { estimateGas: true });
-      assert.ok(sim.ok, `${label}: simulation failed ${sim.ok ? '' : `${sim.code} ${sim.revert?.name}`}`);
-      const hash = await wallet.sendTransaction({ account: plan.from, to: plan.to, data: plan.data, value: plan.value, chain: foundry });
-      const r = await client.waitForTransactionReceipt({ hash });
-      receipts.push({ label, hash, block: r.blockNumber, status: r.status, gasUsed: r.gasUsed });
-      assert.equal(r.status, 'success', label);
-      assert.equal(getAddress(r.to as string), plan.to, `${label}: receipt target`);
-      return r;
-    }
+    /** Wallet role (shared harness): simulate (must pass) then send and require status 1. */
+    const execute = (plan: TransactionPlan, label: string) => harnessExecute(node, plan, label);
     async function expectSim(plan: TransactionPlan, code: string, name: string, label: string) {
       const sim = await simulatePlan(client, plan);
       assert.ok(!sim.ok, `${label}: should fail`);
@@ -338,6 +280,6 @@ test('SDK plans execute on a fresh Anvil node against the official stack', { tim
     const ok = receipts.filter((r) => r.status === 'success').length;
     console.log(JSON.stringify({ WP1_ANVIL: 'PASS', minedBySdkTest: mined, success: ok, reverted: mined - ok, tokenId: tokenId.toString(), receipts: receipts.map((r) => ({ ...r, block: r.block.toString(), gasUsed: r.gasUsed.toString() })) }));
   } finally {
-    anvil.kill();
+    node.anvil.kill();
   }
 });

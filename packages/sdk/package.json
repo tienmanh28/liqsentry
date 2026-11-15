@@ -13,7 +13,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --test 'test/*.test.ts'",
-    "test:anvil": "node --test 'test/*.anvil.ts'"
+    "test:anvil": "node --test --test-concurrency=1 'test/*.anvil.ts'"
   },
   "dependencies": {
     "viem": "2.57.13"

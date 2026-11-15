@@ -12,3 +12,6 @@ export * from './swap.ts';
 export * from './liquidity.ts';
 export * from './read.ts';
 export * from './indexer.ts';
+export * from './quoter.ts';
+export * from './flow.ts';
+export * from './risk.ts';

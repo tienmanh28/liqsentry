@@ -15,6 +15,8 @@ import { LiqSentryError } from './errors.ts';
  *   on transfer WITHOUT emitting Approval);
  * - the cursor stores the last indexed block's hash; if the chain no longer has that hash
  *   (reorg, node reset) the index is rebuilt from startBlock (counted in `resets`);
+ * - head reads bypass viem's block-number cache (cacheTime 0), otherwise sync could stop a few
+ *   blocks short of the real head;
  * - history is a CANDIDATE source only: current ownership/approvals must be confirmed by
  *   contract reads (getPositionsByOwner, knownOperators) at a reference block.
  */
@@ -117,7 +119,7 @@ export class PositionEventIndex {
     assertChain(this.chainId, await client.getChainId());
     let reset = false;
     if (this.cursor !== null) {
-      const head = await client.getBlockNumber();
+      const head = await client.getBlockNumber({ cacheTime: 0 });
       const still =
         this.cursor.blockNumber <= head
           ? (await client.getBlock({ blockNumber: this.cursor.blockNumber })).hash
@@ -127,7 +129,7 @@ export class PositionEventIndex {
         reset = true;
       }
     }
-    const target = opts.toBlock ?? (await client.getBlockNumber());
+    const target = opts.toBlock ?? (await client.getBlockNumber({ cacheTime: 0 }));
     let from = this.cursor === null ? this.startBlock : this.cursor.blockNumber + 1n;
     let applied = 0;
     while (from <= target) {
@@ -248,7 +250,7 @@ export async function getPositionsByOwner(
     throw new LiqSentryError('INVALID_INPUT', 'index belongs to another PositionManager/chain');
   }
   const owner = getAddress(ownerInput);
-  const verifiedAtBlock = opts.blockNumber ?? (await client.getBlockNumber());
+  const verifiedAtBlock = opts.blockNumber ?? (await client.getBlockNumber({ cacheTime: 0 }));
   const tokenIds: bigint[] = [];
   const stale: bigint[] = [];
   for (const id of index.candidatesFor(owner)) {

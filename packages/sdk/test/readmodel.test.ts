@@ -62,6 +62,7 @@ type Chain = {
   operators: Set<string>;
   failRange?: bigint;
   calls: { from: bigint; to: bigint }[];
+  headArgs?: unknown[];
 };
 
 const h = (n: bigint, salt = 'a'): Hex => `0x${salt.repeat(2)}${n.toString(16).padStart(62, '0')}` as Hex;
@@ -69,7 +70,10 @@ const h = (n: bigint, salt = 'a'): Hex => `0x${salt.repeat(2)}${n.toString(16).p
 function fakeClient(c: Chain): IndexClient {
   const client = {
     getChainId: async () => c.chainId,
-    getBlockNumber: async () => c.head,
+    getBlockNumber: async (args?: unknown) => {
+      (c.headArgs ??= []).push(args);
+      return c.head;
+    },
     getBlock: async ({ blockNumber }: { blockNumber: bigint }) => ({ hash: c.hashes.get(blockNumber) ?? h(blockNumber), number: blockNumber }),
     getLogs: async ({ fromBlock, toBlock }: { fromBlock: bigint; toBlock: bigint }) => {
       c.calls.push({ from: fromBlock, to: toBlock });
@@ -155,6 +159,16 @@ test('index: mint/transfer/back/burn → candidates confirmed by ownerOf; histor
   assert.deepEqual([opsBob.activeKnownOperators, opsBob.revokedKnownOperators], [[], [carol]]);
   const opsAlice = await knownOperators(client, deployment, idx, alice, 20n);
   assert.deepEqual(opsAlice.activeKnownOperators, [carol]);
+});
+
+test('index: head reads bypass the viem block-number cache (regression)', async () => {
+  const c = scenario();
+  const idx = new PositionEventIndex({ deployment, startBlock: 0n, fromDeployment: true });
+  await idx.sync(fakeClient(c));
+  await idx.sync(fakeClient(c));
+  await getPositionsByOwner(fakeClient(c), deployment, idx, alice);
+  assert.ok((c.headArgs ?? []).length >= 3);
+  for (const a of c.headArgs ?? []) assert.deepEqual(a, { cacheTime: 0 });
 });
 
 test('index: stale candidate when the chain moved past the indexed history', async () => {
