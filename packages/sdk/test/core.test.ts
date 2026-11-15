@@ -12,6 +12,7 @@ import {
   defineDeployment,
   directionFor,
   getSqrtPriceAtTick,
+  liquidityForAmounts,
   maxWithSlippage,
   minWithSlippage,
   poolId,
@@ -153,4 +154,21 @@ test('revert classification needs evidence and keeps raw data', () => {
   assert.equal(decodeRevert('0x').name, undefined);
   void encodeAbiParameters;
   void ({} as Hex);
+});
+
+test('liquidityForAmounts never needs more than the budget (round trip with amountsForLiquidity)', () => {
+  const sp = 4339505179874779489431521n;
+  const r = { tickLower: -202260, tickUpper: -190260 };
+  const budget = { amount0: 10n ** 18n, amount1: 3_000n * 10n ** 6n };
+  const l = liquidityForAmounts({ sqrtPriceX96: sp, ...r, ...budget });
+  assert.ok(l > 0n);
+  const need = amountsForLiquidity({ liquidity: l, sqrtPriceX96: sp, ...r, roundUp: true });
+  assert.ok(need.amount0 <= budget.amount0 + 1n && need.amount1 <= budget.amount1 + 1n, 'fits the budget (ceil rounding <= 1 unit)');
+  const more = amountsForLiquidity({ liquidity: l + l / 1000n, sqrtPriceX96: sp, ...r, roundUp: true });
+  assert.ok(more.amount0 > budget.amount0 || more.amount1 > budget.amount1, 'binding side is tight');
+  // out of range: one-sided
+  const below = liquidityForAmounts({ sqrtPriceX96: getSqrtPriceAtTick(-210000), ...r, amount0: 10n ** 18n, amount1: 0n });
+  assert.ok(below > 0n);
+  assert.equal(liquidityForAmounts({ sqrtPriceX96: getSqrtPriceAtTick(-180000), ...r, amount0: 10n ** 18n, amount1: 0n }), 0n);
+  throwsCode(() => liquidityForAmounts({ sqrtPriceX96: sp, tickLower: 60, tickUpper: 60, amount0: 1n, amount1: 1n }), 'INVALID_TICK_RANGE');
 });

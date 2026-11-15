@@ -15,3 +15,6 @@
 /out-p302/
 __pycache__/
 node_modules/
+/apps/web/dist/
+/apps/web/test-results/
+/apps/web/playwright-report/

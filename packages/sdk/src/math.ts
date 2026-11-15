@@ -119,3 +119,33 @@ export function assertUint128(value: bigint, field: string, allowZero = false): 
     fail('INVALID_INPUT', `${field} must be in ${allowZero ? 0 : 1}..2^128-1`, { [field]: value });
   }
 }
+
+/**
+ * Largest liquidity whose deposit at sqrtPriceX96 does not exceed the given amounts (floor,
+ * standard LiquidityAmounts formulas). Out of range only the relevant amount matters. Callers
+ * still pass the rounded-UP deposit from amountsForLiquidity as amount0Max/amount1Max.
+ */
+export function liquidityForAmounts(input: {
+  sqrtPriceX96: bigint;
+  tickLower: number;
+  tickUpper: number;
+  amount0: bigint;
+  amount1: bigint;
+}): bigint {
+  if (input.amount0 < 0n || input.amount1 < 0n) fail('INVALID_INPUT', 'amounts must be >= 0');
+  const sa = getSqrtPriceAtTick(input.tickLower);
+  const sb = getSqrtPriceAtTick(input.tickUpper);
+  if (sa >= sb) fail('INVALID_TICK_RANGE', 'tickLower must be < tickUpper');
+  const p = input.sqrtPriceX96;
+  const l0 = (pa: bigint, pb: bigint) => (input.amount0 * pa * pb) / Q96 / (pb - pa);
+  const l1 = (pa: bigint, pb: bigint) => (input.amount1 * Q96) / (pb - pa);
+  let l: bigint;
+  if (p <= sa) l = l0(sa, sb);
+  else if (p >= sb) l = l1(sa, sb);
+  else {
+    const a = l0(p, sb);
+    const b = l1(sa, p);
+    l = a < b ? a : b;
+  }
+  return l > MAX_UINT128 ? MAX_UINT128 : l;
+}

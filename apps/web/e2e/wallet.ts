@@ -1,0 +1,54 @@
+/**
+ * E2E-ONLY test wallet: a minimal EIP-1193 provider injected into the page with addInitScript.
+ * It forwards requests to the local Anvil node, whose dev accounts are node-unlocked, so
+ * eth_sendTransaction is signed by Anvil itself: no private key exists in the test or the app
+ * bundle. Controls: switch account (emits accountsChanged), report another chain id, reject the
+ * next send (EIP-1193 code 4001), like a user pressing "Reject" in a real wallet.
+ */
+export type TestWalletInit = { rpc: string; account: string; chainId: string };
+
+export function installTestWallet(init: TestWalletInit): void {
+  type Handler = (...a: unknown[]) => void;
+  const listeners: Record<string, Handler[]> = {};
+  const w = { ...init, rejectNext: false, sent: [] as string[] };
+  (window as unknown as { __wallet: typeof w }).__wallet = w;
+  const provider = {
+    isLiqSentryTestWallet: true,
+    on(e: string, h: Handler) {
+      (listeners[e] ??= []).push(h);
+    },
+    removeListener(e: string, h: Handler) {
+      listeners[e] = (listeners[e] ?? []).filter((x) => x !== h);
+    },
+    emit(e: string, ...a: unknown[]) {
+      for (const h of listeners[e] ?? []) h(...a);
+    },
+    async request({ method, params }: { method: string; params?: unknown[] }): Promise<unknown> {
+      if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [w.account];
+      if (method === 'eth_chainId') return w.chainId;
+      if (method === 'wallet_switchEthereumChain') {
+        w.chainId = (params?.[0] as { chainId: string }).chainId;
+        provider.emit('chainChanged', w.chainId);
+        return null;
+      }
+      if (method === 'eth_sendTransaction') {
+        if (w.rejectNext) {
+          w.rejectNext = false;
+          throw Object.assign(new Error('User rejected the request.'), { code: 4001 });
+        }
+        const tx = params?.[0] as { from: string };
+        if (tx.from.toLowerCase() !== w.account.toLowerCase()) throw Object.assign(new Error('from is not the selected account'), { code: 4100 });
+      }
+      const r = await fetch(w.rpc, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method, params: params ?? [] }),
+      });
+      const j = (await r.json()) as { result?: unknown; error?: { code: number; message: string; data?: unknown } };
+      if (j.error !== undefined) throw Object.assign(new Error(j.error.message), { code: j.error.code, data: j.error.data });
+      if (method === 'eth_sendTransaction') w.sent.push(String(j.result));
+      return j.result;
+    },
+  };
+  (window as unknown as { ethereum: typeof provider }).ethereum = provider;
+}
