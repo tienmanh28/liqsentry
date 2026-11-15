@@ -8,7 +8,9 @@ approvals that never expire, a position that silently went out of range.
 
 **Current state: an integration and verification lab, not a product.** The repository proves how
 the official v4 stack behaves (on a local EVM and on a local Anvil node) with tests, invariants and
-mined transaction receipts. There is no SDK, frontend, indexer or public deployment yet.
+mined transaction receipts. On top of it sit a TypeScript/viem SDK (transaction builders, position
+read model, official V4Quoter) and a React web MVP that runs only against a local Anvil devstack.
+There is no public deployment and no hosted indexer.
 
 > Not production software. Not audited. Not deployed to any public network. Use only on a local
 > development chain with test accounts.
@@ -25,7 +27,10 @@ mined transaction receipts. There is no SDK, frontend, indexer or public deploym
 | Stateful invariants with an independent ghost model and coverage gates | Tested (fuzzed) | `test/invariant/v4` |
 | Independent single-step fee/fee-growth oracle | Tested | `V4FeeOracle.t.sol`, `helpers/V4ReferenceMath.sol` |
 | LP NFT lifecycle as real mined transactions on a fresh Anvil node | Verified by script | `script/local/p302_*` |
-| Application transaction SDK, read model/indexer, web UI | **Not started** (designs only) | `LIQSENTRY_MASTER_SPEC.md` |
+| TypeScript/viem SDK: transaction builders, Permit2 plans, simulation, recipient guards (WP-1) | Implemented, unit + Anvil tests | `packages/sdk` |
+| Position read model, ERC-721 event index, official V4Quoter, 11 risk flags (WP-2) | Implemented, unit + Anvil tests | `packages/sdk` |
+| React web MVP: wallet, swap, LP dashboard and actions, risk panel, session activity (WP-3) | Local Anvil only; unit + Playwright browser E2E | `apps/web` |
+| Hosted indexer, public deployment | Not started | `LIQSENTRY_MASTER_SPEC.md` |
 
 All protocol contracts are the **unmodified official** Uniswap v4-core, v4-periphery
 (PoolManager, PositionManager, PositionDescriptor, StateView), Permit2 and UniversalRouter,
@@ -43,27 +48,37 @@ Python verifier (cast-encoded calldata) ---->  UniversalRouter --unlock--> PoolM
                                                StateView (read-only pool/position state)
 ```
 
-The planned application layers (transaction SDK, position read model, web UI) are described in
-the Master Spec; they do not exist in code yet.
+```
+apps/web (React UI, no protocol math)  -->  packages/sdk (viem)  -->  official contracts on Anvil 31337
+  tx state machine, wallet (EIP-1193)        builders, read model,      (PositionManager, UniversalRouter,
+  runtime config + deployment identity       V4Quoter, risk flags        Permit2, StateView, V4Quoter)
+```
 
 ## Stack actually used
 
 Solidity 0.8.26 (Permit2 built with its required exact 0.8.17), Foundry 1.7.1 (forge, cast, anvil),
-Python 3 standard library for the Anvil receipt verifiers, bash, GitHub Actions. Compilers are
+Python 3 standard library for the Anvil receipt verifiers, bash, GitHub Actions. Application:
+Node >= 22.18 (24 in CI), TypeScript 6 strict, viem 2.57.13, React 19, Vite 8, Playwright 1.64;
+all npm dependencies are exact-pinned with lockfiles. Compilers are
 downloaded from a pinned commit and checked by SHA-256.
 
 ## Running it
 
-Requirements: Linux x86_64, git, curl, Python 3, Foundry **1.7.1** on `PATH`.
+Requirements: Linux x86_64, git, curl, Python 3, Node >= 22.18, Foundry **1.7.1** on `PATH`.
 
 ```bash
 script/ci/bootstrap.sh   # pinned submodules, toolchain check, checksum-verified solc 0.8.26 / 0.8.17
 script/ci/verify.sh      # everything below, fail-fast
 ```
 
-`verify.sh` runs: tracked-file hygiene and secret scan, `forge fmt --check`, the Permit2 build,
-the main build, `forge test` (unit + fuzz + invariants), the same suite with `--fuzz-runs 1024`,
-the P2-03 swap flow on a fresh Anvil node, and the P3-02 LP NFT lifecycle on a fresh Anvil node.
+`verify.sh` runs: tracked-file hygiene and secret scan, `forge fmt --check`, the memory-bounded
+staged build (`script/ci/staged_build.sh`: Permit2, then each viaIR entry file on its own, then the
+full build), `forge test` (unit + fuzz + invariants), the same suite with `--fuzz-runs 1024`, the
+P2-03 swap flow and the P3-02 LP NFT lifecycle on fresh Anvil nodes, the SDK suites, and the web
+app's typecheck, unit tests, production build and Playwright browser E2E.
+
+A monolithic cold `forge build` needs one solc job above 3.8 GB and can exhaust a small machine
+(it crashed a 7.4 GB WSL host); the staged build peaks below 1.5 GB.
 
 Individual pieces:
 
@@ -78,11 +93,30 @@ The Anvil runners start their own node on a free loopback port, use node-unlocke
 accounts (no private keys are read or stored), refuse to run against a non-31337 chain, and stop
 only the node they started. Evidence goes to `out-p203/` and `out-p302/` (gitignored).
 
+## Local web demo (Anvil only)
+
+```bash
+script/ci/bootstrap.sh && script/ci/staged_build.sh   # once
+cd apps/web
+npm run devstack        # fresh Anvil on 127.0.0.1:8545, official stack + quoter, 2 seeded pools,
+                        # writes public/deployment.local.json (public addresses only); Ctrl+C stops it
+npm run dev             # http://127.0.0.1:5317
+```
+
+In a browser wallet add network `http://127.0.0.1:8545`, chain id 31337, and import one of the
+public Anvil development accounts printed by `anvil` (never use them anywhere else). The app never
+switches network by itself, refuses any non-31337 or non-loopback configuration, and blocks every
+transaction when the configured deployment does not match the chain (for example after Anvil was
+restarted: run the devstack again and reload). No key, mnemonic or signer exists in the app or its
+tests: the browser E2E (`npm run e2e`) injects a test EIP-1193 provider that forwards to Anvil's
+node-unlocked accounts.
+
 ## CI
 
 `.github/workflows/ci.yml` runs `bootstrap.sh` then `verify.sh` on `ubuntu-24.04` with
-SHA-pinned actions and read-only permissions. The hosted run on `main` (Phase 2) passed. Phase 3
-changes have **not** been run on hosted CI yet; local runs are recorded in the Master Spec.
+SHA-pinned actions and read-only permissions. Hosted runs: Phase 2 on `main` and Phase 3 on PR #2
+passed. WP-1..WP-3 (SDK, web app, staged build, Playwright step) have **not** been run on hosted CI
+yet; local runs are recorded in the Master Spec.
 
 ## Known security limitations (not fixed by this repo)
 

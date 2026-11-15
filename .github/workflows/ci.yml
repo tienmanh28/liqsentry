@@ -15,9 +15,10 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    # Cold viaIR build of v4 + UniversalRouter (~130 s on an 8-core dev box) + two full test runs
-    # + the Anvil end-to-end flow; generous bound for 4-vCPU hosted runners.
-    timeout-minutes: 45
+    # Staged cold viaIR build of v4 + UniversalRouter (one entry file per solc job, --threads 1:
+    # ~7 min and <1.5 GB peak RSS on the dev box) + two full test runs + the Anvil end-to-end flows
+    # + SDK and web (Playwright) suites; generous bound for 4-vCPU hosted runners.
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -30,11 +31,11 @@ jobs:
         with:
           version: v1.7.1
           cache: false
-      - name: Setup Node.js (WP-1 SDK)
+      - name: Setup Node.js (SDK + web app)
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.19.0
-      - name: Bootstrap pinned dependencies, toolchain check and checksum-verified compilers
+      - name: Bootstrap pinned dependencies, toolchain check, checksum-verified compilers, npm ci, Playwright
         run: script/ci/bootstrap.sh
-      - name: Verify hygiene, fmt, Permit2/main build, tests, fuzz 1024, invariants, P2-03 + P3-02 Anvil E2E, SDK
+      - name: Verify hygiene, fmt, staged build, tests, fuzz 1024, invariants, P2-03 + P3-02 Anvil E2E, SDK, web E2E
         run: script/ci/verify.sh

@@ -75,4 +75,13 @@ node -e 'const [a,b]=process.versions.node.split(".").map(Number); if (a < 22 ||
 node --version
 npm --version
 (cd packages/sdk && npm ci --ignore-scripts --no-audit --no-fund)
+echo "== WP-3 web app dependencies (exact lockfile, no install scripts) + Playwright Chromium"
+(cd apps/web && npm ci --ignore-scripts --no-audit --no-fund)
+if [ "${CI:-}" = "true" ]; then
+  # Hosted runner: browser + its system libraries (apt via passwordless sudo on GitHub runners).
+  (cd apps/web && npx playwright install --with-deps chromium)
+else
+  # Local: browser only (no-op when the pinned revision is cached); never touches system packages.
+  (cd apps/web && npx playwright install chromium)
+fi
 echo "BOOTSTRAP: PASS"

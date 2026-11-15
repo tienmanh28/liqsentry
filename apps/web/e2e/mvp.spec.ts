@@ -17,7 +17,8 @@ test.afterAll(() => {
   console.log(JSON.stringify({ WP3_E2E_RECEIPTS: receipts }));
 });
 
-const acct = (role: 'trader' | 'alice' | 'bob') => stack.node.accounts[role];
+type Role = 'trader' | 'alice' | 'bob' | 'mallory';
+const acct = (role: Role) => stack.node.accounts[role];
 const tokens = () => stack.config['tokens'] as { address: Address; symbol: string; decimals: number }[];
 const token = (sym: string) => tokens().find((t) => t.symbol === sym) as { address: Address; decimals: number };
 const bal = (t: Address, w: Address) => stack.node.client.readContract({ address: t, abi: erc20, functionName: 'balanceOf', args: [w] });
@@ -27,7 +28,7 @@ const fmt6 = (v: bigint, d: number) => {
   return frac === '' ? i : `${i}.${frac}`;
 };
 
-async function open(page: Page, role: 'trader' | 'alice' | 'bob', chainId = '0x7a69') {
+async function open(page: Page, role: Role, chainId = '0x7a69') {
   await page.addInitScript(installTestWallet, { rpc: stack.node.rpc, account: acct(role), chainId });
   await page.goto('/');
   await expect(page.getByTestId('deployment-status')).toHaveAttribute('data-ok', 'true');
@@ -172,4 +173,88 @@ test('WP3-B: LP lifecycle through the UI — mint, fees, collect, decrease 50%, 
   await expect(page.getByTestId('account')).toHaveAttribute('title', bob);
   await expect(page.getByTestId(/^position-\d+$/)).toHaveCount(2);
   expect(receipts.every((r) => r.status === 'success')).toBe(true);
+});
+
+// ------------------------------------------------------------------ WP3-C: safety paths
+
+test('WP3-C: wrong wallet chain blocks transactions; switching is explicit (no auto-switch)', async ({ page }) => {
+  await open(page, 'trader', '0x1');
+  await expect(page.getByTestId('wrong-chain')).toBeVisible();
+  await expect(page.getByTestId('wallet-chain')).toHaveClass(/badge-bad/);
+  await page.getByTestId('amount').fill('0.1');
+  await page.getByTestId('get-quote').click();
+  await expect(page.getByTestId('quote')).toBeVisible(); // reads are allowed (RPC chain verified)
+  await expect(page.getByTestId('swap-submit')).toBeDisabled();
+  expect(await page.evaluate(() => (window as unknown as { __wallet: { chainId: string } }).__wallet.chainId)).toBe('0x1'); // nothing switched by itself
+  await page.getByTestId('switch-chain').click(); // user action
+  await expect(page.getByTestId('wrong-chain')).toHaveCount(0);
+  await expect(page.getByTestId('swap-submit')).toBeEnabled();
+});
+
+test('WP3-C: wallet rejection ends in REJECTED with nothing mined; then a retry succeeds', async ({ page }) => {
+  await open(page, 'trader');
+  const head = await stack.node.client.getBlockNumber({ cacheTime: 0 });
+  await page.getByTestId('amount').fill('0.5');
+  await page.getByTestId('get-quote').click();
+  await expect(page.getByTestId('quote')).toBeVisible();
+  await page.evaluate(() => {
+    (window as unknown as { __wallet: { rejectNext: boolean } }).__wallet.rejectNext = true;
+  });
+  await page.getByTestId('swap-submit').click();
+  await expect(page.getByTestId('tx-status')).toHaveAttribute('data-state', 'REJECTED');
+  expect(await stack.node.client.getBlockNumber({ cacheTime: 0 })).toBe(head);
+  expect((await sentHashes(page)).length).toBe(0);
+  await page.getByTestId('nav-risk').click();
+  await expect(page.getByTestId('activity-row')).toHaveCount(0); // a rejected prompt is not an on-chain activity
+  await page.getByTestId('nav-swap').click(); // the swap form is remounted: inputs start empty again
+  await page.getByTestId('amount').fill('0.5');
+  await page.getByTestId('get-quote').click(); // fresh quote, explicit second click
+  await expect(page.getByTestId('quote')).toBeVisible();
+  await page.getByTestId('swap-submit').click();
+  await confirmed(page, 0);
+  await recordSent(page, 'swap 0.5 WETH after a rejected prompt', 0);
+});
+
+test('WP3-C: invalid amount and slippage inputs never reach the wallet', async ({ page }) => {
+  await open(page, 'trader');
+  for (const bad of ['0', '-1', 'abc', '1e3', '0.0000000000000000001']) {
+    await page.getByTestId('amount').fill(bad);
+    await expect(page.getByTestId('amount-error')).toBeVisible();
+    await expect(page.getByTestId('get-quote')).toBeDisabled();
+    await expect(page.getByTestId('swap-submit')).toBeDisabled();
+  }
+  await page.getByTestId('amount').fill('1');
+  await page.getByTestId('slippage').fill('25');
+  await expect(page.getByTestId('get-quote')).toBeDisabled();
+  await page.getByTestId('slippage').fill('0.5');
+  await expect(page.getByTestId('get-quote')).toBeEnabled();
+  expect((await sentHashes(page)).length).toBe(0);
+});
+
+test('WP3-C: a valid quote with an insufficient balance cannot be submitted', async ({ page }) => {
+  await open(page, 'mallory'); // holds no WETH in the devstack
+  expect(await bal(token('WETH').address, acct('mallory'))).toBe(0n);
+  await page.getByTestId('amount').fill('0.1');
+  await page.getByTestId('get-quote').click();
+  await expect(page.getByTestId('quote')).toBeVisible();
+  await expect(page.getByTestId('insufficient')).toBeVisible();
+  await expect(page.getByTestId('swap-submit')).toBeDisabled();
+  expect((await sentHashes(page)).length).toBe(0);
+});
+
+test('WP3-C: a config that does not match the chain (Anvil restarted) blocks all transactions', async ({ page }) => {
+  await page.route('**/deployment.local.json', async (route) => {
+    const cfg = { ...stack.config, deploymentBlockHash: `0x${'de'.repeat(32)}` };
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(cfg) });
+  });
+  await page.addInitScript(installTestWallet, { rpc: stack.node.rpc, account: acct('trader'), chainId: '0x7a69' });
+  await page.goto('/');
+  await expect(page.getByTestId('deployment-status')).toHaveAttribute('data-ok', 'false');
+  await expect(page.getByTestId('deployment-status')).toContainText('STALE_DEPLOYMENT');
+  await expect(page.getByTestId('deployment-blocked')).toBeVisible();
+  await page.getByTestId('connect').click();
+  await page.getByTestId('amount').fill('0.1');
+  await expect(page.getByTestId('swap-submit')).toBeDisabled();
+  await page.getByTestId('nav-positions').click();
+  await expect(page.getByTestId('mint-submit')).toBeDisabled();
 });
