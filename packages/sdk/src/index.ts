@@ -9,3 +9,4 @@ export * from './pool.ts';
 export * from './recipient.ts';
 export * from './simulation.ts';
 export * from './swap.ts';
+export * from './liquidity.ts';

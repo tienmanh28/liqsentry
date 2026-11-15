@@ -30,7 +30,11 @@ jobs:
         with:
           version: v1.7.1
           cache: false
+      - name: Setup Node.js (WP-1 SDK)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.19.0
       - name: Bootstrap pinned dependencies, toolchain check and checksum-verified compilers
         run: script/ci/bootstrap.sh
-      - name: Verify hygiene, fmt, Permit2/main build, tests, fuzz 1024, invariants, P2-03 + P3-02 Anvil E2E
+      - name: Verify hygiene, fmt, Permit2/main build, tests, fuzz 1024, invariants, P2-03 + P3-02 Anvil E2E, SDK
         run: script/ci/verify.sh
