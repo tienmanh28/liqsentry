@@ -1,0 +1,25 @@
+{
+  "name": "@liqsentry/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LiqSentry transaction SDK: safety-checked plans for the official Uniswap v4 contracts (local lab, not production).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test 'test/*.test.ts'",
+    "test:anvil": "node --test 'test/*.anvil.ts'"
+  },
+  "dependencies": {
+    "viem": "2.57.13"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3"
+  }
+}
