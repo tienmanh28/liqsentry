@@ -1,6 +1,6 @@
 # LIQSENTRY — MASTER SPECIFICATION
 
-**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.28-DRAFT** · **Ngày cập nhật: 15/11/2026**\
+**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.29-DRAFT** · **Ngày cập nhật: 15/11/2026**\
 **Tên file cố định:** `LIQSENTRY_MASTER_SPEC.md`  
 **Project workspace đã kiểm tra:** `/home/tienm/blockchain/liqsentry`  
 **Trạng thái:** Phase 3 hosted CI PASS on PR #2 (ac0a2cd; OPEN, not merged, not Owner-accepted, no independent review). WP-1 SDK + WP-2 read model/quoter/risk flags PASS_CANDIDATE locally (§11.26, §11.27): clean checkout of df93888 PASS (208/0/0 ×2, P2-03, P3-02, SDK 47 unit + 2 Anvil); SDK/WP-2 hosted CI NOT_RUN.
@@ -213,6 +213,7 @@
 | 15/11/2026 | **v2.26-DRAFT** | WP-2 (Claude): read model, event index, official V4Quoter flow, risk flags, Anvil E2E both orders, clean checkout after a WSL memory incident (staged cold build); handoff/§11.27 | PASS_CANDIDATE local only; SDK hosted CI NOT_RUN; Codex review NOT_STARTED |
 | 15/11/2026 | **v2.27-DRAFT** | WP-3 (Claude): React/Vite web MVP in apps/web on the SDK (wallet, swap via V4Quoter, LP dashboard + mint/increase/decrease/collect/burn, 11-state tx machine, risk panel, session activity), local Anvil devstack, 10 unit + 7 Playwright browser E2E, staged memory-bounded build in verify.sh/ci.yml (prepared locally), README; clean checkout PASS; handoff/§11.28 | PASS_CANDIDATE local only; hosted CI NOT_RUN; Codex review NOT_STARTED; not production-ready, not audited |
 | 16/11/2026 | **v2.28-DRAFT** | G2 (Claude): đối chiếu spec với audit 16/11 — §11.2 bảng Phase/Git cập nhật theo bằng chứng (P1–P3 PASS_CANDIDATE, P4 IN_PROGRESS, P5/P6/P7 PARTIAL); §11.1 thêm quyết định thứ tự roadmap Option A' (nguồn: prompt Owner 16/11), tham số P4 PROPOSED (granted for implementation) và các lệch NEEDS_OWNER_DECISION (layout repo, stack FE) | Docs only; không đổi ADR/G0A/G0B; không PASS |
+| 16/11/2026 | **v2.29-DRAFT** | P4-00 (Claude): semantics hook/fee/direction xác minh trên source đã pin với file:dòng (§8.2.4 ADR-0002, §8.3.4 ADR-0003); ghi chú §7.5.2 + TH-049 (router khóa price limit); không mâu thuẫn với §6.8 | Source-only; ADR vẫn PROPOSED; code/test P4 NOT_RUN |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
@@ -2781,6 +2782,12 @@ Mỗi row đủ component/asset/actor/preconditions/scenario/impact/feasibility/
 | TH-024 | Fee incentives | A01/A03 | T04/T06 | Tier phụ thuộc pre-spot; size/gas/inventory thuận lợi | Manipulate tier, improving trade chịu 60bps; recovery ít lợi hơn | Slower recovery/adverse LP economics, không guaranteed profit | ĐK: phải đo net PnL, vốn, repayments | MEDIUM | M07: deterministic policy, adversarial PnL sweep; discount option OPEN | Policy không có convergence/profit proof; tiers độc lập M | ADV-019 | P4/P6 | INFERRED; CE-02 sensitivity |
 | TH-025 | C05 bounded math | A03/A07 | T02/T06 | Accepted domain cap; pool bị đẩy ra domain | Swap từ state trong domain đi tới S vượt cap, lần sau kể cả improving bị reject | Persistent swap DoS; owner không có emergency bypass | ĐK: reachability cần vốn/ticks test | MEDIUM | M06/M07/M08: test reachable endpoints, disclose liveness; full-domain design OPEN | LP exit không khôi phục spot; domain cap chưa approved | ADV-016/017 | P4 | INFERRED |
 
+**P4-00 verification note (16/11/2026, source-only, tests NOT_RUN):** TH-012/013/014/016/021/023 đã được đối chiếu với source đã pin tại §8.2.4 (caller check phải tự viết; flags exact theo HookMiner; full PoolKey gồm `fee = 0x800000`; hướng theo `zeroForOne` cho cả exact-in/out; post-price không quan sát được trong `beforeSwap`). Bổ sung:
+
+| Threat ID | Component | Asset | Actor | Preconditions | Attack scenario | Impact | Likelihood/feasibility | Severity | Mitigation | Residual risk | Required test ID | Target phase | Evidence status |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| TH-049 | Router + beforeSwap A | A01/A03 | T02/T03/T06 | Swap đi qua UniversalRouter/V4Router; guard A chỉ thấy pre-state | `V4Router._swap` đặt price limit MIN+1/MAX−1 nên một swap "improving" lớn có thể vượt qua oracle tới phía bên kia; trader chỉ có `amountOutMinimum/amountInMaximum`, không có giới hạn giá | Post-deviation > M dù guard cho phép; không phải bypass oracle validity | DỄ với size đủ lớn | MEDIUM | Công bố giới hạn; test overshoot P4-05; B (afterSwap) chỉ khi Owner đổi ADR | Còn nguyên với phương án A | P4-05-OVERSHOOT | P4 | VERIFIED_AGAINST_SOURCE `peri/V4Router.sol:205-211`; test NOT_RUN |
+
 #### 7.5.3 Liquidity lifecycle
 
 | Threat ID | Component | Asset | Actor | Preconditions | Attack scenario | Impact | Likelihood/feasibility | Severity | Mitigation | Residual risk | Required test ID | Target phase | Evidence status |
@@ -3205,6 +3212,28 @@ Nếu Owner chọn B, lưu O18/u/source/round, P_before/delta/config và invocat
 
 **Dependencies:** ADR-0001/0003/0005, ARC-D02/03/06, SEC-O01..03. **Residual Risks:** quantization, domain swap lock, incorrect-but-fresh source, mock basis, overshoot/MEV, callback integration chưa executable. Không threat nào được đóng chỉ nhờ các công thức này.
 
+#### 8.2.4 P4-00 — VERIFIED_AGAINST_SOURCE (v4-core 59d3ecf53afa9264a16bba0e38f4c5d2231f80bc; v4-periphery 545a5d2a87228167edde48f3b9eda122d1e3c4d6; universal-router 802fe4c18f47300e0f183e2a42e9146ec2ea9fc3)
+
+Kiểm tra đọc source 16/11/2026 (Claude, chưa có review độc lập; chưa có code/test hook). Đường dẫn rút gọn: `core/` = `lib/v4-periphery/lib/v4-core/src/`, `peri/` = `lib/v4-periphery/src/`, `ur/` = `lib/universal-router/contracts/`.
+
+| # | Khẳng định | Dẫn chiếu | Kết quả so với §6.8 |
+|---|---|---|---|
+| 1 | Quyền hook nằm ở 14 bit thấp của địa chỉ: `BEFORE_SWAP_FLAG = 1<<7` (0x0080), `BEFORE_SWAP_RETURNS_DELTA_FLAG = 1<<3`, `ALL_HOOK_MASK = (1<<14)-1`; `hasPermission` = `uint160(address(self)) & flag != 0` | `core/libraries/Hooks.sol:27,38,44,337-339` | Khớp (§6.8.5 "low bits 0x0080") |
+| 1b | `initialize` reject hook address không hợp lệ: return-delta bit cần bit action tương ứng; hook ≠ 0 phải có ≥1 flag hoặc dynamic fee | `core/PoolManager.sol:126`; `core/libraries/Hooks.sol:109-127` | Khớp |
+| 1c | Không có `BaseHook` trong v4-periphery đã pin; `HookMiner` chỉ có ở `test/shared` (CREATE2: `keccak256(0xFF, deployer, salt, keccak256(initcode+args))`, yêu cầu `addr & ALL_HOOK_MASK == flags` **chính xác** và chưa có code) | `lib/v4-periphery/test/shared/HookMiner.sol:10,23-41,48-56` | Mới: hook phải tự implement `IHooks` (không base có sẵn) |
+| 2 | Chữ ký `beforeSwap(address sender, PoolKey, SwapParams, bytes hookData) returns (bytes4, BeforeSwapDelta, uint24)`; manager yêu cầu returndata đúng 96 byte | `core/interfaces/IHooks.sol:103-105`; `core/libraries/Hooks.sol:256-259` | Khớp |
+| 2b | `lpFeeOverride` chỉ được đọc khi `key.fee == DYNAMIC_FEE_FLAG (0x800000)`; chỉ áp dụng nếu có `OVERRIDE_FEE_FLAG (0x400000)`, rồi bỏ flag và validate ≤ `MAX_LP_FEE = 1_000_000`; pool dynamic khởi tạo stored LP fee = 0 | `core/libraries/Hooks.sol:263`; `core/libraries/Pool.sol:303-305`; `core/libraries/LPFeeLibrary.sol:15,19,25,51-54,61-62,75` | Khớp; hệ quả: thiếu override bit ⇒ swap chạy với fee 0 (§6.8.4) |
+| 2c | Đơn vị fee là pips (10^-6): 1 bps = 100; `swapFee = lpFee` khi protocol fee = 0, ngược lại `calculateSwapFee`; event `Swap(..., uint24 fee)` phát `swapFee` (tổng) | `core/libraries/Pool.sol:301-307`; `core/PoolManager.sol:241-250`; `core/interfaces/IPoolManager.sol:91-100` | Khớp (§6.8.4) |
+| 3 | Hook nhận `sender = msg.sender` của `PoolManager.swap` (library chạy trong context manager); manager bỏ qua hook nếu chính hook gọi (`msg.sender == address(self)`) | `core/libraries/Hooks.sol:253,256`; `core/PoolManager.sol:202` | Khớp (§6.8.3) |
+| 3b | Qua UniversalRouter: `Dispatcher` V4_SWAP → `BaseActionsRouter._executeActions` → `poolManager.unlock` → `SafeCallback.unlockCallback` (`onlyPoolManager`) → `V4Router._swap` → `poolManager.swap` ⇒ `sender` = **địa chỉ UniversalRouter**, không phải ví trader | `ur/base/Dispatcher.sol:273-275`; `peri/base/BaseActionsRouter.sol:25-26`; `peri/base/SafeCallback.sol:15-16`; `peri/V4Router.sol:205` | Khớp (§6.8.3: sender không là trader) |
+| 3c | Không có `onlyPoolManager` sẵn cho hook; mẫu tham chiếu trong periphery: `if (msg.sender != address(poolManager)) revert NotPoolManager()` | `peri/base/ImmutableState.sol:14-20` | Hook phải tự kiểm tra caller |
+| 4 | `sqrtPriceX96 = sqrt(1.0001^tick)·2^96` = sqrt của giá **currency1/currency0** (đơn vị raw) | `core/libraries/TickMath.sol:52-55` | Khớp (§6.8.1) |
+| 4b | `zeroForOne = true` yêu cầu `sqrtPriceLimitX96 < sqrtPrice hiện tại` ⇒ giá currency1/currency0 **giảm**; `false` ⇒ **tăng** | `core/libraries/Pool.sol:322-338` | Khớp bảng hướng §6.8.2 |
+| 5 | `amountSpecified < 0` = exact-input, `> 0` = exact-output; kiểm tra price limit/hướng chỉ dùng `zeroForOne`, không dùng dấu amount | `core/types/PoolOperation.sol:20-25`; `core/libraries/Pool.sol:311-314,322-338` | Khớp (§6.8.2 "không đổi direction theo dấu amountSpecified") |
+| 6 | `beforeSwap` chạy trước `Pool.swap` và chỉ thấy pre-state; không có post-price trong callback; V4Router đặt cứng `sqrtPriceLimitX96` = MIN+1 / MAX−1 nên trader không giới hạn được giá cuối qua router | `core/PoolManager.sol:202-216`; `peri/V4Router.sol:205-211` | Khớp §6.8.5 (không post-bound); phát hiện mới TH-049 |
+
+Kết luận P4-00: **không có mâu thuẫn** giữa source đã pin và §6.8/ADR-0002 → không STOP. Trạng thái ADR-0002 giữ **PROPOSED**; tham số làm việc theo OWN-D16-02.
+
 ### 8.3 ADR-0003 — Dynamic Fee Policy
 
 **Decision ID:** ADR-0003. **Status:** PROPOSED. **Owner Approval Required:** YES; phí là quyết định kinh tế, không được agent tự phê duyệt.
@@ -3252,6 +3281,13 @@ Token fee rounding theo [SwapMath](https://github.com/Uniswap/v4-core/blob/59d3e
 **Required Tests:** P05-T03/05/06/07; ADV-018/019, FE-01/FEE-BOUNDARY-001. **Dependencies:** ADR-0001/0002/0004/0005, ARC-D07, SEC-O06; Owner duyệt tiers và tradeoff recovery trước P4.
 
 **Residual Risks:** authenticated wrong reference, legitimate tier gaming, adverse LP selection, protocol-fee changes, recovery không có lợi nhuận, unmeasured gas/economics. Policy/testability DESIGN_READY ở mức công thức, behavioral/economic proof **UNVERIFIED**.
+
+#### 8.3.4 P4-00 — VERIFIED_AGAINST_SOURCE (ADR-0003 fee mechanics; v4-core 59d3ecf53afa9264a16bba0e38f4c5d2231f80bc)
+
+- Fee tiers OWN-D16-02 đổi sang pips: 10 bps = 1000, 30 bps = 3000, 60 bps = 6000; hook trả `fee | 0x400000` (`core/libraries/LPFeeLibrary.sol:19,61-62,75`).
+- Pool hooked phải dùng `key.fee = 0x800000`, nếu không manager bỏ qua `lpFeeOverride` (`core/libraries/Hooks.sol:263`); stored LP fee của pool dynamic = 0 nên **mọi** nhánh cho phép swap phải trả override (`LPFeeLibrary.sol:51-54`).
+- Fee thực thi kiểm chứng bằng `Swap.fee` (`PoolManager.sol:241-250`); bằng LP override chỉ khi protocol fee = 0 (`Pool.sol:307`) — Anvil fixture không bật protocol fee (cần assert trong test).
+- Chưa có code/test; kinh tế phí (TH-024) vẫn OPEN. ADR-0003 giữ **PROPOSED**.
 
 ### 8.4 ADR-0004 — Router, Settlement & Approvals
 
@@ -4026,7 +4062,7 @@ Workspace/Git đã được Codex kiểm tra trực tiếp trong P2-00 và khớ
 | Phase 1 | ENGINEERING PASS_CANDIDATE — NOT OWNER_APPROVED | P1-04 review/real stateful harness/security regression/gas evidence §11.12; Owner walkthrough/acceptance pending |
 | Phase 2 | Engineering PASS_CANDIDATE — NOT OWNER_ACCEPTED | Matrix §11.17; baseline hosted CI43532361749 PASS, no public deployment |
 | Phase 3 | PASS_CANDIDATE (engineering) — NOT OWNER_ACCEPTED; PR #2 OPEN | 208 Foundry tests local (clean checkout 56a4852); hosted CI 43695183365 SUCCESS on ac0a2cd (§11.25); Codex review NOT_STARTED; hooked-pool LP re-run thuộc Phase 4 |
-| Phase 4 | IN_PROGRESS (16/11): bắt đầu P4-00 (xác minh semantics trên source đã pin); chưa có hook/oracle code | Audit 16/11: không có hook/oracle code; SDK `pool.ts` từ chối hook. Thứ tự Option A' (§11.1 OWN-D16-01) |
+| Phase 4 | IN_PROGRESS (16/11): P4-00 VERIFIED_AGAINST_SOURCE (§8.2.4, §8.3.4); chưa có hook/oracle code; P4-01..05 NOT_RUN (ổ C: < 3 GB, không build) | Audit 16/11: không có hook/oracle code; SDK `pool.ts` từ chối hook. Thứ tự Option A' (§11.1 OWN-D16-01) |
 | Phase 5 | PARTIAL (WP-1..3, local) — NOT OWNER_ACCEPTED | §11.26–§11.28: swap/LP UI chạy giao dịch thật trên Anvil với E2E test-wallet (mocked signer boundary); thiếu Guard Panel (cần P4), price impact, History persistence, ví extension thật (NOT_RUN), increase browser E2E, hosted CI |
 | Phase 6 | PARTIAL (thấp) | Chỉ có ERC-721 `PositionEventIndex` in-memory trong SDK (§11.27); PostgreSQL indexer, Data API, analytics, Security Lab NOT_STARTED; scope gốc không bị Owner thu hẹp |
 | Phase 7 | PARTIAL | CI + staged build + clean checkouts local (§11.28); hosted CI chỉ tới ac0a2cd; Slither/lint/coverage/license/Sepolia/independent review NOT_STARTED |
