@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { encodeErrorResult, encodeAbiParameters, parseAbi, zeroAddress, type Hex } from 'viem';
 import { A, B, C, throwsCode } from './helpers.ts';
 import {
+  createHookedPoolKey,
   amountsForLiquidity,
   assertDeadline,
   classifyRevert,
@@ -41,6 +42,32 @@ test('PoolKey validation: order, fee, dynamic fee, spacing, hooks', () => {
   throwsCode(() => validatePoolKey({ ...k, tickSpacing: 32768 }), 'INVALID_POOL');
   throwsCode(() => validatePoolKey({ ...k, hooks: C }), 'UNSUPPORTED_OPERATION');
   assert.equal(validatePoolKey({ ...k, fee: 1_000_000 }).fee, 1_000_000);
+});
+
+test('G10 hooked TradeGuard key: allowlist + dynamic fee + exact beforeSwap bits', () => {
+  // Low 14 bits 0x0080 => beforeSwap only (same shape as the mined LiqSentryHook).
+  const H = '0x6f39075f8ff660fa3a2b37625bd2640a73ec4080';
+  const k = createHookedPoolKey({ tokenA: B, tokenB: A, tickSpacing: 60, hook: H });
+  assert.equal(k.fee, 0x800000);
+  assert.equal(k.hooks.toLowerCase(), H);
+  assert.equal(k.currency0.toLowerCase(), A);
+  // Default (no allowlist): hooked keys stay rejected everywhere the SDK validates.
+  throwsCode(() => validatePoolKey(k), 'UNSUPPORTED_OPERATION');
+  throwsCode(() => validatePoolKey(k, { allowedHooks: [C] }), 'UNSUPPORTED_OPERATION');
+  // Allowlisted hook but static fee, or permission bits other than exactly 0x0080.
+  throwsCode(() => validatePoolKey({ ...k, fee: 3000 }, { allowedHooks: [H] }), 'INVALID_POOL');
+  const afterSwapToo = '0x6f39075f8ff660fa3a2b37625bd2640a73ec40c0';
+  throwsCode(
+    () => validatePoolKey({ ...k, hooks: afterSwapToo }, { allowedHooks: [afterSwapToo] }),
+    'INVALID_POOL',
+  );
+  // Dynamic fee without a hook stays out of scope.
+  throwsCode(() => validatePoolKey({ ...k, hooks: zeroAddress }), 'UNSUPPORTED_OPERATION');
+  // PoolId of the hooked key matches an independent cast encoding.
+  const enc = execFileSync('cast', [
+    'abi-encode', 'f(address,address,uint24,int24,address)', A, B, String(0x800000), '60', H,
+  ]).toString().trim();
+  assert.equal(poolId(k, { allowedHooks: [H] }), execFileSync('cast', ['keccak', enc]).toString().trim());
 });
 
 test('poolId equals keccak256(abi.encode(PoolKey)) computed independently by cast', () => {

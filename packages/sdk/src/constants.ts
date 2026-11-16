@@ -49,6 +49,10 @@ export const MIN_TICK_SPACING = 1;
 export const MAX_TICK_SPACING = 32767;
 export const MAX_LP_FEE = 1_000_000;
 export const DYNAMIC_FEE_FLAG = 0x800000;
+/** v4-core Hooks.sol: permissions live in the low 14 bits of the hook address. */
+export const ALL_HOOK_MASK = 0x3fffn;
+/** LiqSentry TradeGuard (P4) permission profile: beforeSwap only (Hooks.BEFORE_SWAP_FLAG = 1 << 7). */
+export const TRADEGUARD_HOOK_FLAGS = 0x0080n;
 
 export const MAX_UINT48 = (1n << 48n) - 1n;
 export const MAX_UINT128 = (1n << 128n) - 1n;
