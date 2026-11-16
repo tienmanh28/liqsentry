@@ -1,6 +1,6 @@
 # LIQSENTRY — MASTER SPECIFICATION
 
-**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.29-DRAFT** · **Ngày cập nhật: 15/11/2026**\
+**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.30-DRAFT** · **Ngày cập nhật: 16/11/2026**\
 **Tên file cố định:** `LIQSENTRY_MASTER_SPEC.md`  
 **Project workspace đã kiểm tra:** `/home/tienm/blockchain/liqsentry`  
 **Trạng thái:** Phase 3 hosted CI PASS on PR #2 (ac0a2cd; OPEN, not merged, not Owner-accepted, no independent review). WP-1 SDK + WP-2 read model/quoter/risk flags PASS_CANDIDATE locally (§11.26, §11.27): clean checkout of df93888 PASS (208/0/0 ×2, P2-03, P3-02, SDK 47 unit + 2 Anvil); SDK/WP-2 hosted CI NOT_RUN.
@@ -214,6 +214,7 @@
 | 15/11/2026 | **v2.27-DRAFT** | WP-3 (Claude): React/Vite web MVP in apps/web on the SDK (wallet, swap via V4Quoter, LP dashboard + mint/increase/decrease/collect/burn, 11-state tx machine, risk panel, session activity), local Anvil devstack, 10 unit + 7 Playwright browser E2E, staged memory-bounded build in verify.sh/ci.yml (prepared locally), README; clean checkout PASS; handoff/§11.28 | PASS_CANDIDATE local only; hosted CI NOT_RUN; Codex review NOT_STARTED; not production-ready, not audited |
 | 16/11/2026 | **v2.28-DRAFT** | G2 (Claude): đối chiếu spec với audit 16/11 — §11.2 bảng Phase/Git cập nhật theo bằng chứng (P1–P3 PASS_CANDIDATE, P4 IN_PROGRESS, P5/P6/P7 PARTIAL); §11.1 thêm quyết định thứ tự roadmap Option A' (nguồn: prompt Owner 16/11), tham số P4 PROPOSED (granted for implementation) và các lệch NEEDS_OWNER_DECISION (layout repo, stack FE) | Docs only; không đổi ADR/G0A/G0B; không PASS |
 | 16/11/2026 | **v2.29-DRAFT** | P4-00 (Claude): semantics hook/fee/direction xác minh trên source đã pin với file:dòng (§8.2.4 ADR-0002, §8.3.4 ADR-0003); ghi chú §7.5.2 + TH-049 (router khóa price limit); không mâu thuẫn với §6.8 | Source-only; ADR vẫn PROPOSED; code/test P4 NOT_RUN |
+| 16/11/2026 | **v2.30-DRAFT** | P4-01..P4-05 (Claude): PriceMath/DeviationMath/FeePolicy, IPriceOracle + MockPriceOracleAdapter, LiqSentryHook (beforeSwap only), hooked-pool LP lifecycle + invariants + local Anvil receipts, adversarial witnesses; §6.8.7 implementation map, §7.5.2 P4-05 evidence + claim sản phẩm, §8.2.5/§8.3.5 kết quả thực thi, §10.6 traceability, §11.2/§11.29 checkpoint; clean checkout cf0d300 PASS (288/0/0 ×2) | PASS_CANDIDATE (engineering, local); ADR-0002/0003 vẫn PROPOSED; không push/hosted CI; chưa review độc lập |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
@@ -2417,6 +2418,33 @@ flowchart TD
     N["Direct LP operation"] -.->|"no oracle or swap hook gate"| P["Standard PosM checks"]
 ```
 
+#### 6.8.7 P4 implementation map — IMPLEMENTED (local, PASS_CANDIDATE, chưa review độc lập)
+
+| Thành phần | File | Vai trò / quyết định chính |
+|---|---|---|
+| PriceMath | `src/tradeguard/libraries/PriceMath.sol` | P18 từ `sqrtPriceX96` cho cả hai thứ tự, scale `10^(18+dW−dQ)` một lần (không floor sớm); range-check S ≤ 2^128−1 **trước** khi bình phương; `FullMath.mulDiv` floor; O18 = answer×10^(18−d) với bound kiểm trước phép nhân |
+| DeviationMath | `src/tradeguard/libraries/DeviationMath.sol` | `deviationBps` làm tròn **lên** (ceil): với ngưỡng nguyên T, `ceil(x) ≤ T ⇔ x ≤ T`, nên tương đương chính xác cross-product §6.8.2; `decreasesCanonical = (wethIsCurrency0 == zeroForOne)` |
+| FeePolicy | `src/tradeguard/libraries/FeePolicy.sol` | `feeFor(ceilBps)` → 1000/3000/6000 pips; flag `0x400000` do hook OR, không nằm trong fee |
+| IPriceOracle / MockPriceOracleAdapter | `src/tradeguard/interfaces/IPriceOracle.sol`, `src/tradeguard/oracle/MockPriceOracleAdapter.sol` | Round kiểu Chainlink do **một updater immutable** ghi (LOCAL only); đọc = validate theo thứ tự answer>0 → updatedAt≠0 → không future → age ≤ maxAge → decimals khớp → bound → normalize; mọi lỗi là custom error, không giá mặc định |
+| LiqSentryHook | `src/tradeguard/LiqSentryHook.sol` | Tự implement `IHooks` (không có BaseHook ở periphery đã pin); `beforeSwap` là `view`; thứ tự: caller=PoolManager → full PoolKey → oracle → domain → hướng → fee `| OVERRIDE_FEE_FLAG`; 8 callback còn lại revert `HookNotImplemented`; constructor validate tham số, orientation oracle, và đúng bit 0x0080 qua `Hooks.validateHookPermissions`; tham số `sender` **bị bỏ qua có chủ ý** (qua UniversalRouter nó là router, không phải ví trader) |
+| Triển khai | `test/tradeguard/helpers/TradeGuardFixture.sol`, `script/local/P4TradeGuardLocal.s.sol` | Salt CREATE2 đào bằng `HookMiner` (chỉ có ở `lib/v4-periphery/test/shared`); số vòng đào phụ thuộc initcode (đổi khi source/metadata đổi) — ghi lại ở §11.29 |
+
+```text
+Trader ──execute(V4_SWAP)──► UniversalRouter ──unlock──► PoolManager.swap(key, params)
+                                                    │  msg.sender của swap = UniversalRouter
+                                                    ▼
+                         LiqSentryHook.beforeSwap(sender=Router, key, params)  [view, không giữ token]
+                           1 msg.sender == PoolManager ?            else NotPoolManager
+                           2 key == supportedKey() ?                else UnsupportedPool
+                           3 oracle.latestPrice18(maxAge)           else lỗi oracle (fail-closed)
+                           4 P18 = PriceMath(slot0.sqrtPriceX96)     else PriceDomainUnsupported
+                           5 within(M) || improving(zeroForOne) ?   else WorseningSwapBlocked(P18,O18)
+                           6 return (selector, 0, fee | 0x400000)   fee = tier(ceil deviation TRƯỚC swap)
+                                                    ▼
+                         core swap (giá sau swap KHÔNG được hook kiểm) → Swap event (fee thực thi)
+LP: PositionManager.modifyLiquidities ─► PoolManager.modifyLiquidity  (hook không có bit LP ⇒ không gọi oracle)
+```
+
 ### 6.9 Backend/indexer: canonical data và read-only API — PROPOSED
 
 Node.js/TypeScript có worker đọc RPC/ghi PostgreSQL và REST API chỉ đọc DB/RPC. V1 có thể chung process/repository, không cần message broker/microservices. Backend không có wallet client, private key, approve/send endpoint hoặc authority thực thi swap/LP.
@@ -3245,6 +3273,13 @@ Kiểm tra đọc source 16/11/2026 (Claude, chưa có review độc lập; chư
 
 Kết luận P4-00: **không có mâu thuẫn** giữa source đã pin và §6.8/ADR-0002 → không STOP. Trạng thái ADR-0002 giữ **PROPOSED**; tham số làm việc theo OWN-D16-02.
 
+#### 8.2.5 P4-01..P4-05 — EXECUTED (Foundry EVM + local Anvil; Claude; chưa review độc lập)
+
+- **Toán (P4-01):** vector cố định sinh bởi bản tham chiếu Python `fractions` độc lập (`test/tradeguard/reference/tradeguard_reference.py`, CI chạy `--check`) khớp thư viện: 27 vector giá (gồm hai giá trị biên S=2^128−1 đã ghi ở §8.2.1), 11 vector oracle, 37 vector độ lệch/phí/hướng. Fuzz kiểm **định nghĩa floor** bằng phép nhân 512-bit viết riêng trong test (không dùng FullMath).
+- **Hook (P4-03):** ma trận 2 thứ tự × 2 hướng × exact-in/out qua UniversalRouter + Permit2 thật; fee thực thi đọc từ event `Swap`; ±1 đơn vị P18 tại 50 và 200 bps; mọi lỗi oracle trong cả hai thứ tự và hai mode. Revert mà trader thấy là `WrappedError(hook, beforeSwap.selector, reason, HookCallFailed)` **không** bọc `ExecutionFailed` vì V4_SWAP gọi `_executeActions` trực tiếp (`ur/base/Dispatcher.sol:273-275`).
+- **Lifecycle/invariant (P4-04):** xem §10.6. **Adversarial (P4-05):** §7.5.2 — overshoot +301 → −737 bps xác nhận giới hạn phương án A.
+- Không có mâu thuẫn mới với §6.8/§8.2.4. **Status ADR-0002: PROPOSED** (A/B, M, maxAge, domain cap TH-025 vẫn chờ Owner).
+
 ### 8.3 ADR-0003 — Dynamic Fee Policy
 
 **Decision ID:** ADR-0003. **Status:** PROPOSED. **Owner Approval Required:** YES; phí là quyết định kinh tế, không được agent tự phê duyệt.
@@ -3299,6 +3334,12 @@ Token fee rounding theo [SwapMath](https://github.com/Uniswap/v4-core/blob/59d3e
 - Pool hooked phải dùng `key.fee = 0x800000`, nếu không manager bỏ qua `lpFeeOverride` (`core/libraries/Hooks.sol:263`); stored LP fee của pool dynamic = 0 nên **mọi** nhánh cho phép swap phải trả override (`LPFeeLibrary.sol:51-54`).
 - Fee thực thi kiểm chứng bằng `Swap.fee` (`PoolManager.sol:241-250`); bằng LP override chỉ khi protocol fee = 0 (`Pool.sol:307`) — Anvil fixture không bật protocol fee (cần assert trong test).
 - Chưa có code/test; kinh tế phí (TH-024) vẫn OPEN. ADR-0003 giữ **PROPOSED**.
+
+#### 8.3.5 P4 — EXECUTED (fee mechanics)
+
+- Mọi nhánh cho phép swap trả `fee | 0x400000`; fee thực thi trong event `Swap` ∈ {1000, 3000, 6000} và bằng tier mô hình (unit + invariant (a)); fixture assert `protocolFee = 0` nên `Swap.fee` = LP override. Đột biến bỏ `OVERRIDE_FEE_FLAG` làm 7/16 test hook và 4/10 invariant đỏ (fee thực thi về 0 — đúng §8.3.4).
+- Ranh giới: 50,5 bps → 30 bps (ceil), 50 bps + 1 đơn vị P18 → 30 bps, 200 bps + 1 → 60 bps.
+- Kinh tế (TH-024) chỉ có một fixture đo được (§7.5.2 ADV-P4-02); **ADR-0003 vẫn PROPOSED**.
 
 ### 8.4 ADR-0004 — Router, Settlement & Approvals
 
@@ -4012,6 +4053,25 @@ CI plan only: checkout and Foundry action pinned by reviewed commit, tool/binary
 
 P0-08 self-assessment covers handoff fields/protocol, eight-task matrix, separate gates, Group A/B, scoped kickoff/first task, preservation and local checkpoint. It does not close five ADRs or authorize code. Final checks/commit recorded in task report; G0A/G0B still NOT APPROVED; stop for Owner review.
 
+### 10.6 Phase 4 traceability — requirement → test (P4, local evidence)
+
+| Yêu cầu (OWN-D16-02 / §6.8) | Test (file :: hàm) | Kết quả |
+|---|---|---|
+| Chuẩn hoá P18 hai thứ tự, decimals 18/6, không overflow | `TradeGuardMath.t.sol` :: `test_vectors_price_*`, `testFuzz_price_isExactFloorOfDefinition`, `test_price_domainEdges_bothOrders` | PASS |
+| Làm tròn rõ ràng, biên 49/50/51 và 199/200/201 | `TradeGuardMath.t.sol` :: `test_fee_49_50_51_*`, `test_fee_199_200_201_*`, `testFuzz_deviation_ceilEquivalentToCrossProduct` | PASS |
+| Oracle typed errors, không giá mặc định | `MockPriceOracleAdapter.t.sol` (20 test, mỗi lỗi một test âm + một test dương) | PASS |
+| Chỉ bit beforeSwap, không return-delta | `LiqSentryHook.t.sol` :: `test_hookAddress_encodesExactlyBeforeSwap_bothOrders`, `test_constructor_unminedAddress_*` | PASS |
+| onlyPoolManager, UnsupportedPool | `test_directCall_beforeSwap_revertsNotPoolManager`, `test_unsupportedPool_sameHookOtherKeys_swapReverts` | PASS |
+| Guard theo hướng (2 thứ tự × 2 hướng × 2 mode) | `test_withinLimit_allOrdersDirectionsModes_*`, `test_guardOutsideLimit_matrix_*` | PASS |
+| Fee thực thi từ event Swap | `test_feeTiers_*`, `test_feeTierBoundary_50bps_*`, `test_guardAndTierBoundary_200bps_*`, invariant (a) | PASS |
+| Oracle stale/invalid chặn swap, không chặn decrease/collect/burn | `TradeGuardLifecycle.t.sol` :: `test_staleOracle_blocksSwap_butDecreaseCollectBurnSucceed_bothOrders`, `test_invalidOracle_everyKind_neverBlocksLpExitOrEntry`; invariant (c), (e); Anvil `p4_run.sh` | PASS |
+| Lifecycle LP trên hooked pool + unauthorized | `test_lifecycle_mintSwapIncreaseDecreaseCollectBurn_hookedPool_bothOrders`, `test_unauthorized_*_onHookedPool` | PASS |
+| Hook không giữ token; revert nguyên tử | invariant (b), (d); `test_hookHoldsNoTokens_afterSwapsBothOrders` | PASS |
+| Đường thật UR + Permit2, receipt thật | `script/local/p4_run.sh` → `out-p4/report.json` (WETH=currency0 only) | PASS |
+| Giới hạn được chứng minh (overshoot, TH-049, phí, decimals, MockUSDC) | `TradeGuardAdversarial.t.sol` (8 test) | PASS = giới hạn tái hiện được |
+
+Invariant: 2 contract (hai thứ tự) × 5 invariant × 128 run × 32 depth, handler có ghost model (oracle round, P18 độc lập, tier), cổng coverage sau 32 run. Chưa có: kinh tế với kẻ tấn công là LP, gas benchmark, Anvil cho thứ tự WETH=currency1, review độc lập.
+
 ## 11. Decision Register & Current Project Status
 
 ### 11.1 Quyết định đang chờ Owner
@@ -4073,7 +4133,7 @@ Workspace/Git đã được Codex kiểm tra trực tiếp trong P2-00 và khớ
 | Phase 1 | ENGINEERING PASS_CANDIDATE — NOT OWNER_APPROVED | P1-04 review/real stateful harness/security regression/gas evidence §11.12; Owner walkthrough/acceptance pending |
 | Phase 2 | Engineering PASS_CANDIDATE — NOT OWNER_ACCEPTED | Matrix §11.17; baseline hosted CI43532361749 PASS, no public deployment |
 | Phase 3 | PASS_CANDIDATE (engineering) — NOT OWNER_ACCEPTED; PR #2 OPEN | 208 Foundry tests local (clean checkout 56a4852); hosted CI 43695183365 SUCCESS on ac0a2cd (§11.25); Codex review NOT_STARTED; hooked-pool LP re-run thuộc Phase 4 |
-| Phase 4 | IN_PROGRESS (16/11): P4-00 VERIFIED_AGAINST_SOURCE (§8.2.4, §8.3.4); chưa có hook/oracle code; P4-01..05 NOT_RUN (ổ C: < 3 GB, không build) | Audit 16/11: không có hook/oracle code; SDK `pool.ts` từ chối hook. Thứ tự Option A' (§11.1 OWN-D16-01) |
+| Phase 4 | PASS_CANDIDATE (engineering, local) — NOT OWNER_ACCEPTED (16/11) | P4-00..P4-05 + clean checkout cf0d300 (288/0/0 ×2, P4 Anvil PASS) §11.29; ADR-0002/0003 PROPOSED; push/hosted CI NOT_RUN; chưa review độc lập (Codex); SDK/quoter/UI hỗ trợ hooked pool: xem §11.29 |
 | Phase 5 | PARTIAL (WP-1..3, local) — NOT OWNER_ACCEPTED | §11.26–§11.28: swap/LP UI chạy giao dịch thật trên Anvil với E2E test-wallet (mocked signer boundary); thiếu Guard Panel (cần P4), price impact, History persistence, ví extension thật (NOT_RUN), increase browser E2E, hosted CI |
 | Phase 6 | PARTIAL (thấp) | Chỉ có ERC-721 `PositionEventIndex` in-memory trong SDK (§11.27); PostgreSQL indexer, Data API, analytics, Security Lab NOT_STARTED; scope gốc không bị Owner thu hẹp |
 | Phase 7 | PARTIAL | CI + staged build + clean checkouts local (§11.28); hosted CI chỉ tới ac0a2cd; Slither/lint/coverage/license/Sepolia/independent review NOT_STARTED |
@@ -4512,6 +4572,17 @@ forge test -vv
 - **Clean checkout (56a4852a1e72ba9803b5c4819e6fd231d555f91c):** ~/liqsentry-clean-checks/wp3-56a4852 (fresh `git clone --no-local`, separate HOME → fresh npm cache and Playwright download, detached exact commit, logs/PID/exit code on disk, watchdog MemAvailable < 900 MB on this process group only). 18:08:40 → 18:17:57, exit 0: bootstrap PASS (85 s); UNMODIFIED verify.sh PASS (472 s, peak RSS 1419 MB, minimum MemAvailable 2418 MB): hygiene PASS, fmt, STAGED_BUILD PASS (24 stages + full), 208/0/0 default + 208/0/0 fuzz-1024, P2-03 PASS, P3-02 PASS, SDK typecheck + 48/48 + 2/2 Anvil (WP1_ANVIL, WP2_ANVIL PASS), web typecheck + 10/10 unit + build + 7 passed Playwright, VERIFY: PASS; tree clean. Runtime bytecode vs the development build: 135 of 137 artifacts identical, including PoolManager, PositionManager, PositionDescriptor, UniversalRouter, StateView, V4Quoter, Permit2, WETH, MockUSDC; the 2 differences are `SafeCast.sol/SafeCast.json` (artifact-name collision between v3-core and v4-core SafeCast; last writer wins) and the test contract `V4LiquiditySwapTest` (same sources and settings; most likely viaIR output depending on the compilation-job composition — not proven, a monolithic build was not repeated because of the memory risk).
 - **Gates:** A (UI swap on local Anvil) PASS_CANDIDATE; B (LP dashboard + mint/collect/decrease/burn through the UI) PASS_CANDIDATE; C (safety paths, CI hardening prepared, regression, spec, commits) PASS_CANDIDATE. Increase via the UI is implemented but NOT covered by a browser E2E (SDK Anvil covers the builder).
 - **Open risks / not done:** hosted CI not run for WP-1..WP-3 (staged build and Playwright `--with-deps` unproven on GitHub runners); only an E2E test wallet was exercised — no real browser-extension wallet (MetaMask etc.) tested; event index in memory per page load (no persistence); activity is session-only; no transaction replacement/speed-up detection (a replaced tx ends in UNKNOWN after timeout); single-hop, two local pools, no native ETH, no hooks; no accessibility audit; no mobile device test (responsive CSS only); approval/security policy remains PROPOSED (Owner decision); no independent review. Not production-ready; not audited; no public deployment.
+
+### 11.29 P4 TradeGuard (G4–G9) — LOCAL ONLY (Claude; not independently reviewed)
+
+- **Branch/commits:** `feat/p4-tradeguard` (từ fbf7980; WP-4 draft vẫn ở `stash@{0}`, không drop). 68160ad (G2 spec), 4320c51 (P4-00), de0be78 p4-01 math, 7f7f32d p4-02 oracle, 888c197 p4-03 hook, ede59fc p4-04 lifecycle/invariant/Anvil, c430975 p4-05 adversarial, cf0d300 p4-06 verify.sh wiring, và commit spec này. Không push/PR/merge.
+- **Tham số dùng (OWN-D16-02, PROPOSED):** M = 200 bps, maxAge = 3600 s, tiers 10/30/60 bps, oracle LOCAL `MockPriceOracleAdapter` (18 decimals trong fixture), WETH(18)/MockUSDC(6) cả hai thứ tự, spacing 60, fee key 0x800000.
+- **Test Foundry:** 288 test (208 cũ + 80 mới: math 20, oracle 20, hook 16, lifecycle 6, invariant 10, adversarial 8), 0 fail, 0 skip, ở cả lần mặc định và `--fuzz-runs 1024`. Số đếm là số hàm test, không cộng lặp lần fuzz.
+- **Mutation thủ công (log ngoài repo):** math 5/5, oracle 6/6, hook 7/7, invariant 4/4 đột biến bị bắt.
+- **HookMiner:** số vòng đào tại commit cuối — Foundry fixture (deployer = test contract) WETH=c0 5842, WETH=c1 8021; Anvil (deployer = CREATE2 proxy 0x4e59…956C) 1788. Con số đổi khi bytecode đổi.
+- **Anvil (`script/local/p4_run.sh`, clean run):** fresh node chain 31337, 21 setup receipts + 17 verifier transactions (15 status 1, 2 MINED_REVERTED: WorseningSwapBlocked ở block 29 và StaleOraclePrice ở block 36, mỗi cái chỉ trả gas, state không đổi, không log); fee thực thi đọc từ receipt: 1000 pips (pool = oracle) và 6000 pips (improving khi pool cao hơn oracle 301 bps); decrease/collect/burn thành công khi oracle stale; hook 0x6f39…4080, low bits 0x0080, stored LP fee 0.
+- **Clean checkout cf0d300:** `~/liqsentry-clean-checks/p4/g9-cf0d300` (clone `--no-local`, HOME riêng, watchdog RAM). 13:17:44 → 13:41:39, exit 0: bootstrap PASS (101 s); verify.sh KHÔNG sửa PASS (1334 s, peak RSS 1382 MB, MemAvailable thấp nhất 3524 MB): hygiene, fmt, STAGED_BUILD PASS (42 stage viaIR + full), TRADEGUARD_VECTORS MATCH, 288/0/0 mặc định + 288/0/0 fuzz-1024, P2-03 PASS, P3-02 PASS, P4 PASS, SDK 48/48 + WP1/WP2 Anvil PASS, web 10/10 + 7 Playwright passed, VERIFY: PASS; tree sạch.
+- **Hạn chế / chưa làm:** phương án A không giới hạn giá sau swap (đo được, §7.5.2); TH-024 chỉ một fixture, chưa mô hình kẻ tấn công là LP; domain cap TH-025 chưa đo reachability; Anvil chỉ thứ tự WETH=currency0; không gas benchmark; không event `GuardEvaluated` (ARC-D06 OPEN); SDK/quoter/UI chưa hỗ trợ hooked pool (xem G10); hosted CI chưa chạy; chưa review độc lập.
 
 ## 12. P0-01 Audit Context & References
 
