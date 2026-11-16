@@ -37,5 +37,5 @@ jobs:
           node-version: 24.19.0
       - name: Bootstrap pinned dependencies, toolchain check, checksum-verified compilers, npm ci, Playwright
         run: script/ci/bootstrap.sh
-      - name: Verify hygiene, fmt, staged build, tests, fuzz 1024, invariants, P2-03 + P3-02 Anvil E2E, SDK, web E2E
+      - name: Verify hygiene, fmt, staged build, P4 vectors, tests, fuzz 1024, invariants, P2-03 + P3-02 + P4 Anvil E2E, SDK, web E2E
         run: script/ci/verify.sh

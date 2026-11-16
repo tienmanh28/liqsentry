@@ -12,7 +12,7 @@ mkdir -p "$LOG"
 step() { printf '\n== %s\n' "$*"; }
 
 step "tracked-file hygiene (no generated outputs, binaries or secrets in Git)"
-tracked=$(git ls-files | grep -E '^(out|out-permit2|out-p203|out-ci|cache|cache-permit2|broadcast|\.tools)/|(^|/)\.env($|\.)' \
+tracked=$(git ls-files | grep -E '^(out|out-permit2|out-p203|out-p302|out-p4|out-ci|cache|cache-permit2|broadcast|\.tools)/|(^|/)\.env($|\.)' \
   | grep -vE '(^|/)\.env\.example$' || true)
 if [ -n "$tracked" ]; then
   echo "STOP: generated/secret paths are tracked:" >&2
@@ -63,7 +63,10 @@ summary() { # <log>
   }
 }
 
-step "unit + fuzz(256) + stateful invariants + v4/Router/Permit2/seeder integration"
+step "P4-01 independent exact-rational vectors are current (Python fractions reference)"
+python3 -I test/tradeguard/reference/tradeguard_reference.py --check
+
+step "unit + fuzz(256) + stateful invariants + v4/Router/Permit2/seeder + P4 TradeGuard"
 forge test -vv 2>&1 | tee "$LOG/test-default.log"
 summary "$LOG/test-default.log"
 
@@ -78,6 +81,10 @@ grep -q "P203_VERIFY: PASS" "$LOG/anvil-e2e.log"
 step "P3-02 official LP NFT lifecycle on a fresh local Anvil (mined receipts + negatives)"
 script/local/p302_run.sh 2>&1 | tee "$LOG/anvil-p302.log"
 grep -q "P302_VERIFY: PASS" "$LOG/anvil-p302.log"
+
+step "P4-04 TradeGuard on a fresh local Anvil (CREATE2 hook, guarded swaps, mined reverts, stale-oracle LP exit)"
+script/local/p4_run.sh 2>&1 | tee "$LOG/anvil-p4.log"
+grep -q "P4_VERIFY: PASS" "$LOG/anvil-p4.log"
 
 step "TypeScript SDK (WP-1 + WP-2): strict typecheck, unit tests, Anvil integration (fresh own nodes)"
 (cd packages/sdk && npm run typecheck && npm test && npm run test:anvil) 2>&1 | tee "$LOG/sdk.log"
