@@ -22,7 +22,7 @@ export FOUNDRY_OFFLINE=true
 THREADS="${STAGED_BUILD_THREADS:-1}"
 
 roots=$(grep -oE 'paths = "[^"]+"' foundry.toml | sed -E 's/^paths = "(.*)"$/\1/' | grep -v '^lib/' | sed -E 's#/\*\*$##' | sort -u)
-expected=$'script/local\ntest/integration/v4\ntest/invariant/v4'
+expected=$'script/local\nsrc/tradeguard\ntest/integration/v4\ntest/invariant/v4\ntest/tradeguard'
 if [ "$roots" != "$expected" ]; then
   echo "STOP: foundry.toml in-repo viaIR restrictions changed; update staged_build.sh" >&2
   echo "$roots" >&2
