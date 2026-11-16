@@ -25,7 +25,7 @@ import {ERC20} from "solmate/src/tokens/ERC20.sol";
 /// reference price on exact P18 boundaries) and one LiqSentryHook mined with the pinned
 /// test-only HookMiner. Hooked pools are NEW keys (fee = DYNAMIC_FEE_FLAG, hooks = hook); the
 /// baseline unhooked pools from V4RouterFixture are untouched.
-abstract contract TradeGuardFixture is V4RouterFixture {
+abstract contract TradeGuardBase is V4RouterFixture {
     using PoolIdLibrary for PoolKey;
 
     uint256 internal constant MAX_AGE = 3600; // OWN-D16-02 fixture
@@ -33,7 +33,7 @@ abstract contract TradeGuardFixture is V4RouterFixture {
     uint256 internal constant T0 = 100_000;
     uint8 internal constant ORACLE_DECIMALS = 18;
 
-    event log_named_uint(string key, uint256 value);
+    event log_named_int(string key, int256 value);
 
     address internal immutable oracleUpdater = actor("oracle-updater");
     LiqSentryHook internal hookW0; // pool where WETH = currency0
@@ -43,16 +43,18 @@ abstract contract TradeGuardFixture is V4RouterFixture {
     uint256 internal minedIterationsW0;
     uint256 internal minedIterationsW1;
 
-    function setUp() public virtual override {
-        super.setUp();
+    /// Deploys both oracles + mined hooks and initializes both hooked pools at 3000 MockUSDC/WETH.
+    /// `seed`: add LIQ through the P2-01 test adapter (router fixture) or leave the pool empty
+    /// for official PositionManager mints (LP fixture). Oracle starts exactly at the pool price.
+    function deployGuardsAndPools(bool seed) internal {
         vm.warp(T0);
         (oracleW0, hookW0, minedIterationsW0) = deployGuard(true);
         (oracleW1, hookW1, minedIterationsW1) = deployGuard(false);
         for (uint256 i; i < 2; ++i) {
             Market memory m = hooked(i == 0);
             manager.initialize(m.key, FixturePrice.encode(m.wethIs0, 3000));
-            seedHooked(m);
-            setOracle18(m.wethIs0, poolP18(m)); // start exactly at the pool price
+            if (seed) seedHooked(m);
+            setOracle18(m.wethIs0, poolP18(m));
         }
     }
 
@@ -86,8 +88,9 @@ abstract contract TradeGuardFixture is V4RouterFixture {
             address(this), uint160(Hooks.BEFORE_SWAP_FLAG), type(LiqSentryHook).creationCode, args
         );
         iterations = uint256(salt) + 1; // HookMiner tries salt = 0, 1, 2, ...
-        emit log_named_uint(
-            wethIs0 ? "hookmine.iterations.wethIs0" : "hookmine.iterations.wethIs1", iterations
+        emit log_named_int(
+            wethIs0 ? "hookmine.iterations.wethIs0" : "hookmine.iterations.wethIs1",
+            int256(iterations)
         );
         h = new LiqSentryHook{salt: salt}(
             IPoolManager(address(manager)),
@@ -99,6 +102,12 @@ abstract contract TradeGuardFixture is V4RouterFixture {
             MAX_DEV
         );
         check(address(h) == predicted, "CREATE2 address == HookMiner prediction");
+    }
+
+    /// Account that trades on hooked pools. LP fixtures override it so swap approvals
+    /// (ERC-20 -> Permit2 is a single allowance per token) never clobber the LP's PosM allowance.
+    function swapper() internal view virtual returns (address) {
+        return user;
     }
 
     function hookFor(bool wethIs0) internal view returns (LiqSentryHook) {
@@ -167,7 +176,7 @@ abstract contract TradeGuardFixture is V4RouterFixture {
         (bytes memory cmds, bytes[] memory inputs) = plan(m, wethIn, exactIn, amount);
         r.p18Before = poolP18(m);
         vm.recordLogs();
-        vm.prank(user);
+        vm.prank(swapper());
         router.execute(cmds, inputs, deadline());
         (r.fee, r.amount0, r.amount1) = swapEvent(m);
         r.p18After = poolP18(m);
@@ -180,8 +189,8 @@ abstract contract TradeGuardFixture is V4RouterFixture {
     {
         (ERC20 tin,) = tokens(m, wethIn);
         // exact-out: allow a generous input ceiling; settlement still pays only the actual debt.
-        uint256 maxIn = exactIn ? amount : tin.balanceOf(user);
-        approveRouter(user, tin, maxIn, deadline());
+        uint256 maxIn = exactIn ? amount : tin.balanceOf(swapper());
+        approveRouter(swapper(), tin, maxIn, deadline());
         (cmds, inputs) = exactIn
             ? planExactIn(m, wethIn, amount, 0, true)
             : planExactOut(m, wethIn, amount, maxIn);
@@ -228,9 +237,9 @@ abstract contract TradeGuardFixture is V4RouterFixture {
         string memory what
     ) internal {
         (bytes memory cmds, bytes[] memory inputs) = plan(m, wethIn, exactIn, amount);
-        bytes32 before = fingerprint(m, user);
-        expectRouterRevert(user, cmds, inputs, deadline(), hookRevert(m, reason), what);
-        check(fingerprint(m, user) == before, "reverted swap changed nothing");
+        bytes32 before = fingerprint(m, swapper());
+        expectRouterRevert(swapper(), cmds, inputs, deadline(), hookRevert(m, reason), what);
+        check(fingerprint(m, swapper()) == before, "reverted swap changed nothing");
     }
 
     /// Oracle price that puts the CURRENT pool exactly `num/den` away: o = p * den / num, rounded.
@@ -241,5 +250,13 @@ abstract contract TradeGuardFixture is V4RouterFixture {
     {
         uint256 x = p18 * den;
         return x / num + (roundUp && x % num != 0 ? 1 : 0);
+    }
+}
+
+/// Router-level fixture (G6): baseline P2 stack + hooked pools seeded through the test adapter.
+abstract contract TradeGuardFixture is TradeGuardBase {
+    function setUp() public virtual override {
+        super.setUp();
+        deployGuardsAndPools(true);
     }
 }

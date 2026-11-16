@@ -65,8 +65,8 @@ contract LiqSentryHookTest is TradeGuardFixture {
             );
         }
         check(minedIterationsW0 >= 1 && minedIterationsW1 >= 1, "salt mining recorded");
-        emit log_named_uint("hookmine.iterations.wethIs0", minedIterationsW0);
-        emit log_named_uint("hookmine.iterations.wethIs1", minedIterationsW1);
+        emit log_named_int("hookmine.iterations.wethIs0", int256(minedIterationsW0));
+        emit log_named_int("hookmine.iterations.wethIs1", int256(minedIterationsW1));
     }
 
     function test_constructor_unminedAddress_rejectedByPermissionValidation() public {
