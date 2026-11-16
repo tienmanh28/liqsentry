@@ -1,6 +1,6 @@
 # LIQSENTRY — MASTER SPECIFICATION
 
-**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.30-DRAFT** · **Ngày cập nhật: 16/11/2026**\
+**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.31-DRAFT** · **Ngày cập nhật: 17/11/2026**\
 **Tên file cố định:** `LIQSENTRY_MASTER_SPEC.md`  
 **Project workspace đã kiểm tra:** `/home/tienm/blockchain/liqsentry`  
 **Trạng thái:** Phase 3 hosted CI PASS on PR #2 (ac0a2cd; OPEN, not merged, not Owner-accepted, no independent review). WP-1 SDK + WP-2 read model/quoter/risk flags PASS_CANDIDATE locally (§11.26, §11.27): clean checkout of df93888 PASS (208/0/0 ×2, P2-03, P3-02, SDK 47 unit + 2 Anvil); SDK/WP-2 hosted CI NOT_RUN.
@@ -162,6 +162,7 @@
 - Codex/Claude **luân phiên triển khai và review** theo giao nhiệm vụ; không AI nào mặc định là trưởng nhóm, không giả vờ đã xem báo cáo từ AI kia.
 - Không để hai agent sửa cùng một file đồng thời. Dùng patch/diff và Owner xử lý trình tự nếu cùng muốn cập nhật Master Spec.
 - Tests/receipts/logs phải là bằng chứng thật, không suy diễn từ lời báo cáo.
+- `AGENTS.md`/`CLAUDE.md` ở gốc repo là file con trỏ mỏng cho AI, không phải đặc tả song song: chỉ chứa quy tắc, lệnh và điều cấm, trỏ về Master Spec; không chứa trạng thái. Trạng thái nằm ở `~/liqsentry-clean-checks/HANDOFF.md`. Mâu thuẫn thì Master Spec thắng. (Owner, 17/11/2026)
 
 ### 0.3 Bảng mục lục tài liệu hiện tại
 
@@ -215,6 +216,7 @@
 | 16/11/2026 | **v2.28-DRAFT** | G2 (Claude): đối chiếu spec với audit 16/11 — §11.2 bảng Phase/Git cập nhật theo bằng chứng (P1–P3 PASS_CANDIDATE, P4 IN_PROGRESS, P5/P6/P7 PARTIAL); §11.1 thêm quyết định thứ tự roadmap Option A' (nguồn: prompt Owner 16/11), tham số P4 PROPOSED (granted for implementation) và các lệch NEEDS_OWNER_DECISION (layout repo, stack FE) | Docs only; không đổi ADR/G0A/G0B; không PASS |
 | 16/11/2026 | **v2.29-DRAFT** | P4-00 (Claude): semantics hook/fee/direction xác minh trên source đã pin với file:dòng (§8.2.4 ADR-0002, §8.3.4 ADR-0003); ghi chú §7.5.2 + TH-049 (router khóa price limit); không mâu thuẫn với §6.8 | Source-only; ADR vẫn PROPOSED; code/test P4 NOT_RUN |
 | 16/11/2026 | **v2.30-DRAFT** | P4-01..P4-05 (Claude): PriceMath/DeviationMath/FeePolicy, IPriceOracle + MockPriceOracleAdapter, LiqSentryHook (beforeSwap only), hooked-pool LP lifecycle + invariants + local Anvil receipts, adversarial witnesses; §6.8.7 implementation map, §7.5.2 P4-05 evidence + claim sản phẩm, §8.2.5/§8.3.5 kết quả thực thi, §10.6 traceability, §11.2/§11.29 checkpoint; clean checkout cf0d300 PASS (288/0/0 ×2) | PASS_CANDIDATE (engineering, local); ADR-0002/0003 vẫn PROPOSED; không push/hosted CI; chưa review độc lập |
+| 17/11/2026 | **v2.31-DRAFT** | docs-00: Owner duyệt `AGENTS.md`/`CLAUDE.md` ở gốc repo là file con trỏ mỏng cho AI (không phải đặc tả song song), trạng thái nằm ở `~/liqsentry-clean-checks/HANDOFF.md`; thêm một dòng vào §0.2. Không đổi nội dung kỹ thuật | **Owner duyệt 17/11/2026** |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
