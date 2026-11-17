@@ -233,6 +233,87 @@ DECISION_CASES = [
 SIDE_CODE = {'below': 0, 'inside': 1, 'above': 2}
 
 
+# ------------------------------------------------------------------ guard boundary at M (p4-12)
+# ADR-0002 §8.2.2: within <=> delta*1e4 <= M*O18 (equality is WITHIN); blocked <=> NOT within AND
+# NOT improving. Vectors are built on the ACTUAL hooked fixture pools (WETH 18 / MockUSDC 6, 3000
+# MockUSDC per WETH) so the Solidity test can run each one through the live hook. The fixture S is
+# re-derived here from its definition, S = floor(sqrt(floor(rawUsdc * 2^192 / rawWeth)))
+# (or the inverse ratio when WETH is currency1); the vectors use the nearest S whose P18 makes the
+# exact-equality case reachable (equality_sqrt). The Solidity test initializes a fresh hooked pool
+# at that S and asserts slot0 == S and pool P18 == the reference P18.
+M_FIXTURE = 200
+
+
+def fixture_sqrt(weth_is_c0, usdc_per_weth=3000):
+    a_weth, a_usdc = 10**18, usdc_per_weth * 10**6
+    a0, a1 = (a_weth, a_usdc) if weth_is_c0 else (a_usdc, a_weth)
+    return math.isqrt(a1 * 2**192 // a0)
+
+
+def equality_sqrt(weth_is_c0):
+    """Smallest S >= the fixture S whose P18 is divisible by 51*49, so that an integer O18 puts the
+    pool EXACTLY M = 200 bps away on both sides (delta*1e4 == M*O18):
+    above: O = P*1e4/10200 = P*50/51;  below: O = P*1e4/9800 = P*50/49.
+    On the fixture S itself no such O exists, so the equality case could not be exercised live."""
+    s = fixture_sqrt(weth_is_c0)
+    step = 1 if weth_is_c0 else -1  # move S so that P18 grows (WETH = c1: P falls with S)
+    p18 = canonical_p18(s, weth_is_c0, 18, 6)
+    target = -(-p18 // 2499) * 2499
+    if weth_is_c0:  # P18 = floor(S^2 * 1e30 / 2^192): smallest S with P18 >= target
+        s = math.isqrt(target * 2**192 // 10**30)
+    else:  # P18 = floor(2^192 * 1e30 / S^2): largest S with P18 >= target
+        s = math.isqrt(2**192 * 10**30 // target)
+    while canonical_p18(s, weth_is_c0, 18, 6) < target:
+        s += step
+    while canonical_p18(s - step, weth_is_c0, 18, 6) >= target:
+        s -= step
+    if canonical_p18(s, weth_is_c0, 18, 6) != target:
+        raise SystemExit("no S hits the equality target exactly")
+    return s
+
+
+def oracle_for_ceil(p18, k, pool_above):
+    """Oracle O18 that puts the pool k bps away with deviation in (k-1, k] (so ceil == k):
+    pool above (p > o): smallest o with (p-o)*1e4 <= k*o  ->  o = ceil(p*1e4 / (1e4+k));
+    pool below (p < o): largest  o with (o-p)*1e4 <= k*o  ->  o = floor(p*1e4 / (1e4-k))."""
+    if pool_above:
+        return -(-p18 * 10_000 // (10_000 + k))
+    return p18 * 10_000 // (10_000 - k)
+
+
+def boundary_cases():
+    """(S, wethIsC0, p18, o18, decreases, ceilBps, outcome, feePips, label). Level "200" is an
+    EXACT equality delta*1e4 == M*O18 (must be allowed both ways), "200+1unit" one O18 unit past."""
+    out = []
+    for c0 in (True, False):
+        s = equality_sqrt(c0)
+        p18 = canonical_p18(s, c0, 18, 6)
+        for pool_above in (True, False):
+            levels = []
+            for k in (M_FIXTURE - 1, M_FIXTURE, M_FIXTURE + 1):
+                levels.append((f"{k}", oracle_for_ceil(p18, k, pool_above)))
+            # One P18 unit past M: deviation in (M, M+1) -> ceil == M+1 but barely outside.
+            o_m = oracle_for_ceil(p18, M_FIXTURE, pool_above)
+            levels.append((f"{M_FIXTURE}+1unit", o_m - 1 if pool_above else o_m + 1))
+            for label, o18 in levels:
+                want = M_FIXTURE + 1 if label.endswith("unit") else int(label)
+                if ceil_bps(p18, o18) != want or (p18 > o18) != pool_above:
+                    raise SystemExit(f"boundary vector {label} does not have ceil == {want}")
+                if label == f"{M_FIXTURE}" and deviation(p18, o18) != M_FIXTURE:
+                    raise SystemExit("M level is not an exact equality")
+                for dec in (True, False):
+                    side, p_, outcome, fee = decision(s, c0, 18, 6, o18, dec, M_FIXTURE)
+                    if side != 'inside' or p_ != p18:
+                        raise SystemExit("boundary vector left the bounded domain")
+                    out.append((s, c0, p18, o18, dec, want, outcome, fee,
+                                f"{'w0' if c0 else 'w1'} {'above' if pool_above else 'below'} "
+                                f"{label} {'sellWETH' if dec else 'buyWETH'}"))
+    return out
+
+
+BOUNDARY_CASES = boundary_cases()
+
+
 def sol_bool(b):
     return "true" if b else "false"
 
@@ -285,6 +366,18 @@ def generate():
     w("        uint24 feePips;")
     w("    }")
     w("")
+    w("    struct BoundaryCase {")
+    w("        uint160 sqrtPriceX96;")
+    w("        bool wethIsCurrency0;")
+    w("        uint256 p18;")
+    w("        uint256 o18;")
+    w("        bool decreases;")
+    w("        uint256 ceilBps;")
+    w("        uint8 outcome;")
+    w("        uint24 feePips;")
+    w("        string label;")
+    w("    }")
+    w("")
     w("    function priceCases() internal pure returns (PriceCase[] memory c) {")
     w(f"        c = new PriceCase[]({len(PRICE_CASES)});")
     for i, (s, c0, dw, dq) in enumerate(PRICE_CASES):
@@ -331,6 +424,17 @@ def generate():
             f"{SIDE_CODE[side]}, {sent}, {outcome}, {fee});"
         )
     w("    }")
+    w("")
+    w("    /// p4-12 guard boundary at M = 200 bps on the live fixture pools (ceil 199/200/201 and")
+    w("    /// 200 + one P18 unit), both token orders, pool above/below the oracle, both directions.")
+    w("    function boundaryCases() internal pure returns (BoundaryCase[] memory c) {")
+    w(f"        c = new BoundaryCase[]({len(BOUNDARY_CASES)});")
+    for i, (s_, c0_, p_, o_, dec_, k_, out_, fee_, lab_) in enumerate(BOUNDARY_CASES):
+        w(
+            f"        c[{i}] = BoundaryCase({s_}, {sol_bool(c0_)}, {p_}, {o_}, {sol_bool(dec_)}, "
+            f"{k_}, {out_}, {fee_}, \"{lab_}\");"
+        )
+    w("    }")
     w("}")
     w("// forgefmt: disable-end")
     return "\n".join(out) + "\n"
@@ -345,7 +449,8 @@ def main():
         with open(target, "w") as f:
             f.write(text)
         print(f"wrote {target}: {len(PRICE_CASES)} price, {len(ORACLE_CASES)} oracle, "
-              f"{len(DEV_CASES)} deviation, {len(DECISION_CASES)} decision vectors")
+              f"{len(DEV_CASES)} deviation, {len(DECISION_CASES)} decision, "
+              f"{len(BOUNDARY_CASES)} boundary vectors")
     elif "--check" in sys.argv:
         with open(target) as f:
             if f.read() != text:
