@@ -40,8 +40,11 @@ interface IERC20Decimals {
 ///              returned with OVERRIDE_FEE_FLAG on EVERY allowed path (stored fee is 0).
 /// @dev What this hook does NOT do (documented limits, Master Spec §6.8.5 / TH-021 / TH-049):
 ///      - it never sees the post-swap price, so a large "improving" swap may overshoot the oracle;
+///      - it checks each swap on its own: one transaction with several swaps (step back inside M
+///        with an improving swap, then sell) can trade a worsening amount beyond M and avoid the
+///        30 bps tier (R2-L1/R2-L2, accepted limit, Master Spec TH-049);
 ///      - it does not gate initialize / add / remove liquidity / donate: LP exits never depend on
-///        the oracle;
+///        the oracle, and a front-run initialize can pin the one PoolKey at a bad price (R2-L3);
 ///      - it holds no tokens, returns a zero delta, has no owner, no setter, no upgrade path.
 ///      Written for this project against the pinned IHooks (no BaseHook exists in the pinned
 ///      v4-periphery; caller check follows peri/base/ImmutableState.sol:14-20).

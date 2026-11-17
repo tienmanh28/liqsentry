@@ -116,6 +116,61 @@ test('F-03 (p4-11) createHookedPoolKey: allowlist is separate from `hook` and pi
   assert.equal(mk({ allowedHookedPools: upperAllow }).hooks.toLowerCase(), H);
 });
 
+test('R2-I4a (p4-15) an inherited allowedHookedPools (prototype pollution) never allowlists a hook', () => {
+  // Defence in depth: if the host app already has a prototype-pollution bug, a polluted
+  // Object.prototype.allowedHookedPools must not become the allowlist of calls that pass no options.
+  const EVIL = '0x00000000000000000000000000000000000b0080'; // valid TradeGuard bits, not allowlisted
+  const evilKey = { currency0: A, currency1: B, fee: 0x800000, tickSpacing: 60, hooks: EVIL } as const;
+  const proto = Object.prototype as Record<string, unknown>;
+  proto.allowedHookedPools = [evilKey];
+  try {
+    throwsCode(() => validatePoolKey(evilKey), 'UNSUPPORTED_OPERATION');
+    throwsCode(() => validatePoolKey(evilKey, {}), 'UNSUPPORTED_OPERATION');
+    throwsCode(() => poolId(evilKey), 'UNSUPPORTED_OPERATION');
+    throwsCode(
+      () => createHookedPoolKey({ tokenA: A, tokenB: B, tickSpacing: 60, hook: EVIL } as never),
+      'UNSUPPORTED_OPERATION',
+    );
+  } finally {
+    delete proto.allowedHookedPools;
+  }
+  // An OWN allowlist still works as before.
+  assert.equal(validatePoolKey(evilKey, { allowedHookedPools: [evilKey] }).hooks.toLowerCase(), EVIL);
+});
+
+test('R2-I4b (p4-15) each PoolKey field is read once: a getter cannot change the key after the checks', () => {
+  // A caller-supplied object with getters (JSON cannot produce one) used to be re-read after the
+  // checks, so validatePoolKey could return tickSpacing 0. The result must be the checked snapshot.
+  let reads: Record<string, number> = {};
+  const flip = (name: string, first: unknown, later: unknown) => ({
+    get() {
+      reads[name] = (reads[name] ?? 0) + 1;
+      return reads[name] === 1 ? first : later;
+    },
+    enumerable: true,
+  });
+  const staticKey = Object.defineProperties({ currency0: A, currency1: B, hooks: zeroAddress }, {
+    fee: flip('fee', 3000, 0x800000),
+    tickSpacing: flip('tickSpacing', 60, 0),
+  }) as never;
+  const k = validatePoolKey(staticKey);
+  assert.equal(k.tickSpacing, 60);
+  assert.equal(k.fee, 3000);
+  assert.deepEqual(reads, { fee: 1, tickSpacing: 1 });
+
+  const H = '0x6f39075f8ff660fa3a2b37625bd2640a73ec4080';
+  const K = { currency0: A, currency1: B, fee: 0x800000, tickSpacing: 60, hooks: H } as const;
+  reads = {};
+  const hookedKey = Object.defineProperties({ currency0: A, currency1: B, fee: 0x800000 }, {
+    tickSpacing: flip('tickSpacing', 60, 10),
+    hooks: flip('hooks', H, '0x00000000000000000000000000000000000b0080'),
+  }) as never;
+  const hk = validatePoolKey(hookedKey, { allowedHookedPools: [K] });
+  assert.equal(hk.tickSpacing, 60);
+  assert.equal(hk.hooks.toLowerCase(), H);
+  assert.deepEqual(reads, { tickSpacing: 1, hooks: 1 });
+});
+
 test('poolId equals keccak256(abi.encode(PoolKey)) computed independently by cast', () => {
   const k = createPoolKey({ tokenA: A, tokenB: B, fee: 3000, tickSpacing: 60 });
   const enc = execFileSync('cast', ['abi-encode', 'f(address,address,uint24,int24,address)', A, B, '3000', '60', zeroAddress])

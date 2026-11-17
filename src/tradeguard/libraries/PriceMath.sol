@@ -10,7 +10,8 @@ import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 /// @dev Bounded domain (ARC-D02, PROPOSED): MIN_SQRT_PRICE <= sqrtPriceX96 <= 2^128-1 and
 ///      1 <= P18 <= P_MAX = 2^192-1. Inside it S*S fits in uint256 EXACTLY, so the square is taken
 ///      before any rounding; FullMath.mulDiv keeps the 512-bit intermediate of the scaling step.
-///      Pools outside this domain are rejected (liveness risk TH-025), never clamped.
+///      A spot outside this domain is never clamped into it: canonicalPrice18 (strict) reverts,
+///      canonicalPrice18Saturating (used by the hook since the TH-025 fix, p4-09) reports the side.
 library PriceMath {
     /// @dev Q192 = 2^192 = (2^96)^2, the fixed-point scale of sqrtPriceX96 squared.
     uint256 internal constant Q192 = 1 << 192;
@@ -90,10 +91,14 @@ library PriceMath {
     /// @notice Exact bounds of the canonical prices that are OUTSIDE the domain, for one pool
     ///         orientation. Used to decide whether an out-of-domain spot is certainly above or
     ///         below a reference price O18 (TH-025 saturation).
-    /// @return aboveFloor18 every Above spot has P*1e18 >= aboveFloor18 (attained).
+    /// @return aboveFloor18 every Above spot with S >= MIN_SQRT_PRICE has P*1e18 >= aboveFloor18
+    ///         (attained).
     ///         WETH = c0: the smallest Above S is 2^128, P*1e18 = 2^256*scale/2^192 = 2^64*scale;
     ///         (P18 > P_MAX cannot happen inside the S cap for c0: max is < 2^64*1e36 < P_MAX).
-    ///         WETH = c1: Above means P18 > P_MAX, so P*1e18 >= P_MAX + 1.
+    ///         WETH = c1: Above via P18 > P_MAX, so P*1e18 >= P_MAX + 1. The other c1 Above
+    ///         branch (S < MIN_SQRT_PRICE) only gives P*1e18 >= ~2^128*scale, which is >= P_MAX + 1
+    ///         only when scale >= 2^64 (true for 18/6, scale 1e30; false e.g. for 18/18). That branch
+    ///         is unreachable in v4: initialize and swap keep slot0 S >= MIN_SQRT_PRICE.
     /// @return belowScale every Below spot has P*1e18 * 2^64 <= belowScale (WETH = c1: the largest
     ///         Below S beyond the cap is 2^128, P*1e18 = 2^192*scale/2^256 = scale/2^64; spots with
     ///         P18 == 0 have P*1e18 < 1, which the same test covers). WETH = c0: Below means
