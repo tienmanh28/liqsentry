@@ -1,6 +1,6 @@
 # LIQSENTRY — MASTER SPECIFICATION
 
-**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.32-DRAFT** · **Ngày cập nhật: 17/11/2026**\
+**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.33-DRAFT** · **Ngày cập nhật: 17/11/2026**\
 **Tên file cố định:** `LIQSENTRY_MASTER_SPEC.md`  
 **Project workspace đã kiểm tra:** `/home/tienm/blockchain/liqsentry`  
 **Trạng thái:** Phase 3 hosted CI PASS on PR #2 (ac0a2cd; OPEN, not merged, not Owner-accepted, no independent review). WP-1 SDK + WP-2 read model/quoter/risk flags PASS_CANDIDATE locally (§11.26, §11.27): clean checkout of df93888 PASS (208/0/0 ×2, P2-03, P3-02, SDK 47 unit + 2 Anvil); SDK/WP-2 hosted CI NOT_RUN.
@@ -218,6 +218,7 @@
 | 16/11/2026 | **v2.30-DRAFT** | P4-01..P4-05 (Claude): PriceMath/DeviationMath/FeePolicy, IPriceOracle + MockPriceOracleAdapter, LiqSentryHook (beforeSwap only), hooked-pool LP lifecycle + invariants + local Anvil receipts, adversarial witnesses; §6.8.7 implementation map, §7.5.2 P4-05 evidence + claim sản phẩm, §8.2.5/§8.3.5 kết quả thực thi, §10.6 traceability, §11.2/§11.29 checkpoint; clean checkout cf0d300 PASS (288/0/0 ×2) | PASS_CANDIDATE (engineering, local); ADR-0002/0003 vẫn PROPOSED; không push/hosted CI; chưa review độc lập |
 | 17/11/2026 | **v2.31-DRAFT** | docs-00: Owner duyệt `AGENTS.md`/`CLAUDE.md` ở gốc repo là file con trỏ mỏng cho AI (không phải đặc tả song song), trạng thái nằm ở `~/liqsentry-clean-checks/HANDOFF.md`; thêm một dòng vào §0.2. Không đổi nội dung kỹ thuật | **Owner duyệt 17/11/2026** |
 | 17/11/2026 | **v2.32-DRAFT** | docs-01: ghi quyết định Owner 17/11 — ADR-0002 §8.2.2 cập nhật (equality thuộc within, đường saturate ngoài miền, init+mint nguyên tử p4-10); ADR-0003 Recommended Option đổi A → B (improving = 10 bps, giữ tier 60 bps làm dự phòng khi M > 200); §7.5.2 TH-025 MITIGATED (residual), TH-024 OPEN kèm số đo ADV-P4-02c, F-03 (SDK allowlist) đã sửa p4-11, số overshoot TH-049 cập nhật sau F-02; §11.1 P0-D05/DEC-04. Bằng chứng: `86ec5c3`..`b0bc8d3`, `~/liqsentry-clean-checks/{p4-fixes,p4-b,docs-01}/`. Chỉ tài liệu, không đổi code | Owner duyệt qua chat 17/11/2026; P4 vẫn PASS_CANDIDATE |
+| 17/11/2026 | **v2.33-DRAFT** | docs-02: đồng bộ fee theo Option B (improving = 10 bps mọi độ lệch, p4-13 `b0bc8d3`) ở §2.10 DEC-04, §4 P0-D05, §6.14 ARC-D07, §8.9 ADR-0003; gắn nhãn “bản ghi lịch sử, trước F-02, p4-13” cho §8.3.5 và §11.29 (không viết lại). Chỉ tài liệu, không đổi code | ADR-0003 vẫn PROPOSED; P4 vẫn PASS_CANDIDATE |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
@@ -985,7 +986,7 @@ Next permitted action:
 | **DEC-01 Branding** | Keep `LiqSentry` as project name; domain/trademark unverified | README/public launch |
 | **DEC-02 Guard semantics** | Baseline `beforeSwap`; `afterSwap` is a candidate to validate via isolated technical spike and ADR | P0-05 / P4 |
 | **DEC-03 Oracle Sepolia** | Prefer verified Chainlink ETH/USD adapter over a permissioned mock, assuming 1 MockUSDC=1 USD **only for demo**; local mock for tests | P0-05 / P7 |
-| **DEC-04 Fees** | Baseline tiers 10/30/60 bps, direction policy OPEN; evaluate adverse arbitrage incentives | P0-05 / P4 |
+| **DEC-04 Fees** | Tiers 10/30/60 bps áp cho swap worsening; swap improving trả 10 bps ở mọi độ lệch (ADR-0003 Option B, Owner quyết định 17/11/2026, p4-13 `b0bc8d3`; ADR-0003 vẫn PROPOSED); evaluate adverse arbitrage incentives (TH-024 OPEN) | P0-05 / P4 |
 | **DEC-05 Permit2** | Use official v4 flow with two on-chain allowance layers as needed; exact spender/caps/expiry from pinned contracts | P0-05 / P2 |
 | **DEC-06 Token order/price** | Canonical currency0/1 ordering by address; full-precision math and explicit oracle normalization | P0-05 / P4 |
 | **DEC-07 UI defaults** | Dark-first, Vietnamese, 50 bps slippage, 20 min deadline, stale quote policy proposed | P0-06 / P5 |
@@ -1897,7 +1898,7 @@ Phases có thể được thực hiện song song **chỉ khi dependency đã đ
 2. **P0-D02 — FE style:** dark palette, VN default, desktop+mobile wireframes theo FE spec.
 3. **P0-D03 — Slippage/Deadline:** default 50 bps / 20 min; max custom 500 bps; confirm UI.
 4. **P0-D04 — Oracle config:** mock feed, heartbeat/maxAge, threshold `maxDeviationBps`, decimals policy. **Chưa chốt giá trị maxAge, maxDeviation trong v1**.
-5. **P0-D05 — Fee policy:** exact 10/30/60 bps tiers, independent of direction (suggested v1), validation on chain.
+5. **P0-D05 — Fee policy:** exact 10/30/60 bps tiers cho swap worsening; swap improving = 10 bps ở mọi độ lệch (ADR-0003 Option B, Owner quyết định 17/11/2026, p4-13 `b0bc8d3`; ADR-0003 vẫn PROPOSED), validation on chain.
 6. **P0-D06 — Sepolia guard reject evidence:** không bắt buộc phí gas cho reverted tx chỉ để có hash; cho phép `eth_call` evidence kèm block context + local reverted tx; Owner phải sửa tiêu chí P7 baseline nếu chọn. Tuyệt đối không dùng kết quả eth_call như bằng chứng “confirmed transaction”.
 7. **P0-D07 — Indexer:** confirmations, reorg window, query limitations/approach before implement.
 
@@ -2643,7 +2644,7 @@ ARC-D* là architecture queue liên kết Owner register/ADR placeholders; khôn
 | ARC-D04 / ADR-0004 | Two on-chain approval layers, maximum-reviewed cap/expiry; proposed exact-input full-consumption settlement | Nhiều approvals/re-quotes; expiry/revoke copy và partial-input policy phải chốt/prove trước P2/P5 |
 | ARC-D05 / FR-007/009..011 | Explicit L/principal bounds, increase CLOSE_CURRENCY, collect zero decrease, close burn | sLP/range presets/operator-beneficiary UX cần chốt; trước P3/P5 |
 | ARC-D06 / ADR-0002 | BeforeSwap-only zero delta, optional pre-state telemetry | AfterSwap B1/B2 thêm guarantee có điều kiện/gas/context tests; schema/gas chưa đo; trước P4 |
-| ARC-D07 / P0-D05 / ADR-0003 | 10/30/60 bps không direction discount, cross-product boundaries | Recovery incentives/manipulation chưa economic proof; trước P4 |
+| ARC-D07 / P0-D05 / ADR-0003 | Option B (Owner 17/11/2026, p4-13 `b0bc8d3`): improving = 10 bps mọi độ lệch, worsening theo tier 10/30/60 bps, cross-product boundaries; ADR-0003 vẫn PROPOSED | Recovery incentives/manipulation chưa economic proof (TH-024 OPEN: sandwich cùng hướng) |
 | ARC-D08 / P0-D07 / DEC-08 | Atomic canonical indexer, C/W, needsResync, revision-bound cursor | C/W/retention/attribution/metrics/schema cần P0-07; trước P6 |
 | ARC-D09 / P0-D03 / FE-D03 | Defaults/TTL vẫn proposal; states §6.10, impact unavailable nếu chưa valid | Confirmation count/cancel copy/rounding cần P0-06; không redesign UI |
 | ARC-D10 / P0-D06/08 / DEC-09/10/11 | Giữ separate permission và evidence/gate alignment | Git init/spike/cloud CI/testnet actions cần task riêng; không mở bởi P0-03 |
@@ -3362,7 +3363,7 @@ Token fee rounding theo [SwapMath](https://github.com/Uniswap/v4-core/blob/59d3e
 - Fee thực thi kiểm chứng bằng `Swap.fee` (`PoolManager.sol:241-250`); bằng LP override chỉ khi protocol fee = 0 (`Pool.sol:307`) — Anvil fixture không bật protocol fee (cần assert trong test).
 - Chưa có code/test; kinh tế phí (TH-024) vẫn OPEN. ADR-0003 giữ **PROPOSED**.
 
-#### 8.3.5 P4 — EXECUTED (fee mechanics)
+#### 8.3.5 P4 — EXECUTED (fee mechanics) (bản ghi lịch sử, trước F-02, p4-13)
 
 - Mọi nhánh cho phép swap trả `fee | 0x400000`; fee thực thi trong event `Swap` ∈ {1000, 3000, 6000} và bằng tier mô hình (unit + invariant (a)); fixture assert `protocolFee = 0` nên `Swap.fee` = LP override. Đột biến bỏ `OVERRIDE_FEE_FLAG` làm 7/16 test hook và 4/10 invariant đỏ (fee thực thi về 0 — đúng §8.3.4).
 - Ranh giới: 50,5 bps → 30 bps (ceil), 50 bps + 1 đơn vị P18 → 30 bps, 200 bps + 1 → 60 bps.
@@ -3756,7 +3757,7 @@ Owner approval phải nêu option/config/residual risk/phase áp dụng; có th�
 | ADR-0001 / ARC-D01 / P0-D09 | Official Router 2.1.2 graph; Solidity 0.8.26/Cancun/Foundry v1.4.3; per-artifact profiles và helper/descriptor/transitive review; authorize compatibility work riêng nếu muốn | Dependency install/build/scaffold |
 | ADR-0002 / ARC-D02/06 / SEC-O01/02 | Bounded S/P domain + amount cap, A before-only với overshoot/domain-outage residual; B chỉ sau spike | Math/guard implementation; không tự mở hard-band scope |
 | ADR-0002/0005 / ARC-D03 / P0-D04 / SEC-O03 | Local mock fixtures M=500/maxAge=3600; candidate spacing=60, baseline fee=3000; Sepolia source/M/age/heartbeat/authority chọn sau verification | Pool/config implementation và public deployment tương ứng |
-| ADR-0003 / ARC-D07 / P0-D05 / SEC-O06 | A 10/30/60 bps, thresholds 50/200 trên exact pre-deviation, no direction discount; accept economic residual sau evidence | Fee implementation/acceptance |
+| ADR-0003 / ARC-D07 / P0-D05 / SEC-O06 | B (Owner chọn 17/11/2026, p4-13 `b0bc8d3`): improving = 10 bps mọi độ lệch; worsening theo tier 10/30/60 bps, thresholds 50/200 trên exact pre-deviation; accept economic residual sau evidence. ADR-0003 vẫn PROPOSED | Fee implementation/acceptance |
 | ADR-0004 / ARC-D04 / SEC-O04 | Fixed-input explicit SETTLE fail-on-partial; actual-debt exact-out; finite max-reviewed caps, expiry=deadline, explicit revoke/review | P2 financial plan; P05-T09 proof không được miễn |
 | ARC-D05 / SEC-O05 | Giữ §6.7 principal/net-credit/collect; proposed owner-only UI CTA, approved operators vẫn protocol tests; sLP/range presets chưa chọn | P3/P5 |
 | ARC-D09 / SEC-O08 / FE-D02/03 | P0-06 chốt TTL/defaults/SDKs/confirmations/cancel/unknown copy; ADR không tự duyệt 50 bps/20 phút/20s | P5 |
@@ -4600,7 +4601,7 @@ forge test -vv
 - **Gates:** A (UI swap on local Anvil) PASS_CANDIDATE; B (LP dashboard + mint/collect/decrease/burn through the UI) PASS_CANDIDATE; C (safety paths, CI hardening prepared, regression, spec, commits) PASS_CANDIDATE. Increase via the UI is implemented but NOT covered by a browser E2E (SDK Anvil covers the builder).
 - **Open risks / not done:** hosted CI not run for WP-1..WP-3 (staged build and Playwright `--with-deps` unproven on GitHub runners); only an E2E test wallet was exercised — no real browser-extension wallet (MetaMask etc.) tested; event index in memory per page load (no persistence); activity is session-only; no transaction replacement/speed-up detection (a replaced tx ends in UNKNOWN after timeout); single-hop, two local pools, no native ETH, no hooks; no accessibility audit; no mobile device test (responsive CSS only); approval/security policy remains PROPOSED (Owner decision); no independent review. Not production-ready; not audited; no public deployment.
 
-### 11.29 P4 TradeGuard (G4–G9) — LOCAL ONLY (Claude; not independently reviewed)
+### 11.29 P4 TradeGuard (G4–G9) — LOCAL ONLY (Claude; not independently reviewed) (bản ghi lịch sử, trước F-02, p4-13)
 
 - **Branch/commits:** `feat/p4-tradeguard` (từ fbf7980; WP-4 draft vẫn ở `stash@{0}`, không drop). 68160ad (G2 spec), 4320c51 (P4-00), de0be78 p4-01 math, 7f7f32d p4-02 oracle, 888c197 p4-03 hook, ede59fc p4-04 lifecycle/invariant/Anvil, c430975 p4-05 adversarial, cf0d300 p4-06 verify.sh wiring, và commit spec này. Không push/PR/merge.
 - **Tham số dùng (OWN-D16-02, PROPOSED):** M = 200 bps, maxAge = 3600 s, tiers 10/30/60 bps, oracle LOCAL `MockPriceOracleAdapter` (18 decimals trong fixture), WETH(18)/MockUSDC(6) cả hai thứ tự, spacing 60, fee key 0x800000.
