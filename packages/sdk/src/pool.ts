@@ -30,17 +30,65 @@ export function sortCurrencies(a: string, b: string): readonly [Address, Address
 }
 
 /**
- * Hooked-pool opt-in (P4 G10, minimal). A hooked key is accepted ONLY if the caller lists the
- * hook explicitly (e.g. from a verified deployment manifest); the SDK never trusts a hook just
- * because a PoolKey names it.
+ * Hooked-pool opt-in (P4 G10; F-03 fix p4-11). A hooked key is accepted ONLY if it equals, field
+ * by field, one of `allowedHookedPools` — full PoolKeys taken from a verified deployment manifest.
+ * That is the same 5-field identity LiqSentryHook._isSupported enforces on-chain, so the SDK never
+ * builds a key the hook would reject (e.g. same hook, other tickSpacing or pair: initialize/LP are
+ * not gated by a beforeSwap-only hook, so such a pool could take deposits yet never swap). The SDK
+ * never trusts a hook just because a PoolKey (or a `hook` argument) names it.
  */
-export type PoolKeyOptions = { readonly allowedHooks?: readonly string[] };
+export type PoolKeyOptions = { readonly allowedHookedPools?: readonly PoolKey[] };
+
+/** TradeGuard key shape: sorted ERC-20 pair, fee = DYNAMIC_FEE_FLAG, low 14 hook bits = 0x0080. */
+function tradeGuardShape(key: PoolKey, code: 'INVALID_POOL' | 'INVALID_INPUT', what: string): PoolKey {
+  const c0 = checksum(key.currency0, `${what}.currency0`);
+  const c1 = checksum(key.currency1, `${what}.currency1`);
+  if (BigInt(c0) >= BigInt(c1)) fail(code, `${what}: currency0 must be strictly lower than currency1`, { c0, c1 });
+  if (
+    !Number.isInteger(key.tickSpacing) ||
+    key.tickSpacing < MIN_TICK_SPACING ||
+    key.tickSpacing > MAX_TICK_SPACING
+  ) {
+    fail(code, `${what}: tickSpacing out of range`, { tickSpacing: key.tickSpacing });
+  }
+  if (key.fee !== DYNAMIC_FEE_FLAG) {
+    fail(code, `${what}: TradeGuard pools must use the dynamic-fee flag 0x800000`, { fee: key.fee });
+  }
+  const hook = checksum(key.hooks, `${what}.hooks`);
+  if ((BigInt(hook) & ALL_HOOK_MASK) !== TRADEGUARD_HOOK_FLAGS) {
+    fail(code, `${what}: hook permission bits must be exactly beforeSwap (0x0080)`, { hooks: hook });
+  }
+  return { currency0: c0, currency1: c1, fee: DYNAMIC_FEE_FLAG, tickSpacing: key.tickSpacing, hooks: hook };
+}
+
+/** Normalizes the allowlist; every entry must itself be a well-formed TradeGuard key. */
+function normalizeAllowlist(list: unknown): readonly PoolKey[] {
+  if (list === undefined) return [];
+  if (!Array.isArray(list)) fail('INVALID_INPUT', 'allowedHookedPools must be an array of PoolKeys');
+  return list.map((entry, i) => {
+    if (typeof entry !== 'object' || entry === null) {
+      fail('INVALID_INPUT', 'allowedHookedPools entries must be PoolKeys', { index: i });
+    }
+    return tradeGuardShape(entry as PoolKey, 'INVALID_INPUT', `allowedHookedPools[${i}]`);
+  });
+}
+
+function sameKey(a: PoolKey, b: PoolKey): boolean {
+  return (
+    a.currency0 === b.currency0 &&
+    a.currency1 === b.currency1 &&
+    a.fee === b.fee &&
+    a.tickSpacing === b.tickSpacing &&
+    a.hooks === b.hooks
+  );
+}
 
 /**
  * Validates a PoolKey against v4-core rules and this SDK's scope: ERC-20 currencies only, strictly
- * sorted. Without options: static LP fee and no hook (unchanged pre-P4 behaviour). With an
- * allowlisted hook: the LiqSentry TradeGuard shape only — fee = DYNAMIC_FEE_FLAG (the hook returns
- * the LP fee per swap) and hook address low 14 bits exactly 0x0080 (beforeSwap only).
+ * sorted. Without options: static LP fee and no hook (unchanged pre-P4 behaviour). A hooked key
+ * must have the LiqSentry TradeGuard shape — fee = DYNAMIC_FEE_FLAG (the hook returns the LP fee
+ * per swap), hook address low 14 bits exactly 0x0080 (beforeSwap only) — AND equal an entry of
+ * `allowedHookedPools` on all five fields.
  */
 export function validatePoolKey(key: PoolKey, opts: PoolKeyOptions = {}): PoolKey {
   const c0 = checksum(key.currency0, 'currency0');
@@ -63,18 +111,17 @@ export function validatePoolKey(key: PoolKey, opts: PoolKeyOptions = {}): PoolKe
     if (key.fee > MAX_LP_FEE) fail('INVALID_POOL', 'fee above 100%', { fee: key.fee });
     return { currency0: c0, currency1: c1, fee: key.fee, tickSpacing: key.tickSpacing, hooks: zeroAddress };
   }
-  const hook = checksum(key.hooks, 'hooks');
-  const allowed = (opts.allowedHooks ?? []).map((h) => checksum(h, 'allowedHooks'));
-  if (!allowed.includes(hook)) {
-    fail('UNSUPPORTED_OPERATION', 'hooked pool requires an explicitly allowlisted hook', { hooks: hook });
+  const allowed = normalizeAllowlist(opts.allowedHookedPools);
+  if (allowed.length === 0) {
+    fail('UNSUPPORTED_OPERATION', 'hooked pool requires a verified allowlist (allowedHookedPools)', {
+      hooks: key.hooks,
+    });
   }
-  if (key.fee !== DYNAMIC_FEE_FLAG) {
-    fail('INVALID_POOL', 'TradeGuard pools must use the dynamic-fee flag 0x800000', { fee: key.fee });
+  const k = tradeGuardShape(key, 'INVALID_POOL', 'poolKey');
+  if (!allowed.some((a) => sameKey(a, k))) {
+    fail('UNSUPPORTED_OPERATION', 'hooked pool key is not in the verified allowlist', { hooks: k.hooks });
   }
-  if ((BigInt(hook) & ALL_HOOK_MASK) !== TRADEGUARD_HOOK_FLAGS) {
-    fail('INVALID_POOL', 'hook permission bits must be exactly beforeSwap (0x0080)', { hooks: hook });
-  }
-  return { currency0: c0, currency1: c1, fee: DYNAMIC_FEE_FLAG, tickSpacing: key.tickSpacing, hooks: hook };
+  return k;
 }
 
 export function createPoolKey(input: {
@@ -93,17 +140,21 @@ export function createPoolKey(input: {
   });
 }
 
-/** Hooked TradeGuard key: sorted pair, DYNAMIC_FEE_FLAG, spacing, the allowlisted hook. */
+/**
+ * Hooked TradeGuard key: sorted pair, DYNAMIC_FEE_FLAG, spacing, hook — accepted only if that exact
+ * key is in `allowedHookedPools` (verified manifest). The `hook` argument never allowlists itself.
+ */
 export function createHookedPoolKey(input: {
   tokenA: string;
   tokenB: string;
   tickSpacing: number;
   hook: string;
+  allowedHookedPools: readonly PoolKey[];
 }): PoolKey {
   const [currency0, currency1] = sortCurrencies(input.tokenA, input.tokenB);
   return validatePoolKey(
     { currency0, currency1, fee: DYNAMIC_FEE_FLAG, tickSpacing: input.tickSpacing, hooks: input.hook as Address },
-    { allowedHooks: [input.hook] },
+    { allowedHookedPools: input.allowedHookedPools },
   );
 }
 

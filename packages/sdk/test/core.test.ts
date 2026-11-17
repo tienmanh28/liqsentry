@@ -47,27 +47,73 @@ test('PoolKey validation: order, fee, dynamic fee, spacing, hooks', () => {
 test('G10 hooked TradeGuard key: allowlist + dynamic fee + exact beforeSwap bits', () => {
   // Low 14 bits 0x0080 => beforeSwap only (same shape as the mined LiqSentryHook).
   const H = '0x6f39075f8ff660fa3a2b37625bd2640a73ec4080';
-  const k = createHookedPoolKey({ tokenA: B, tokenB: A, tickSpacing: 60, hook: H });
+  const K = { currency0: A, currency1: B, fee: 0x800000, tickSpacing: 60, hooks: H } as const;
+  const allow = [K];
+  const k = createHookedPoolKey({ tokenA: B, tokenB: A, tickSpacing: 60, hook: H, allowedHookedPools: allow });
   assert.equal(k.fee, 0x800000);
   assert.equal(k.hooks.toLowerCase(), H);
   assert.equal(k.currency0.toLowerCase(), A);
   // Default (no allowlist): hooked keys stay rejected everywhere the SDK validates.
   throwsCode(() => validatePoolKey(k), 'UNSUPPORTED_OPERATION');
-  throwsCode(() => validatePoolKey(k, { allowedHooks: [C] }), 'UNSUPPORTED_OPERATION');
+  throwsCode(() => validatePoolKey(k, { allowedHookedPools: [{ ...K, hooks: '0x1234567890abcdef1234567890abcdef12340080' }] }), 'UNSUPPORTED_OPERATION');
   // Allowlisted hook but static fee, or permission bits other than exactly 0x0080.
-  throwsCode(() => validatePoolKey({ ...k, fee: 3000 }, { allowedHooks: [H] }), 'INVALID_POOL');
+  throwsCode(() => validatePoolKey({ ...k, fee: 3000 }, { allowedHookedPools: allow }), 'INVALID_POOL');
   const afterSwapToo = '0x6f39075f8ff660fa3a2b37625bd2640a73ec40c0';
-  throwsCode(
-    () => validatePoolKey({ ...k, hooks: afterSwapToo }, { allowedHooks: [afterSwapToo] }),
-    'INVALID_POOL',
-  );
+  throwsCode(() => validatePoolKey({ ...k, hooks: afterSwapToo }, { allowedHookedPools: allow }), 'INVALID_POOL');
   // Dynamic fee without a hook stays out of scope.
   throwsCode(() => validatePoolKey({ ...k, hooks: zeroAddress }), 'UNSUPPORTED_OPERATION');
   // PoolId of the hooked key matches an independent cast encoding.
   const enc = execFileSync('cast', [
     'abi-encode', 'f(address,address,uint24,int24,address)', A, B, String(0x800000), '60', H,
   ]).toString().trim();
-  assert.equal(poolId(k, { allowedHooks: [H] }), execFileSync('cast', ['keccak', enc]).toString().trim());
+  assert.equal(poolId(k, { allowedHookedPools: allow }), execFileSync('cast', ['keccak', enc]).toString().trim());
+});
+
+test('F-03 (p4-11) createHookedPoolKey: allowlist is separate from `hook` and pins the full key', () => {
+  // Allowlist = full PoolKeys from a verified manifest (same 5 fields LiqSentryHook._isSupported
+  // checks on-chain). `hook` alone never authorizes itself.
+  const H = '0x6f39075f8ff660fa3a2b37625bd2640a73ec4080'; // low 14 bits 0x0080
+  const H2 = '0x1234567890abcdef1234567890abcdef12340080'; // other valid-looking TradeGuard hook
+  const H3 = '0x6f39075f8ff660fa3a2b37625bd2640a73ed4080'; // one nibble off H, bits still 0x0080
+  const K = { currency0: A, currency1: B, fee: 0x800000, tickSpacing: 60, hooks: H } as const;
+  const allow = [K];
+  const mk = (over: Record<string, unknown>) =>
+    createHookedPoolKey({ tokenA: B, tokenB: A, tickSpacing: 60, hook: H, allowedHookedPools: allow, ...over } as never);
+
+  // Bypass attempts that MUST fail.
+  throwsCode(() => mk({ allowedHookedPools: undefined }), 'UNSUPPORTED_OPERATION'); // no allowlist
+  throwsCode(() => mk({ allowedHookedPools: [] }), 'UNSUPPORTED_OPERATION'); // empty allowlist
+  throwsCode(() => mk({ hook: H2 }), 'UNSUPPORTED_OPERATION'); // other hook, valid bits
+  throwsCode(() => mk({ hook: H3 }), 'UNSUPPORTED_OPERATION'); // near-identical address
+  throwsCode(() => mk({ tickSpacing: 10 }), 'UNSUPPORTED_OPERATION'); // allowlisted hook, other spacing
+  throwsCode(() => mk({ tokenA: C }), 'UNSUPPORTED_OPERATION'); // allowlisted hook, other pair
+  throwsCode(() => mk({ allowedHookedPools: H }), 'INVALID_INPUT'); // not an array
+  throwsCode(() => mk({ allowedHookedPools: [H] }), 'INVALID_INPUT'); // address, not a key
+  throwsCode(() => mk({ allowedHookedPools: [{ ...K, fee: 3000 }] }), 'INVALID_INPUT'); // bad entry
+  throwsCode(() => mk({ allowedHookedPools: [{ ...K, hooks: H.replace(/80$/, 'c0') }] }), 'INVALID_INPUT');
+  throwsCode(() => mk({ allowedHookedPools: [{ ...K, currency0: B, currency1: A }] }), 'INVALID_INPUT');
+  // The pre-fix option (bare hook addresses) no longer authorizes anything.
+  throwsCode(() => validatePoolKey(K, { allowedHooks: [H] } as never), 'UNSUPPORTED_OPERATION');
+  // Allowlisted key but fee flag variants / unsorted currencies are still rejected by shape.
+  for (const fee of [0x800bb8, 0xc00000, 0x400000, 3000]) {
+    throwsCode(() => validatePoolKey({ ...K, fee }, { allowedHookedPools: allow }), 'INVALID_POOL');
+  }
+  throwsCode(
+    () => validatePoolKey({ ...K, currency0: B, currency1: A }, { allowedHookedPools: allow }),
+    'INVALID_POOL',
+  );
+
+  // Legit spellings of the SAME key are accepted and normalized (checksummed, sorted).
+  for (const hook of [H, H.toUpperCase().replace('0X', '0x'), H.toLowerCase()]) {
+    for (const [tokenA, tokenB] of [[A, B], [B, A]]) {
+      const k = mk({ hook, tokenA, tokenB });
+      assert.equal(k.hooks.toLowerCase(), H);
+      assert.equal(k.currency0.toLowerCase(), A);
+      assert.equal(k.fee, 0x800000);
+    }
+  }
+  const upperAllow = [{ ...K, hooks: H.toUpperCase().replace('0X', '0x'), currency0: A.toUpperCase().replace('0X', '0x') }];
+  assert.equal(mk({ allowedHookedPools: upperAllow }).hooks.toLowerCase(), H);
 });
 
 test('poolId equals keccak256(abi.encode(PoolKey)) computed independently by cast', () => {
