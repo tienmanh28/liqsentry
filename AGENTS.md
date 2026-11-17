@@ -40,6 +40,7 @@ script/local/p4_run.sh     # TradeGuard trên Anvil mới (cũng có p203_run.sh
 - Không tự chuyển phase/work package; chỉ làm đúng task ID Owner giao.
 - Không sửa Master Spec nếu Owner chưa giao; không tạo thêm Markdown đặc tả song song.
 - Không gọi self-review là "independent review".
+- UI: chế độ hiển thị (Dễ hiểu/Chuyên sâu) không được đổi calldata, kiểm tra an toàn hay làm nhẹ cảnh báo — xem Master Spec §3.
 
 ## Quy ước làm việc
 - Branch riêng `feat/pN-short-name`; commit cục bộ khi được phép, thông điệp dạng
