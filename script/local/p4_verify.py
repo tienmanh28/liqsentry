@@ -5,7 +5,8 @@ Loopback-only. P4TradeGuardLocal.s.sol broadcasts the setup; this script sends e
 step as its OWN transaction with eth_sendTransaction from NODE-UNLOCKED Anvil dev accounts (no
 private key / mnemonic is read, printed or stored) and checks each mined receipt:
 
-  mint (PosM) -> swap at oracle (fee 10 bps) -> oracle moved so the pool is 300 bps ABOVE it ->
+  pool created AND first liquidity minted in ONE setup transaction (p4-10, TH-025: the receipt must
+  hold Initialize then ModifyLiquidity of the hooked pool and the PosM mint) -> swap at oracle (fee 10 bps) -> oracle moved so the pool is 300 bps ABOVE it ->
   worsening swap (MINED_REVERTED, WorseningSwapBlocked) -> improving swap (fee 60 bps) ->
   time travel past maxAge -> swap (MINED_REVERTED, StaleOraclePrice) -> decrease -> collect ->
   burn, all three succeeding while the oracle is stale.
@@ -157,16 +158,37 @@ class V:
         return {"hook": self.c["hook"], "lowBits": "0x0080", "minedIterations": self.mined, "storedLpFee": lp_fee,
                 "initialP18": ans}
 
-    def mint(self):
-        Al = self.roles["alice"]
+    def init_mint_atomic(self):
+        """TH-025 / p4-10: no empty-pool window. Exactly one setup receipt initializes the hooked
+        pool, it is alice -> PositionManager (multicall), and the SAME receipt holds the pool's
+        ModifyLiquidity (+LIQ on the fixture range, after Initialize) and the LP NFT mint."""
+        init_t = keccak("Initialize(bytes32,address,address,uint24,int24,address,uint160,int24)")
+        mod_t = keccak("ModifyLiquidity(bytes32,address,int24,int24,int256,bytes32)")
+        xfer_t = keccak("Transfer(address,address,uint256)")
+        mgr, posm, al = self.c["manager"], self.c["posm"], self.roles["alice"]
+
+        def logs(rc, emitter, topic):
+            return [lg for lg in rc["logs"] if lg["address"].lower() == emitter and lg["topics"][0] == topic]
+
+        hits = [rc for rc in self.bc["receipts"]
+                if any(lg["topics"][1] == self.pool_id for lg in logs(rc, mgr, init_t))]
+        need(len(hits) == 1, "exactly one setup receipt initializes the hooked pool")
+        rc = hits[0]
+        need(rc["from"].lower() == al and (rc["to"] or "").lower() == posm,
+             "pool created by alice through PositionManager (multicall), not a bare initialize")
+        init = [lg for lg in logs(rc, mgr, init_t) if lg["topics"][1] == self.pool_id]
+        mods = [lg for lg in logs(rc, mgr, mod_t) if lg["topics"][1] == self.pool_id]
+        need(len(mods) == 1, "the SAME transaction adds the first liquidity (ModifyLiquidity)")
+        w = words(mods[0]["data"])
         lo, up = self.range
-        p = cast("abi-encode", "f((address,address,uint24,int24,address),int24,int24,uint256,uint128,uint128,address,bytes)",
-                 self.key_t, str(lo), str(up), str(LIQ), str(200 * 10**18), str(600_000 * 10**6), Al, "0x")
-        pair = cast("abi-encode", "f(address,address)", self.key[0], self.key[1])
-        self.tid = self.u(self.c["posm"], "nextTokenId()")[0]
-        rec = self.send(Al, self.c["posm"], self.modify(["MINT", "SETTLE_PAIR"], [p, pair], self.ts() + 600), "alice mint (hooked pool)")
-        need(self.u(self.c["posm"], "getPositionLiquidity(uint256)", word(self.tid))[0] == LIQ, "minted L")
-        return {"hash": rec["hash"], "tokenId": self.tid}
+        need((signed(w[0]), signed(w[1]), signed(w[2])) == (lo, up, LIQ), "minted range and liquidity")
+        need(int(init[0]["logIndex"], 16) < int(mods[0]["logIndex"], 16), "Initialize precedes the mint")
+        mints = [lg for lg in logs(rc, posm, xfer_t) if int(lg["topics"][1], 16) == 0]
+        need(len(mints) == 1 and int(mints[0]["topics"][2], 16) == int(al, 16), "LP NFT minted to alice")
+        self.tid = int(mints[0]["topics"][3], 16)
+        need(self.u(posm, "getPositionLiquidity(uint256)", word(self.tid))[0] == LIQ, "minted L")
+        return {"hash": rc["transactionHash"], "block": int(rc["blockNumber"], 16), "tokenId": self.tid,
+                "initLogIndex": int(init[0]["logIndex"], 16), "mintLogIndex": int(mods[0]["logIndex"], 16)}
 
     def swap_ok(self, weth_in, amount, expected_fee, label):
         tok = self.c["weth"] if weth_in else self.c["usdc"]
@@ -230,7 +252,7 @@ def main():
     need(all(int(r["status"], 16) == 1 for r in bc["receipts"]), "all setup receipts status 1")
     rep = {"setupReceipts": len(bc["receipts"]), "wethIsCurrency0": v.w0}
     rep["hook"] = v.verify_hook()
-    rep["mint"] = v.mint()
+    rep["initAndMint"] = v.init_mint_atomic()
     rep["swapAtOracle"] = v.swap_ok(True, 5 * 10**16, 1000, "swap sell WETH at oracle")
 
     # Oracle such that the pool is ~300 bps ABOVE it (outside M = 200).

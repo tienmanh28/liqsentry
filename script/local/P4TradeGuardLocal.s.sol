@@ -7,6 +7,11 @@ import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
 import {Hooks} from "@uniswap/v4-core/src/libraries/Hooks.sol";
 import {LPFeeLibrary} from "@uniswap/v4-core/src/libraries/LPFeeLibrary.sol";
 import {SafeCast} from "@uniswap/v4-core/src/libraries/SafeCast.sol";
+import {SqrtPriceMath} from "@uniswap/v4-core/src/libraries/SqrtPriceMath.sol";
+import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
+import {IPoolInitializer_v4} from "@uniswap/v4-periphery/src/interfaces/IPoolInitializer_v4.sol";
+import {IPositionManager} from "@uniswap/v4-periphery/src/interfaces/IPositionManager.sol";
+import {Actions} from "@uniswap/v4-periphery/src/libraries/Actions.sol";
 import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {StateView} from "@uniswap/v4-periphery/src/lens/StateView.sol";
@@ -40,11 +45,16 @@ interface P4Vm {
 /// @dev P4-04 LOCAL ANVIL setup (chain 31337 only). Deploys the official v4 stack as in P3-02,
 /// plus the TradeGuard MockPriceOracleAdapter (updater = deployer, 18-decimal rounds) and
 /// LiqSentryHook at a CREATE2 address mined with the pinned test-only HookMiner against the
-/// CREATE2 deployer proxy that `forge script` uses for `new X{salt: s}`. Initializes ONE hooked
-/// WETH/MockUSDC pool (fee = DYNAMIC_FEE_FLAG, spacing 60) at the P2 fixture price, writes an
-/// oracle round equal to that pool price, funds the actors and sets FINITE LP approvals.
-/// Every lifecycle step (mint, swaps, guard/oracle negatives, decrease/collect/burn) is then sent
-/// as its own transaction by p4_verify.py. Node-unlocked dev accounts only; no private key.
+/// CREATE2 deployer proxy that `forge script` uses for `new X{salt: s}`. Writes an oracle round equal
+/// to the P2 fixture price, funds the actors and sets FINITE LP approvals, then the LP (alice)
+/// creates the ONE hooked WETH/MockUSDC pool (fee = DYNAMIC_FEE_FLAG, spacing 60) AND mints its
+/// initial liquidity in a SINGLE transaction: PositionManager.multicall([initializePool,
+/// modifyLiquidities(MINT_POSITION, SETTLE_PAIR)]) (p4-10, TH-025: no empty-pool window between
+/// initialize and mint). The mint maxima equal the exact principal at the intended price, so if
+/// anyone initialized the key first at another price (initializePool swallows that revert) the
+/// mint reverts and the whole transaction rolls back.
+/// The remaining lifecycle steps (swaps, guard/oracle negatives, decrease/collect/burn) are sent as
+/// their own transactions by p4_verify.py. Node-unlocked dev accounts only; no private key.
 contract P4TradeGuardLocal {
     P4Vm private constant vm = P4Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
     string private constant PERMIT2_ARTIFACT = "out-permit2/Permit2.sol/Permit2.json";
@@ -56,6 +66,12 @@ contract P4TradeGuardLocal {
     uint256 private constant TTL = 3600;
     uint256 private constant LP_WETH = 200 ether;
     uint256 private constant LP_USDC = 600_000e6;
+    uint128 private constant LIQ = 2e16; // p4_verify.py LIQ
+    // p203_verify.py RANGE: (lower, upper) for WETH = currency0 / currency1
+    int24 private constant LOWER_W0 = -202260;
+    int24 private constant UPPER_W0 = -190260;
+    int24 private constant LOWER_W1 = 190200;
+    int24 private constant UPPER_W1 = 202200;
 
     error WrongChain(uint256 chainId);
     error InvalidRoles();
@@ -189,6 +205,39 @@ contract P4TradeGuardLocal {
         );
     }
 
+    /// [initializePool(key, sqrtP), modifyLiquidities(MINT_POSITION + SETTLE_PAIR)] for one multicall.
+    function initAndMintCalls(PoolKey memory key, uint160 sqrtP, bool wethIs0, address owner)
+        private
+        view
+        returns (bytes[] memory calls)
+    {
+        (int24 lo, int24 up) = wethIs0 ? (LOWER_W0, UPPER_W0) : (LOWER_W1, UPPER_W1);
+        // Exact principal at sqrtP (core rounds up): amount0 on [P, upper], amount1 on [lower, P].
+        uint256 max0 =
+            SqrtPriceMath.getAmount0Delta(sqrtP, TickMath.getSqrtPriceAtTick(up), LIQ, true);
+        uint256 max1 =
+            SqrtPriceMath.getAmount1Delta(TickMath.getSqrtPriceAtTick(lo), sqrtP, LIQ, true);
+        bytes[] memory params = new bytes[](2);
+        params[0] = abi.encode(
+            key,
+            lo,
+            up,
+            uint256(LIQ),
+            SafeCast.toUint128(max0),
+            SafeCast.toUint128(max1),
+            owner,
+            bytes("")
+        );
+        params[1] = abi.encode(key.currency0, key.currency1);
+        bytes memory unlockData = abi.encode(
+            abi.encodePacked(uint8(Actions.MINT_POSITION), uint8(Actions.SETTLE_PAIR)), params
+        );
+        calls = new bytes[](2);
+        calls[0] = abi.encodeCall(IPoolInitializer_v4.initializePool, (key, sqrtP));
+        calls[1] =
+            abi.encodeCall(IPositionManager.modifyLiquidities, (unlockData, block.timestamp + TTL));
+    }
+
     function initAndFund(D memory d, address deployer, address alice, address trader) private {
         uint160 sqrtP = FixturePrice.encode(d.wethIs0, 3000);
         PoolKey memory key = PoolKey(
@@ -199,7 +248,6 @@ contract P4TradeGuardLocal {
             IHooks(d.hook)
         );
         vm.startBroadcast(deployer);
-        IPoolManager(d.manager).initialize(key, sqrtP);
         MockPriceOracleAdapter(d.oracle)
             .setRound(
                 SafeCast.toInt256(FixturePrice.canonicalPrice18(d.wethIs0, sqrtP)),
@@ -217,6 +265,8 @@ contract P4TradeGuardLocal {
         IPermit2(d.permit2).approve(d.weth, d.posm, SafeCast.toUint160(LP_WETH), expiry);
         ERC20(d.usdc).approve(d.permit2, LP_USDC);
         IPermit2(d.permit2).approve(d.usdc, d.posm, SafeCast.toUint160(LP_USDC), expiry);
+        // ONE transaction: create the hooked pool and mint its first liquidity (TH-025).
+        IPositionManager(d.posm).multicall(initAndMintCalls(key, sqrtP, d.wethIs0, alice));
         vm.stopBroadcast();
 
         vm.startBroadcast(trader);

@@ -66,6 +66,6 @@ forge script "$SCRIPT" --rpc-url "$RPC" --broadcast --unlocked --sender "$P4_DEP
   >"$OUT/broadcast.log" 2>&1 || { tail -40 "$OUT/broadcast.log" >&2; exit 5; }
 grep -q "ONCHAIN EXECUTION COMPLETE & SUCCESSFUL" "$OUT/broadcast.log"
 
-echo "== TradeGuard lifecycle: mint, guarded swaps, mined reverts, stale-oracle LP exit"
+echo "== TradeGuard lifecycle: atomic init+mint check, guarded swaps, mined reverts, stale-oracle LP exit"
 python3 -I -B script/local/p4_verify.py --rpc "$RPC" \
   --broadcast broadcast/P4TradeGuardLocal.s.sol/31337/run-latest.json --out "$OUT/report.json"
