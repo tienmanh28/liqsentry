@@ -31,29 +31,80 @@ library PriceMath {
         return 10 ** (uint256(MAX_DECIMALS) + wethDecimals - quoteDecimals);
     }
 
-    /// @notice Canonical P18 from the pool spot price.
+    /// @notice Where the canonical spot price lies relative to the bounded domain.
+    ///         Below: P18 would be 0 (P < 1e-18) or S beyond the cap with WETH = currency1.
+    ///         Above: P18 > P_MAX, or S beyond the cap with WETH = currency0.
+    enum Domain {
+        Below,
+        Inside,
+        Above
+    }
+
+    /// @notice Canonical P18 from the pool spot price, SATURATING (never reverts) — TH-025 fix,
+    ///         Owner decision 17/11/2026 option A.
     /// @param sqrtPriceX96 sqrt(raw currency1 / raw currency0) * 2^96 (TickMath.sol:52-55).
     /// @param wethIsCurrency0 true if WETH sorts below the quote token (WETH = currency0).
     /// @param scale scaleFor(wethDecimals, quoteDecimals).
+    /// @return d Inside, or the side of the domain the canonical price lies on.
+    /// @return p18 exact P18 when Inside; sentinel 0 (Below) or type(uint256).max (Above) otherwise.
     /// @dev Let R = S^2. raw1/raw0 = R / 2^192.
     ///      WETH = currency0: human quote per WETH = (R/2^192) * 10^(dW-dQ)
-    ///                        => P18 = floor(R * scale / 2^192)
+    ///                        => P18 = floor(R * scale / 2^192)          (P rises with S)
     ///      WETH = currency1: raw1/raw0 is WETH per quote, so invert first (exactly, as a ratio)
-    ///                        => P18 = floor(2^192 * scale / R)
+    ///                        => P18 = floor(2^192 * scale / R)          (P falls with S)
     ///      Floor is the only rounding; it is < 1e-18 quote units per WETH.
+    ///      The side of an out-of-range S follows from the monotonic direction above, so it is
+    ///      exact without squaring S (S is range-checked BEFORE squaring: no overflow).
+    function canonicalPrice18Saturating(uint160 sqrtPriceX96, bool wethIsCurrency0, uint256 scale)
+        internal
+        pure
+        returns (Domain d, uint256 p18)
+    {
+        if (sqrtPriceX96 < TickMath.MIN_SQRT_PRICE) {
+            return wethIsCurrency0 ? (Domain.Below, 0) : (Domain.Above, type(uint256).max);
+        }
+        if (sqrtPriceX96 > MAX_SQRT_PRICE_IN_DOMAIN) {
+            return wethIsCurrency0 ? (Domain.Above, type(uint256).max) : (Domain.Below, 0);
+        }
+        uint256 r = uint256(sqrtPriceX96) * uint256(sqrtPriceX96);
+        // Quotients fit uint256: R*1e36/2^192 < 2^184 and 2^192*1e36/R <= 2^192*1e36/2^64 < 2^248.
+        p18 = wethIsCurrency0 ? FullMath.mulDiv(r, scale, Q192) : FullMath.mulDiv(Q192, scale, r);
+        if (p18 == 0) return (Domain.Below, 0);
+        if (p18 > P_MAX) return (Domain.Above, type(uint256).max);
+        d = Domain.Inside;
+    }
+
+    /// @notice Strict form: canonical P18 or revert PriceDomainUnsupported (bounded domain,
+    ///         ARC-D02). Not used by the hook since the TH-025 fix; kept for callers that need an
+    ///         exact in-domain price.
     function canonicalPrice18(uint160 sqrtPriceX96, bool wethIsCurrency0, uint256 scale)
         internal
         pure
         returns (uint256 p18)
     {
-        // Range-check BEFORE squaring: S <= 2^128-1 => S*S < 2^256 (no overflow ever happens).
-        if (sqrtPriceX96 < TickMath.MIN_SQRT_PRICE || sqrtPriceX96 > MAX_SQRT_PRICE_IN_DOMAIN) {
-            revert PriceDomainUnsupported(sqrtPriceX96);
-        }
-        uint256 r = uint256(sqrtPriceX96) * uint256(sqrtPriceX96);
-        // Quotients fit uint256: R*1e36/2^192 < 2^184 and 2^192*1e36/R <= 2^192*1e36/2^64 < 2^248.
-        p18 = wethIsCurrency0 ? FullMath.mulDiv(r, scale, Q192) : FullMath.mulDiv(Q192, scale, r);
-        if (p18 == 0 || p18 > P_MAX) revert PriceDomainUnsupported(sqrtPriceX96);
+        Domain d;
+        (d, p18) = canonicalPrice18Saturating(sqrtPriceX96, wethIsCurrency0, scale);
+        if (d != Domain.Inside) revert PriceDomainUnsupported(sqrtPriceX96);
+    }
+
+    /// @notice Exact bounds of the canonical prices that are OUTSIDE the domain, for one pool
+    ///         orientation. Used to decide whether an out-of-domain spot is certainly above or
+    ///         below a reference price O18 (TH-025 saturation).
+    /// @return aboveFloor18 every Above spot has P*1e18 >= aboveFloor18 (attained).
+    ///         WETH = c0: the smallest Above S is 2^128, P*1e18 = 2^256*scale/2^192 = 2^64*scale;
+    ///         (P18 > P_MAX cannot happen inside the S cap for c0: max is < 2^64*1e36 < P_MAX).
+    ///         WETH = c1: Above means P18 > P_MAX, so P*1e18 >= P_MAX + 1.
+    /// @return belowScale every Below spot has P*1e18 * 2^64 <= belowScale (WETH = c1: the largest
+    ///         Below S beyond the cap is 2^128, P*1e18 = 2^192*scale/2^256 = scale/2^64; spots with
+    ///         P18 == 0 have P*1e18 < 1, which the same test covers). WETH = c0: Below means
+    ///         P18 == 0, i.e. P*1e18 < 1; belowScale = 0 makes any O18 >= 1 certain.
+    function outsideBounds(bool wethIsCurrency0, uint256 scale)
+        internal
+        pure
+        returns (uint256 aboveFloor18, uint256 belowScale)
+    {
+        // scale <= 1e36 < 2^120, so 2^64 * scale < 2^184.
+        return wethIsCurrency0 ? (scale << 64, 0) : (P_MAX + 1, scale);
     }
 
     /// @notice Oracle answer with `decimals` fractional digits -> O18 (exact, no rounding).

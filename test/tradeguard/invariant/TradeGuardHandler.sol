@@ -19,9 +19,18 @@ import {Commands} from "@uniswap/universal-router/contracts/libraries/Commands.s
 import {ERC20} from "solmate/src/tokens/ERC20.sol";
 import {FixturePrice} from "../../integration/v4/helpers/FixturePrice.sol";
 import {LiqSentryHook} from "../../../src/tradeguard/LiqSentryHook.sol";
+import {PriceMath} from "../../../src/tradeguard/libraries/PriceMath.sol";
 import {
     MockPriceOracleAdapter as Oracle
 } from "../../../src/tradeguard/oracle/MockPriceOracleAdapter.sol";
+
+interface TGWeth {
+    function deposit() external payable;
+}
+
+interface TGMintable {
+    function mint(address to, uint256 amount) external;
+}
 
 interface TGHandlerVm {
     struct Log {
@@ -32,6 +41,7 @@ interface TGHandlerVm {
 
     function prank(address sender) external;
     function warp(uint256 timestamp) external;
+    function deal(address who, uint256 amount) external;
     function recordLogs() external;
     function getRecordedLogs() external returns (Log[] memory);
 }
@@ -45,6 +55,10 @@ interface TGHandlerVm {
 /// pre-swap pool price P18 computed by the P2 FixturePrice helper. From these the model predicts
 /// the exact revert payload (oracle error -> guard error) or the exact executed fee tier, which is
 /// then compared with the router call result and the PoolManager Swap event.
+///
+/// p4-09 (TH-025 fix): the pool can be pushed OUT of PriceMath's bounded domain (`pushToLimit`). The
+/// model then classifies the spot itself (FixturePrice + the S cap, independent of PriceMath) and
+/// predicts the saturated policy: only the swap moving P toward the oracle executes, at 60 bps.
 ///
 /// Counters back the invariants (a)-(d); a model mismatch is counted, not reverted, so the
 /// invariant that owns it is the one that fails.
@@ -91,6 +105,9 @@ contract TradeGuardHandler {
     uint256 public swapsWhileOracleInvalid;
     uint256 public lpExits;
     uint256 public lpExitsWhileOracleInvalid;
+    uint256 public pushesToLimit;
+    uint256 public swapsOkOutsideDomain;
+    uint256 public swapsUnfillable; // exact-out the core could not fill (V4Router: V4ExactOutputUnfilled)
     uint256 public fee10;
     uint256 public fee30;
     uint256 public fee60;
@@ -113,9 +130,23 @@ contract TradeGuardHandler {
 
     // ================================================================ model
 
-    function poolP18() public view returns (uint256) {
+    uint256 private constant P_MAX = type(uint192).max;
+
+    /// Model side of the spot: 1 inside (p18 exact), 0 below / 2 above the bounded domain.
+    /// Derived from the domain DEFINITION: S <= 2^128-1 and 1 <= P18 <= P_MAX; beyond the S cap
+    /// canonical P is huge for WETH=c0 and tiny for WETH=c1 (P = f(S) rises with S iff WETH=c0).
+    function classify() public view returns (uint8 side, uint256 p18) {
         (uint160 sp,,,) = e.manager.getSlot0(pid);
-        return FixturePrice.canonicalPrice18(e.wethIs0, sp);
+        if (sp > type(uint128).max) return (e.wethIs0 ? 2 : 0, 0);
+        p18 = FixturePrice.canonicalPrice18(e.wethIs0, sp);
+        if (p18 == 0) return (0, 0);
+        if (p18 > P_MAX) return (2, 0);
+        return (1, p18);
+    }
+
+    function poolP18() public view returns (uint256) {
+        (uint8 side, uint256 p18) = classify();
+        return side == 1 ? p18 : 3000e18; // out of domain: oracle rounds keep a sane reference
     }
 
     /// Exact oracle error the adapter must raise for the ghost round, or empty if valid.
@@ -153,8 +184,9 @@ contract TradeGuardHandler {
     function predict(bool wethIn) public view returns (bytes memory rev, uint24 fee) {
         bytes memory oe = oracleError();
         if (oe.length != 0) return (wrap(oe), 0);
-        uint256 p = poolP18();
+        (uint8 side, uint256 p) = classify();
         uint256 o = uint256(gAnswer); // 18 decimals => O18 == answer
+        if (side != 1) return predictOutside(side, o, wethIn);
         uint256 delta = p > o ? p - o : o - p;
         bool within = delta * 10_000 <= e.maxDev * o;
         bool improving = wethIn ? p > o : p < o; // selling WETH lowers MockUSDC-per-WETH
@@ -163,6 +195,35 @@ contract TradeGuardHandler {
                 (wrap(abi.encodeWithSelector(LiqSentryHook.WorseningSwapBlocked.selector, p, o)), 0);
         }
         fee = delta * 10_000 <= 50 * o ? 1000 : (delta * 10_000 <= 200 * o ? 3000 : 6000);
+    }
+
+    /// Out of domain: the side is certain iff every out-of-domain canonical price on that side is
+    /// strictly beyond O. For 18/6 the extreme attainable such price is at S = 2^128:
+    /// WETH=c0 above: P*1e18 = (2^128)^2 * 1e30 / 2^192 = 2^64 * 1e30 -> need O18 < that;
+    /// WETH=c1 below: P*1e18 = 2^192 * 1e30 / (2^128)^2 = 1e30 / 2^64 -> need O18 > that;
+    /// the P18 == 0 / P18 > P_MAX regions are always beyond any O18 in [1, P_MAX].
+    function predictOutside(uint8 side, uint256 o, bool wethIn)
+        private
+        view
+        returns (bytes memory rev, uint24 fee)
+    {
+        bool certain = side == 2
+            ? (!e.wethIs0 || o < (uint256(1) << 64) * 1e30)
+            : (e.wethIs0 || o * (uint256(1) << 64) > 1e30);
+        if (!certain) {
+            (uint160 sp,,,) = e.manager.getSlot0(pid);
+            return (wrap(abi.encodeWithSelector(PriceMath.PriceDomainUnsupported.selector, sp)), 0);
+        }
+        // selling WETH lowers P: toward O when the spot is above it
+        if (wethIn == (side == 2)) return ("", 6000);
+        uint256 sentinel = side == 2 ? type(uint256).max : 0;
+        return
+            (
+                wrap(
+                    abi.encodeWithSelector(LiqSentryHook.WorseningSwapBlocked.selector, sentinel, o)
+                ),
+                0
+            );
     }
 
     function fingerprint() public view returns (bytes32) {
@@ -190,11 +251,38 @@ contract TradeGuardHandler {
         bool exactIn = modeSeed % 2 == 0;
         bool wethAmount = exactIn ? wethIn : !wethIn;
         uint256 amount = wethAmount ? 1e15 + amountSeed % 1 ether : 1e6 + amountSeed % 3000e6;
+        // exact-in pays only the real debt (SETTLE_ALL): after a TH-025 push the backstop can be
+        // exhausted mid-swap, and a fixed SETTLE would revert CurrencyNotSettled (core partial fill).
+        execSwap(wethIn, exactIn, amount, exactIn);
+    }
+
+    /// TH-025: one huge exact-in swap that exhausts the LP backstop and stops at the router's
+    /// MIN+1 / MAX-1 limit, leaving the spot outside the bounded domain (if the guard allows it).
+    function pushToLimit(uint256 dirSeed) external {
+        bool wethIn = dirSeed % 2 == 0;
+        uint256 amount;
+        if (wethIn) {
+            amount = 100_000 ether;
+            vm.deal(address(this), amount);
+            TGWeth(address(e.weth)).deposit{value: amount}();
+            e.weth.transfer(e.trader, amount);
+        } else {
+            amount = 1e15; // 1e9 MockUSDC
+            TGMintable(address(e.usdc)).mint(e.trader, amount);
+        }
+        (uint8 before,) = classify();
+        execSwap(wethIn, true, amount, true);
+        (uint8 afterSide,) = classify();
+        if (before == 1 && afterSide != 1) pushesToLimit++;
+    }
+
+    function execSwap(bool wethIn, bool exactIn, uint256 amount, bool settleAll) private {
         (bytes memory expectedRevert, uint24 expectedFee) = predict(wethIn);
         bool oracleInvalid = oracleError().length != 0;
         if (oracleInvalid) swapsWhileOracleInvalid++;
+        (uint8 side,) = classify();
 
-        bytes memory call_ = buildSwap(wethIn, exactIn, amount);
+        bytes memory call_ = buildSwap(wethIn, exactIn, amount, settleAll);
         bytes32 before = fingerprint();
         vm.recordLogs();
         vm.prank(e.trader);
@@ -208,16 +296,24 @@ contract TradeGuardHandler {
             if (oracleInvalid) successWhileOracleInvalid++;
             if (expectedRevert.length != 0) successWhenModelBlocked++;
             else if (fee != expectedFee) feeModelMismatch++;
+            if (side != 1) swapsOkOutsideDomain++;
             swapsOk++;
         } else {
             if (fingerprint() != before) revertChangedState++;
-            if (keccak256(ret) != keccak256(expectedRevert)) revertModelMismatch++;
+            bool unfillable = expectedRevert.length == 0 && !exactIn && ret.length >= 4
+                && bytes4(ret) == IV4Router.V4ExactOutputUnfilled.selector;
+            if (unfillable) swapsUnfillable++;
+            else if (keccak256(ret) != keccak256(expectedRevert)) revertModelMismatch++;
+            if (unfillable) return;
             if (oracleInvalid) swapsOracleBlocked++;
             else swapsGuardBlocked++;
         }
     }
 
-    function buildSwap(bool wethIn, bool exactIn, uint256 amount) private returns (bytes memory) {
+    function buildSwap(bool wethIn, bool exactIn, uint256 amount, bool settleAll)
+        private
+        returns (bytes memory)
+    {
         bool zeroForOne = wethIn == e.wethIs0;
         Currency cin = zeroForOne ? e.key.currency0 : e.key.currency1;
         Currency cout = zeroForOne ? e.key.currency1 : e.key.currency0;
@@ -241,11 +337,23 @@ contract TradeGuardHandler {
                     e.key, zeroForOne, SafeCast.toUint128(amount), 0, 0, ""
                 )
             );
-            ps[1] = abi.encode(cin, amount, true);
             ps[2] = abi.encode(cout, uint256(0));
-            actions = abi.encodePacked(
-                uint8(Actions.SWAP_EXACT_IN_SINGLE), uint8(Actions.SETTLE), uint8(Actions.TAKE_ALL)
-            );
+            if (settleAll) {
+                // pays only the real debt: a partial fill that stops at the price limit settles
+                ps[1] = abi.encode(cin, amount);
+                actions = abi.encodePacked(
+                    uint8(Actions.SWAP_EXACT_IN_SINGLE),
+                    uint8(Actions.SETTLE_ALL),
+                    uint8(Actions.TAKE_ALL)
+                );
+            } else {
+                ps[1] = abi.encode(cin, amount, true);
+                actions = abi.encodePacked(
+                    uint8(Actions.SWAP_EXACT_IN_SINGLE),
+                    uint8(Actions.SETTLE),
+                    uint8(Actions.TAKE_ALL)
+                );
+            }
         } else {
             ps[0] = abi.encode(
                 IV4Router.ExactOutputSingleParams(
@@ -289,7 +397,7 @@ contract TradeGuardHandler {
 
     /// Valid round: oracle within +/-5% of the current pool price, age 0..maxAge.
     function setOracle(uint256 offsetSeed, uint256 ageSeed) external {
-        uint256 o = poolP18() * (9_500 + offsetSeed % 1_001) / 10_000;
+        uint256 o = poolP18() * (9_500 + offsetSeed % 1_001) / 10_000; // 3000e18 base if outside
         uint256 age = ageSeed % (e.maxAge + 1);
         uint256 ts = block.timestamp > age ? block.timestamp - age : 1;
         write(int256(o), 18, ts);

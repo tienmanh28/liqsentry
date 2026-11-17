@@ -19,7 +19,6 @@ import {ModifyLiquidityParams, SwapParams} from "@uniswap/v4-core/src/types/Pool
 import {IPriceOracle} from "./interfaces/IPriceOracle.sol";
 import {PriceMath} from "./libraries/PriceMath.sol";
 import {DeviationMath} from "./libraries/DeviationMath.sol";
-import {FeePolicy} from "./libraries/FeePolicy.sol";
 
 interface IERC20Decimals {
     function decimals() external view returns (uint8);
@@ -30,9 +29,12 @@ interface IERC20Decimals {
 ///           1. caller must be the PoolManager            (NotPoolManager)
 ///           2. the full PoolKey must be the configured one (UnsupportedPool)
 ///           3. the oracle must return a valid, fresh price  (adapter's typed errors, fail-closed)
-///           4. the pool spot must be inside the math domain  (PriceDomainUnsupported)
-///           5. outside maxDeviationBps only the initially-improving direction may trade
+///           4. outside maxDeviationBps only the initially-improving direction may trade
 ///              (WorseningSwapBlocked)
+///           5. a spot OUTSIDE the bounded math domain does not revert (TH-025 fix, option A):
+///              its deviation saturates (beyond every threshold), so only the improving
+///              direction trades, at the top fee tier; PriceDomainUnsupported only if the
+///              reference does not lie strictly on the inner side of the domain edge
 ///           6. the LP fee tier comes from the PRE-swap deviation and is returned with
 ///              OVERRIDE_FEE_FLAG on EVERY allowed path (a dynamic pool's stored fee is 0).
 /// @dev What this hook does NOT do (documented limits, Master Spec §6.8.5 / TH-021 / TH-049):
@@ -63,6 +65,9 @@ contract LiqSentryHook is IHooks {
     uint256 public immutable maxDeviationBps;
     /// @dev 10^(18 + wethDecimals - quoteDecimals), see PriceMath.scaleFor.
     uint256 public immutable priceScale;
+    /// @dev PriceMath.outsideBounds for this orientation (TH-025 saturation side certainty).
+    uint256 public immutable aboveFloor18;
+    uint256 public immutable belowScale;
 
     constructor(
         IPoolManager poolManager_,
@@ -92,9 +97,11 @@ contract LiqSentryHook is IHooks {
         tickSpacing = tickSpacing_;
         maxAge = maxAge_;
         maxDeviationBps = maxDeviationBps_;
-        priceScale = PriceMath.scaleFor(
+        uint256 scale = PriceMath.scaleFor(
             IERC20Decimals(weth_).decimals(), IERC20Decimals(quoteToken_).decimals()
         );
+        priceScale = scale;
+        (aboveFloor18, belowScale) = PriceMath.outsideBounds(weth_ < quoteToken_, scale);
         // The deployed address must encode EXACTLY beforeSwap (0x0080) in its low 14 bits;
         // any other permission bit (incl. return-delta flags) makes deployment revert.
         Hooks.validateHookPermissions(IHooks(address(this)), getHookPermissions());
@@ -139,14 +146,18 @@ contract LiqSentryHook is IHooks {
         // Fail-closed: any oracle problem reverts here, the swap does not happen.
         (uint256 o18,) = oracle.latestPrice18(maxAge);
         (uint160 sqrtPriceX96,,,) = poolManager.getSlot0(key.toId());
-        uint256 p18 = PriceMath.canonicalPrice18(sqrtPriceX96, wethIsCurrency0, priceScale);
+        // Never reverts on an out-of-domain spot (TH-025): saturated side + sentinel p18.
+        (PriceMath.Domain d, uint256 p18) =
+            PriceMath.canonicalPrice18Saturating(sqrtPriceX96, wethIsCurrency0, priceScale);
 
         bool decreases = DeviationMath.decreasesCanonical(wethIsCurrency0, params.zeroForOne);
-        if (!DeviationMath.swapAllowed(p18, o18, maxDeviationBps, decreases)) {
-            revert WorseningSwapBlocked(p18, o18);
+        (DeviationMath.Outcome outcome, uint24 lpFee) =
+            DeviationMath.decide(d, p18, o18, maxDeviationBps, decreases, aboveFloor18, belowScale);
+        if (outcome == DeviationMath.Outcome.Worsening) revert WorseningSwapBlocked(p18, o18);
+        if (outcome == DeviationMath.Outcome.SideUncertain) {
+            revert PriceMath.PriceDomainUnsupported(sqrtPriceX96);
         }
-
-        uint24 lpFee = FeePolicy.feeFor(DeviationMath.deviationBps(p18, o18));
+        // Single exit: every allowed path (inside or saturated) returns the flagged fee.
         return (
             IHooks.beforeSwap.selector,
             BeforeSwapDeltaLibrary.ZERO_DELTA,

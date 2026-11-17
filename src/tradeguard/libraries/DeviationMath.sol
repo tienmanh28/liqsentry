@@ -2,6 +2,7 @@
 pragma solidity 0.8.26;
 
 import {PriceMath} from "./PriceMath.sol";
+import {FeePolicy} from "./FeePolicy.sol";
 
 /// @title DeviationMath — pool-vs-oracle deviation and swap direction (Master Spec §6.8.2/§8.2.2)
 /// @notice Deviation D = |P18 - O18| * 10_000 / O18 basis points (exact rational).
@@ -64,5 +65,44 @@ library DeviationMath {
         returns (bool)
     {
         return withinLimit(p18, o18, maxBps) || isImproving(p18, o18, decreases);
+    }
+
+    /// @notice Outcome of the full TradeGuard price policy for one swap.
+    enum Outcome {
+        Allow,
+        Worsening, // blocked: outside M (or saturated) and the initial direction moves away from O
+        SideUncertain // out-of-domain spot, O18 not strictly on the inner side of the domain edge
+    }
+
+    /// @notice The hook's price policy in one place (pure, vector-testable).
+    /// @param d / p18 from PriceMath.canonicalPrice18Saturating (p18 is a sentinel when outside).
+    /// @param aboveFloor18, belowScale from PriceMath.outsideBounds for this orientation.
+    /// @return outcome Allow, Worsening or SideUncertain.
+    /// @return feePips LP fee for Allow (raw pips, no flag); 0 otherwise.
+    /// @dev Inside: policy A on exact P18 (unchanged). Outside (TH-025 fix, option A): the
+    ///      deviation SATURATES — it counts as beyond every threshold (guard M and fee tiers), so
+    ///      only the initially-improving direction may trade, at the top tier. The side is used
+    ///      only when it is certain: Above needs O18 < aboveFloor18, Below needs O18*2^64 >
+    ///      belowScale; otherwise SideUncertain (fail-closed; unreachable for a sane reference).
+    function decide(
+        PriceMath.Domain d,
+        uint256 p18,
+        uint256 o18,
+        uint256 maxBps,
+        bool decreases,
+        uint256 aboveFloor18,
+        uint256 belowScale
+    ) internal pure returns (Outcome outcome, uint24 feePips) {
+        if (d == PriceMath.Domain.Inside) {
+            if (!swapAllowed(p18, o18, maxBps, decreases)) return (Outcome.Worsening, 0);
+            return (Outcome.Allow, FeePolicy.feeFor(deviationBps(p18, o18)));
+        }
+        if (o18 == 0 || o18 > PriceMath.P_MAX) revert PriceOutOfDomain(p18, o18);
+        bool poolAbove = d == PriceMath.Domain.Above;
+        bool certain = poolAbove ? o18 < aboveFloor18 : (o18 << 64) > belowScale;
+        if (!certain) return (Outcome.SideUncertain, 0);
+        // pool above O: improving iff P decreases; pool below O: improving iff P increases.
+        if (poolAbove != decreases) return (Outcome.Worsening, 0);
+        return (Outcome.Allow, FeePolicy.FEE_HIGH);
     }
 }

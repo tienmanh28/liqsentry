@@ -71,6 +71,61 @@ def improving(p18, o18, decreases):
     return (p18 > o18 and decreases) or (p18 < o18 and not decreases)
 
 
+# ------------------------------------------------------------------ TH-025 saturation (p4-09)
+# Derived from the DEFINITIONS only (exact rationals), not from PriceMath/DeviationMath code:
+#   inside  <=> MIN <= S <= CAP and 1 <= floor(P*1e18) <= P_MAX
+#   outside -> side = below/above by comparing the exact P with the exact P of an interior point;
+#              the side is "certain" iff EVERY attainable out-of-domain price on that side lies
+#              strictly beyond O; then only the swap moving P toward O is allowed (top fee tier).
+# Outcome codes: 0 allow, 1 worsening (blocked), 2 side uncertain (fail-closed).
+S_EDGE = S_CAP + 1  # = 2^128, the first S beyond the cap
+
+
+def exact_p(s, weth_is_c0, d_weth, d_quote):
+    raw = (Fraction(s) / Q96) ** 2
+    d0, d1 = (d_weth, d_quote) if weth_is_c0 else (d_quote, d_weth)
+    h = raw * Fraction(10) ** (d0 - d1)
+    return h if weth_is_c0 else 1 / h
+
+
+def domain_side(s, c0, dw, dq):
+    """('inside', p18) or ('below'|'above', None)."""
+    p18 = canonical_p18(s, c0, dw, dq)
+    if p18 is not None:
+        return 'inside', p18
+    ref = exact_p(2**96, c0, dw, dq)  # interior point for 18/6 (checked in generate())
+    return ('below' if exact_p(s, c0, dw, dq) < ref else 'above'), None
+
+
+def side_certain(side, o18, c0, dw, dq):
+    o = Fraction(o18, 10**18)
+    if side == 'below':
+        # out-of-domain below prices: floor(P*1e18) == 0 (all P < 1e-18) and, when P falls with S
+        # (WETH = c1), every S >= 2^128 whose largest price is attained at S = 2^128.
+        ok = o >= Fraction(1, 10**18)
+        if not c0:
+            ok = ok and exact_p(S_EDGE, c0, dw, dq) < o
+        return ok
+    # above: floor(P*1e18) >= P_MAX+1, and when P rises with S (WETH = c0) every S >= 2^128.
+    ok = Fraction(P_MAX + 1, 10**18) > o
+    if c0:
+        ok = ok and exact_p(S_EDGE, c0, dw, dq) > o
+    return ok
+
+
+def decision(s, c0, dw, dq, o18, decreases, m_bps):
+    side, p18 = domain_side(s, c0, dw, dq)
+    if side == 'inside':
+        within = abs(p18 - o18) * 10_000 <= m_bps * o18
+        if not (within or improving(p18, o18, decreases)):
+            return side, p18, 1, 0
+        return side, p18, 0, fee_pips(p18, o18)
+    if not side_certain(side, o18, c0, dw, dq):
+        return side, p18, 2, 0
+    toward = (side == 'above') == decreases
+    return side, p18, (0 if toward else 1), (6000 if toward else 0)
+
+
 # ------------------------------------------------------------------ vectors
 
 # (sqrtPriceX96, wethIsC0, wethDecimals, quoteDecimals)
@@ -156,6 +211,28 @@ DEV_CASES += [
 ]
 
 
+MIN_SQRT_PLUS_1 = MIN_SQRT_PRICE + 1
+MAX_SQRT_MINUS_1 = 1461446703485210103287273052203988822378723970342 - 1
+EDGE_C0 = 2**64 * 10**30          # exact P(2^128)*1e18 for WETH = c0, 18/6
+EDGE_C1_FLOOR = 10**30 // 2**64   # floor of P(2^128)*1e18 for WETH = c1, 18/6
+DECISION_S = {
+    True: [MIN_SQRT_PLUS_1, 79228162514264337593543950336 // 10**15, S_CAP, S_EDGE,
+           MAX_SQRT_MINUS_1, 4339505179874779489431522],
+    False: [MIN_SQRT_PLUS_1, S_CAP, S_EDGE, MAX_SQRT_MINUS_1,
+            1446501726624926496477173928747177],
+}
+DECISION_O = {
+    True: [O, 1, P_MAX, EDGE_C0 - 1, EDGE_C0, EDGE_C0 + 1],
+    False: [O, 1, P_MAX, EDGE_C1_FLOOR, EDGE_C1_FLOOR + 1],
+}
+DECISION_CASES = [
+    (s_, c0_, o_, dec_)
+    for c0_ in (True, False) for s_ in DECISION_S[c0_] for o_ in DECISION_O[c0_]
+    for dec_ in (True, False)
+]
+SIDE_CODE = {'below': 0, 'inside': 1, 'above': 2}
+
+
 def sol_bool(b):
     return "true" if b else "false"
 
@@ -197,6 +274,17 @@ def generate():
     w("        bool improvingIfIncreases;")
     w("    }")
     w("")
+    w("    struct DecisionCase {")
+    w("        uint160 sqrtPriceX96;")
+    w("        bool wethIsCurrency0;")
+    w("        uint256 o18;")
+    w("        bool decreases;")
+    w("        uint8 side;")
+    w("        uint256 p18;")
+    w("        uint8 outcome;")
+    w("        uint24 feePips;")
+    w("    }")
+    w("")
     w("    function priceCases() internal pure returns (PriceCase[] memory c) {")
     w(f"        c = new PriceCase[]({len(PRICE_CASES)});")
     for i, (s, c0, dw, dq) in enumerate(PRICE_CASES):
@@ -228,6 +316,21 @@ def generate():
             f"{sol_bool(improving(p, o, True))}, {sol_bool(improving(p, o, False))});"
         )
     w("    }")
+    w("")
+    w("    /// TH-025 saturation decisions, WETH 18 / quote 6, M = 200 bps.")
+    w("    function decisionCases() internal pure returns (DecisionCase[] memory c) {")
+    w(f"        c = new DecisionCase[]({len(DECISION_CASES)});")
+    for c0_ in (True, False):
+        if domain_side(2**96, c0_, 18, 6)[0] != 'inside':
+            raise SystemExit("reference interior point is not inside the domain")
+    for i, (s_, c0_, o_, dec_) in enumerate(DECISION_CASES):
+        side, p18, outcome, fee = decision(s_, c0_, 18, 6, o_, dec_, 200)
+        sent = p18 if side == 'inside' else (0 if side == 'below' else 2**256 - 1)
+        w(
+            f"        c[{i}] = DecisionCase({s_}, {sol_bool(c0_)}, {o_}, {sol_bool(dec_)}, "
+            f"{SIDE_CODE[side]}, {sent}, {outcome}, {fee});"
+        )
+    w("    }")
     w("}")
     w("// forgefmt: disable-end")
     return "\n".join(out) + "\n"
@@ -242,7 +345,7 @@ def main():
         with open(target, "w") as f:
             f.write(text)
         print(f"wrote {target}: {len(PRICE_CASES)} price, {len(ORACLE_CASES)} oracle, "
-              f"{len(DEV_CASES)} deviation vectors")
+              f"{len(DEV_CASES)} deviation, {len(DECISION_CASES)} decision vectors")
     elif "--check" in sys.argv:
         with open(target) as f:
             if f.read() != text:

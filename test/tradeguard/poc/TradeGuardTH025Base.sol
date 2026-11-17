@@ -7,33 +7,24 @@ import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
 import {ERC20} from "solmate/src/tokens/ERC20.sol";
 
 interface PocVm {
-    function envOr(string calldata name, bool defaultValue) external view returns (bool);
-    function skip(bool skipTest) external;
     function snapshotState() external returns (uint256);
     function revertToState(uint256) external returns (bool);
 }
 
-/// P4-08 — TH-025 proof-of-concept base (review finding F-01, 2026-11-17).
+/// P4-08 — TH-025 proof-of-concept base (review finding F-01, 2026-11-17); regression since p4-09.
 ///
-/// THESE TESTS ASSERT THE INTENDED (FIXED) BEHAVIOUR, so they FAIL on the unfixed hook: a single
-/// allowed swap that reaches V4Router's MIN+1 / MAX-1 price limit leaves the pool outside
-/// PriceMath's bounded domain, and every later swap (also the one that moves the price back toward
-/// the oracle) reverts PriceDomainUnsupported. They are SKIPPED unless TG_POC=true, so the default
-/// `forge test` / verify.sh stays green:
-///     TG_POC=true forge test --match-path 'test/tradeguard/poc/*'
-///
-/// Intended behaviour (Owner decision 17/11/2026, option A): out-of-domain spot = saturated
-/// deviation; the swap whose initial direction moves P toward the oracle is allowed at the top fee
-/// tier, the other direction reverts WorseningSwapBlocked(p18Sentinel, o18).
+/// History: in p4-08 these tests asserted the INTENDED behaviour and FAILED on the unfixed hook (a
+/// single allowed swap that reaches V4Router's MIN+1 / MAX-1 price limit left the pool outside
+/// PriceMath's bounded domain, and every later swap, also the one moving the price back toward the
+/// oracle, reverted PriceDomainUnsupported). They were skipped unless TG_POC=true. p4-09 fixed the
+/// hook (Owner decision 17/11/2026, option A): an out-of-domain spot has a saturated deviation; the
+/// swap whose initial direction moves P toward the oracle is allowed at the top fee tier, the other
+/// direction reverts WorseningSwapBlocked(p18Sentinel, o18). The skip gate is removed.
 abstract contract TradeGuardTH025Base is TradeGuardLPFixture {
     PocVm private constant POC = PocVm(address(uint160(uint256(keccak256("hevm cheat code")))));
     /// canonical P below / above the representable domain (reported in WorseningSwapBlocked)
     uint256 internal constant P18_BELOW = 0;
     uint256 internal constant P18_ABOVE = type(uint256).max;
-
-    function pocOnly() internal {
-        if (!POC.envOr("TG_POC", false)) POC.skip(true);
-    }
 
     /// Lean PosM mint (no post-checks; mintChecked's inlined checks hit stack-too-deep under viaIR).
     function mintLp(Market memory m, uint128 l) internal returns (uint256 id) {

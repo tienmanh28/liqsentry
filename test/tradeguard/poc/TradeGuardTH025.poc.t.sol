@@ -4,15 +4,13 @@ pragma solidity 0.8.26;
 import {TradeGuardTH025Base} from "./TradeGuardTH025Base.sol";
 
 /// P4-08 PoC (a): empty pool. Between initialize and the first mint anyone pushes the spot to the
-/// router's limit for 1 wei and 0 tokens. Skipped unless TG_POC=true (see TradeGuardTH025Base).
+/// router's limit for 1 wei and 0 tokens. Regression since p4-09 (see TradeGuardTH025Base).
 contract TradeGuardTH025EmptyPoolPoC is TradeGuardTH025Base {
     function test_PoC_TH025_emptyPool_oneWeiPush_thenRecoverable_wethIs0() public {
-        pocOnly();
         _case(true);
     }
 
     function test_PoC_TH025_emptyPool_oneWeiPush_thenRecoverable_wethIs1() public {
-        pocOnly();
         _case(false);
     }
 
@@ -34,12 +32,10 @@ contract TradeGuardTH025EmptyPoolPoC is TradeGuardTH025Base {
 /// P4-08 PoC (a'): the last LP exits (never blocked, by design) and the pool is empty again.
 contract TradeGuardTH025LastLpPoC is TradeGuardTH025Base {
     function test_PoC_TH025_lastLpExit_oneWeiPush_thenRecoverable_wethIs0() public {
-        pocOnly();
         _case(true);
     }
 
     function test_PoC_TH025_lastLpExit_oneWeiPush_thenRecoverable_wethIs1() public {
-        pocOnly();
         _case(false);
     }
 
@@ -62,12 +58,10 @@ contract TradeGuardTH025LastLpPoC is TradeGuardTH025Base {
 /// router's MIN+1/MAX-1 limit. Hypothesis: afterwards every swap reverts (both token orders).
 contract TradeGuardTH025NarrowRangePoC is TradeGuardTH025Base {
     function test_PoC_TH025_narrowRange_largeSellCrossesRange_thenRecoverable_wethIs0() public {
-        pocOnly();
         _case(true);
     }
 
     function test_PoC_TH025_narrowRange_largeSellCrossesRange_thenRecoverable_wethIs1() public {
-        pocOnly();
         _case(false);
     }
 
@@ -91,12 +85,10 @@ contract TradeGuardTH025NarrowRangePoC is TradeGuardTH025Base {
 /// burn. Net cost measured at the oracle price (fees are paid to the attacker's own position).
 contract TradeGuardTH025AttackerIsLpPoC is TradeGuardTH025Base {
     function test_PoC_TH025_attackerIsSoleLp_nearZeroCost_thenRecoverable_wethIs0() public {
-        pocOnly();
         _case(true);
     }
 
     function test_PoC_TH025_attackerIsSoleLp_nearZeroCost_thenRecoverable_wethIs1() public {
-        pocOnly();
         _case(false);
     }
 

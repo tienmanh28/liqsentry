@@ -14,6 +14,8 @@ import {ERC20} from "solmate/src/tokens/ERC20.sol";
 ///   (c) while the ghost oracle round is invalid, no swap on the hooked pool succeeds;
 ///   (d) a reverted swap changes no balance or pool state, and reverts with the modeled reason;
 ///   (e) LP exits (decrease + collect) never fail, including while the oracle is invalid.
+/// p4-09: the handler can push the spot out of the bounded domain (TH-025); (a), (c), (d) then
+/// also cover the saturated policy (model in TradeGuardHandler.predictOutside).
 interface TGAggregateVm {
     function setEnv(string calldata name, string calldata value) external;
     function envOr(string calldata name, uint256 defaultValue) external view returns (uint256);
@@ -74,7 +76,7 @@ abstract contract TradeGuardInvariantBase is TradeGuardLPFixture {
     }
 
     function targetSelectors() public view returns (FuzzSelector[] memory t) {
-        bytes4[] memory s = new bytes4[](7);
+        bytes4[] memory s = new bytes4[](8);
         s[0] = h.swap.selector;
         s[1] = h.swap.selector; // swaps weighted x3
         s[2] = h.swap.selector;
@@ -82,6 +84,7 @@ abstract contract TradeGuardInvariantBase is TradeGuardLPFixture {
         s[4] = h.breakOracle.selector;
         s[5] = h.warp.selector;
         s[6] = h.lpExit.selector;
+        s[7] = h.pushToLimit.selector; // p4-09: TH-025 out-of-domain spot
         t = new FuzzSelector[](1);
         t[0] = FuzzSelector(address(h), s);
     }
@@ -91,7 +94,7 @@ abstract contract TradeGuardInvariantBase is TradeGuardLPFixture {
     // COVERAGE_GATE_RUNS runs are aggregated, every outcome class must have occurred at least
     // once in handler calls; otherwise the campaign proves nothing about that class and fails.
     uint256 internal constant COVERAGE_GATE_RUNS = 32;
-    uint256 private constant NC = 9;
+    uint256 private constant NC = 11;
 
     function counters() internal view returns (string[NC] memory n, uint256[NC] memory v) {
         n = [
@@ -103,7 +106,9 @@ abstract contract TradeGuardInvariantBase is TradeGuardLPFixture {
             "executed fee 60 bps",
             "swap attempted while oracle invalid",
             "LP exit",
-            "LP exit while oracle invalid"
+            "LP exit while oracle invalid",
+            "pushed out of domain (TH-025)",
+            "swap ok while out of domain (saturated, toward oracle)"
         ];
         v = [
             h.swapsOk(),
@@ -114,7 +119,9 @@ abstract contract TradeGuardInvariantBase is TradeGuardLPFixture {
             h.fee60(),
             h.swapsWhileOracleInvalid(),
             h.lpExits(),
-            h.lpExitsWhileOracleInvalid()
+            h.lpExitsWhileOracleInvalid(),
+            h.pushesToLimit(),
+            h.swapsOkOutsideDomain()
         ];
     }
 
