@@ -35,7 +35,7 @@ contract TradeGuardSaturationHookTest is TradeGuardTH025Base {
             "above: buying WETH (P up) is worsening"
         );
         fund(stranger, 1 ether, 0);
-        eq(swapIn(m, stranger, true, 1e15), 6000, "above: selling WETH allowed at 60 bps");
+        eq(swapIn(m, stranger, true, 1e15), 1000, "above: selling WETH allowed at 10 bps (F-02)");
     }
 
     function test_saturated_above_sellAllowed_buyBlocked_wethIs0() public {
@@ -63,7 +63,7 @@ contract TradeGuardSaturationHookTest is TradeGuardTH025Base {
         );
         setOracle18(true, EDGE_C0 - 1);
         fund(stranger, 1 ether, 0);
-        eq(swapIn(m, stranger, true, 1e15), 6000, "O18 == aboveFloor - 1: certain, allowed");
+        eq(swapIn(m, stranger, true, 1e15), 1000, "O18 == aboveFloor - 1: certain, allowed");
     }
 
     /// WETH = c1, spot below the domain (sell to MAX-1): certain only while O18 > 1e30 / 2^64.
@@ -84,6 +84,6 @@ contract TradeGuardSaturationHookTest is TradeGuardTH025Base {
         );
         setOracle18(false, EDGE_C1 + 1);
         fund(stranger, 0, 1e6);
-        eq(swapIn(m, stranger, false, 1e3), 6000, "O18 just above: certain, buy allowed");
+        eq(swapIn(m, stranger, false, 1e3), 1000, "O18 just above: certain, buy allowed");
     }
 }

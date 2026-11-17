@@ -79,9 +79,10 @@ library DeviationMath {
     /// @param aboveFloor18, belowScale from PriceMath.outsideBounds for this orientation.
     /// @return outcome Allow, Worsening or SideUncertain.
     /// @return feePips LP fee for Allow (raw pips, no flag); 0 otherwise.
-    /// @dev Inside: policy A on exact P18 (unchanged). Outside (TH-025 fix, option A): the
+    /// @dev Inside: policy A guard on exact P18; fee by FeePolicy.feeForSwap (F-02: improving
+    ///      pays 10 bps, otherwise the deviation tier). Outside (TH-025 fix, option A): the
     ///      deviation SATURATES — it counts as beyond every threshold (guard M and fee tiers), so
-    ///      only the initially-improving direction may trade, at the top tier. The side is used
+    ///      only the initially-improving direction may trade, at the improving fee. The side is used
     ///      only when it is certain: Above needs O18 < aboveFloor18, Below needs O18*2^64 >
     ///      belowScale; otherwise SideUncertain (fail-closed; unreachable for a sane reference).
     function decide(
@@ -94,8 +95,9 @@ library DeviationMath {
         uint256 belowScale
     ) internal pure returns (Outcome outcome, uint24 feePips) {
         if (d == PriceMath.Domain.Inside) {
-            if (!swapAllowed(p18, o18, maxBps, decreases)) return (Outcome.Worsening, 0);
-            return (Outcome.Allow, FeePolicy.feeFor(deviationBps(p18, o18)));
+            bool improving = isImproving(p18, o18, decreases);
+            if (!(improving || withinLimit(p18, o18, maxBps))) return (Outcome.Worsening, 0);
+            return (Outcome.Allow, FeePolicy.feeForSwap(deviationBps(p18, o18), improving));
         }
         if (o18 == 0 || o18 > PriceMath.P_MAX) revert PriceOutOfDomain(p18, o18);
         bool poolAbove = d == PriceMath.Domain.Above;
@@ -103,6 +105,7 @@ library DeviationMath {
         if (!certain) return (Outcome.SideUncertain, 0);
         // pool above O: improving iff P decreases; pool below O: improving iff P increases.
         if (poolAbove != decreases) return (Outcome.Worsening, 0);
-        return (Outcome.Allow, FeePolicy.FEE_HIGH);
+        // Saturated deviation is beyond every tier, but the only allowed swap is improving.
+        return (Outcome.Allow, FeePolicy.feeForSwap(type(uint256).max, true));
     }
 }

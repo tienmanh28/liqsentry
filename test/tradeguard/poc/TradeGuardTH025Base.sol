@@ -124,7 +124,7 @@ abstract contract TradeGuardTH025Base is TradeGuardLPFixture {
         );
         fund(other, 0, 1_000_000e6);
         uint24 fee = swapIn(m, other, false, 1_000e6);
-        eq(fee, 6000, string.concat(what, ": recovery buy executes at 60 bps"));
+        eq(fee, 1000, string.concat(what, ": recovery buy executes at 10 bps (F-02)"));
         (, int24 tick,,) = reader.getSlot0(m.id);
         check(tick >= m.lower && tick <= m.upper, string.concat(what, ": spot back in LP range"));
     }

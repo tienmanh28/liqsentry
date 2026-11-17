@@ -10,8 +10,10 @@ Written separately from the Solidity libraries: it works on exact rationals
     P18                 = floor(P * 10^18);  domain: MIN_SQRT_PRICE <= S <= 2^128-1, 1 <= P18 <= 2^192-1
     O18                 = answer * 10^(18 - d),  d <= 18,  1 <= O18 <= 2^192-1
     D (bps, rational)   = |P18 - O18| / O18 * 10^4; deviationBps = ceil(D)
-    fee pips            = 1000 if D <= 50, 3000 if D <= 200, else 6000
+    tier pips           = 1000 if D <= 50, 3000 if D <= 200, else 6000      (ADR-0003 table)
     improving           = (P18 > O18 and swap decreases P) or (P18 < O18 and swap increases P)
+    swap fee (F-02)     = 1000 if improving (any deviation, also a saturated out-of-domain spot),
+                          else the tier; a worsening swap beyond M is blocked (no fee)
 
 Usage:
     python3 -I tradeguard_reference.py           # print the generated Solidity vector file
@@ -71,12 +73,19 @@ def improving(p18, o18, decreases):
     return (p18 > o18 and decreases) or (p18 < o18 and not decreases)
 
 
+def swap_fee_pips(p18, o18, decreases):
+    """F-02 (p4-13): a swap whose first wei moves P toward O pays the lowest tier; every other
+    allowed swap pays the deviation tier. Equality P18 == O18 is not improving (tier = 1000)."""
+    return 1000 if improving(p18, o18, decreases) else fee_pips(p18, o18)
+
+
 # ------------------------------------------------------------------ TH-025 saturation (p4-09)
 # Derived from the DEFINITIONS only (exact rationals), not from PriceMath/DeviationMath code:
 #   inside  <=> MIN <= S <= CAP and 1 <= floor(P*1e18) <= P_MAX
 #   outside -> side = below/above by comparing the exact P with the exact P of an interior point;
 #              the side is "certain" iff EVERY attainable out-of-domain price on that side lies
-#              strictly beyond O; then only the swap moving P toward O is allowed (top fee tier).
+#              strictly beyond O; then only the swap moving P toward O is allowed (F-02: lowest
+#              fee, 1000 pips, like every improving swap).
 # Outcome codes: 0 allow, 1 worsening (blocked), 2 side uncertain (fail-closed).
 S_EDGE = S_CAP + 1  # = 2^128, the first S beyond the cap
 
@@ -119,11 +128,11 @@ def decision(s, c0, dw, dq, o18, decreases, m_bps):
         within = abs(p18 - o18) * 10_000 <= m_bps * o18
         if not (within or improving(p18, o18, decreases)):
             return side, p18, 1, 0
-        return side, p18, 0, fee_pips(p18, o18)
+        return side, p18, 0, swap_fee_pips(p18, o18, decreases)
     if not side_certain(side, o18, c0, dw, dq):
         return side, p18, 2, 0
     toward = (side == 'above') == decreases
-    return side, p18, (0 if toward else 1), (6000 if toward else 0)
+    return side, p18, (0 if toward else 1), (1000 if toward else 0)
 
 
 # ------------------------------------------------------------------ vectors
@@ -353,6 +362,8 @@ def generate():
     w("        bool within200;")
     w("        bool improvingIfDecreases;")
     w("        bool improvingIfIncreases;")
+    w("        uint24 swapFeeIfDecreases;")
+    w("        uint24 swapFeeIfIncreases;")
     w("    }")
     w("")
     w("    struct DecisionCase {")
@@ -406,7 +417,8 @@ def generate():
         w(
             f"        c[{i}] = DevCase({p}, {o}, {ceil_bps(p, o)}, {fee_pips(p, o)}, "
             f"{sol_bool(d <= 50)}, {sol_bool(d <= 200)}, "
-            f"{sol_bool(improving(p, o, True))}, {sol_bool(improving(p, o, False))});"
+            f"{sol_bool(improving(p, o, True))}, {sol_bool(improving(p, o, False))}, "
+            f"{swap_fee_pips(p, o, True)}, {swap_fee_pips(p, o, False)});"
         )
     w("    }")
     w("")

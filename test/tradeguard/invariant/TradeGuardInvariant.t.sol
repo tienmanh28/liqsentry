@@ -9,13 +9,16 @@ import {ERC20} from "solmate/src/tokens/ERC20.sol";
 
 /// P4-04 stateful invariants over ONE hooked pool (official PoolManager + PositionManager +
 /// UniversalRouter + Permit2). A wide LP backstop (+/-60000 ticks) keeps every swap fillable.
-///   (a) every executed fee (PoolManager Swap event) is 10/30/60 bps AND equals the ghost model;
+///   (a) every executed fee (PoolManager Swap event) is 10/30/60 bps AND equals the ghost model
+///       (p4-13 F-02: improving swaps pay 10 bps at any deviation);
 ///   (b) the hook never holds tokens or ETH;
 ///   (c) while the ghost oracle round is invalid, no swap on the hooked pool succeeds;
 ///   (d) a reverted swap changes no balance or pool state, and reverts with the modeled reason;
 ///   (e) LP exits (decrease + collect) never fail, including while the oracle is invalid.
 /// p4-09: the handler can push the spot out of the bounded domain (TH-025); (a), (c), (d) then
 /// also cover the saturated policy (model in TradeGuardHandler.predictOutside).
+///   (f) p4-13: an exact-out swap bucketed as "unfillable" (V4ExactOutputUnfilled) is one the REAL
+///       hook allows at the modeled fee — the bucket never hides a guard or oracle block.
 interface TGAggregateVm {
     function setEnv(string calldata name, string calldata value) external;
     function envOr(string calldata name, uint256 defaultValue) external view returns (uint256);
@@ -76,7 +79,7 @@ abstract contract TradeGuardInvariantBase is TradeGuardLPFixture {
     }
 
     function targetSelectors() public view returns (FuzzSelector[] memory t) {
-        bytes4[] memory s = new bytes4[](8);
+        bytes4[] memory s = new bytes4[](9);
         s[0] = h.swap.selector;
         s[1] = h.swap.selector; // swaps weighted x3
         s[2] = h.swap.selector;
@@ -85,6 +88,7 @@ abstract contract TradeGuardInvariantBase is TradeGuardLPFixture {
         s[5] = h.warp.selector;
         s[6] = h.lpExit.selector;
         s[7] = h.pushToLimit.selector; // p4-09: TH-025 out-of-domain spot
+        s[8] = h.swapUnfillable.selector; // p4-13: exact-out that can never be filled
         t = new FuzzSelector[](1);
         t[0] = FuzzSelector(address(h), s);
     }
@@ -94,7 +98,7 @@ abstract contract TradeGuardInvariantBase is TradeGuardLPFixture {
     // COVERAGE_GATE_RUNS runs are aggregated, every outcome class must have occurred at least
     // once in handler calls; otherwise the campaign proves nothing about that class and fails.
     uint256 internal constant COVERAGE_GATE_RUNS = 32;
-    uint256 private constant NC = 11;
+    uint256 private constant NC = 12;
 
     function counters() internal view returns (string[NC] memory n, uint256[NC] memory v) {
         n = [
@@ -103,12 +107,13 @@ abstract contract TradeGuardInvariantBase is TradeGuardLPFixture {
             "swap blocked by invalid oracle",
             "executed fee 10 bps",
             "executed fee 30 bps",
-            "executed fee 60 bps",
+            "improving swap ok beyond M / saturated at 10 bps (F-02)",
             "swap attempted while oracle invalid",
             "LP exit",
             "LP exit while oracle invalid",
             "pushed out of domain (TH-025)",
-            "swap ok while out of domain (saturated, toward oracle)"
+            "swap ok while out of domain (saturated, toward oracle)",
+            "exact-out unfillable (real hook verified: allowed)"
         ];
         v = [
             h.swapsOk(),
@@ -116,12 +121,13 @@ abstract contract TradeGuardInvariantBase is TradeGuardLPFixture {
             h.swapsOracleBlocked(),
             h.fee10(),
             h.fee30(),
-            h.fee60(),
+            h.improvingOutsideMOk(),
             h.swapsWhileOracleInvalid(),
             h.lpExits(),
             h.lpExitsWhileOracleInvalid(),
             h.pushesToLimit(),
-            h.swapsOkOutsideDomain()
+            h.swapsOkOutsideDomain(),
+            h.swapsUnfillable()
         ];
     }
 
@@ -162,6 +168,11 @@ abstract contract TradeGuardInvariantBase is TradeGuardLPFixture {
     function invariant_d_revertedSwapIsAtomicWithModeledReason() public view {
         eq(h.revertChangedState(), 0, "(d) reverted swap changed state");
         eq(h.revertModelMismatch(), 0, "(d) revert reason != model");
+    }
+
+    function invariant_f_unfillableNeverHidesAHookBlock() public view {
+        eq(h.unfillableHookBlocked(), 0, "(f) 'unfillable' swap is one the real hook blocks");
+        eq(h.unfillableHookFeeMismatch(), 0, "(f) 'unfillable' swap: real hook fee != model");
     }
 
     function invariant_e_lpExitNeverBlocked() public view {

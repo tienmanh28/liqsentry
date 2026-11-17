@@ -282,7 +282,8 @@ contract LiqSentryHookTest is TradeGuardFixture {
     // ============================================================ fee tiers (executed)
 
     /// Pool placed `tenths/10` bps ABOVE the oracle by choosing the oracle price; both directions
-    /// inside M=200 are allowed and pay the tier of the PRE-swap deviation.
+    /// inside M=200 are allowed. F-02: the worsening one pays the tier of the PRE-swap deviation
+    /// (`expected`), the improving one (moves P toward O) pays 10 bps.
     function _tierCase(
         bool wethIs0,
         bool above_,
@@ -294,11 +295,15 @@ contract LiqSentryHookTest is TradeGuardFixture {
         Market memory m = hooked(wethIs0);
         uint256 p = poolP18(m);
         // above: p = o*num/den  => o = p*den/num ;  rounding chosen by caller via num/den order
-        setOracle18(wethIs0, above_ ? oracleAt(p, num, den, true) : oracleAt(p, den, num, false));
+        uint256 o = above_ ? oracleAt(p, num, den, true) : oracleAt(p, den, num, false);
+        setOracle18(wethIs0, o);
         for (uint256 d; d < 2; ++d) {
+            bool sellWeth = d == 0;
+            // selling WETH lowers P: improving iff P is above O (buying: iff P is below O)
+            bool improving = sellWeth ? p > o : p < o;
             uint256 snap = vmSnapshot();
-            SwapResult memory r = routerSwap(m, d == 0, true, amountFor(d == 0, true));
-            eq(r.fee, expected, what);
+            SwapResult memory r = routerSwap(m, sellWeth, true, amountFor(sellWeth, true));
+            eq(r.fee, improving ? 1000 : expected, what);
             vmRevertTo(snap);
         }
     }
@@ -324,11 +329,16 @@ contract LiqSentryHookTest is TradeGuardFixture {
             // pool ABOVE oracle by 50 bps: |p-o|*1e4 <= 50*o  <=>  o >= p*1e4/10050
             uint256 oIn = oracleAt(p, 10_050, 10_000, true); // smallest o still within 50
             setOracle18(w0, oIn);
+            // Pool above O: buying WETH raises P further (worsening) -> pays the tier;
+            // selling WETH is improving -> 10 bps on both sides of the edge (F-02).
             uint256 snap = vmSnapshot();
-            eq(routerSwap(m, true, true, WETH_AMT).fee, 1000, "<= 50 bps -> 10 bps");
+            eq(routerSwap(m, false, true, USDC_AMT).fee, 1000, "<= 50 bps -> 10 bps");
             vmRevertTo(snap);
             setOracle18(w0, oIn - 1); // one unit lower oracle => deviation just above 50
-            eq(routerSwap(m, true, true, WETH_AMT).fee, 3000, "50 bps + 1 unit -> 30 bps");
+            uint256 snap2 = vmSnapshot();
+            eq(routerSwap(m, false, true, USDC_AMT).fee, 3000, "50 bps + 1 unit -> 30 bps");
+            vmRevertTo(snap2);
+            eq(routerSwap(m, true, true, WETH_AMT).fee, 1000, "50 bps + 1 unit, improving: 10");
             vmRevertTo(snap);
         }
     }
@@ -355,8 +365,8 @@ contract LiqSentryHookTest is TradeGuardFixture {
             );
             eq(
                 routerSwap(m, true, true, WETH_AMT).fee,
-                6000,
-                "200 bps + 1 unit: improving pays 60 bps"
+                1000,
+                "200 bps + 1 unit: improving pays 10 bps (F-02)"
             );
             vmRevertTo(snap);
         }
@@ -364,7 +374,7 @@ contract LiqSentryHookTest is TradeGuardFixture {
 
     // ============================================================ guard outside M: full matrix
 
-    /// Pool 300 bps ABOVE oracle: only selling WETH (P down) is allowed, at 60 bps; buying is
+    /// Pool 300 bps ABOVE oracle: only selling WETH (P down) is allowed, at 10 bps (F-02); buying is
     /// blocked with the exact pre-state prices. Then 300 bps BELOW: mirror image.
     function test_guardOutsideLimit_matrix_ordersDirectionsModes() public {
         for (uint256 i; i < 8; ++i) {
@@ -379,7 +389,7 @@ contract LiqSentryHookTest is TradeGuardFixture {
             bool improvingWethIn = poolHigh; // selling WETH lowers P
             SwapResult memory r =
                 routerSwap(m, improvingWethIn, exactIn, amountFor(improvingWethIn, exactIn));
-            eq(r.fee, 6000, "improving allowed at 60 bps");
+            eq(r.fee, 1000, "improving allowed at 10 bps (F-02)");
             check(poolHigh ? r.p18After < p : r.p18After > p, "moved toward oracle");
             vmRevertTo(snap);
             expectSwapRevert(

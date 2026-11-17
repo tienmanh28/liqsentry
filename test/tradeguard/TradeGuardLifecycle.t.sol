@@ -186,8 +186,10 @@ contract TradeGuardLifecycleTest is TradeGuardLPFixture {
         bool improving = wethIn ? p > o : p < o; // selling WETH lowers canonical P
         if (within || improving) {
             uint24 fee = hookedSwap(m, wethIn, wethIn ? 0.01 ether : 30e6);
-            uint24 expected =
-                delta * 10_000 <= 50 * o ? 1000 : (delta * 10_000 <= 200 * o ? 3000 : 6000);
+            // F-02: improving pays 10 bps at any deviation, otherwise the deviation tier.
+            uint24 expected = improving
+                ? 1000
+                : (delta * 10_000 <= 50 * o ? 1000 : (delta * 10_000 <= 200 * o ? 3000 : 6000));
             eq(fee, expected, "executed fee = model tier");
         } else {
             expectSwapRevert(

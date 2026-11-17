@@ -85,6 +85,17 @@ contract TradeGuardMathTest is TGAssert {
             tgEqBool(DeviationMath.withinLimit(p, o, 200), c[i].within200, "within 200");
             tgEqBool(DeviationMath.isImproving(p, o, true), c[i].improvingIfDecreases, "dec");
             tgEqBool(DeviationMath.isImproving(p, o, false), c[i].improvingIfIncreases, "inc");
+            uint256 dv = DeviationMath.deviationBps(p, o);
+            tgEq(
+                FeePolicy.feeForSwap(dv, DeviationMath.isImproving(p, o, true)),
+                c[i].swapFeeIfDecreases,
+                "F-02 swap fee (decreasing)"
+            );
+            tgEq(
+                FeePolicy.feeForSwap(dv, DeviationMath.isImproving(p, o, false)),
+                c[i].swapFeeIfIncreases,
+                "F-02 swap fee (increasing)"
+            );
         }
     }
 
@@ -378,6 +389,23 @@ contract TradeGuardMathTest is TGAssert {
         bool in50 = DeviationMath.withinLimit(p, o, 50);
         bool in200 = DeviationMath.withinLimit(p, o, 200);
         tgEq(f, in50 ? 1000 : (in200 ? 3000 : 6000), "tier by cross-products");
+    }
+
+    /// F-02: an improving swap pays 10 bps at every deviation; a non-improving one pays the tier.
+    function testFuzz_feeForSwap_improvingAlwaysLowest_otherwiseTier(uint256 p, uint256 o)
+        public
+        pure
+    {
+        p = bound(p, 1, P_MAX);
+        o = bound(o, 1, P_MAX);
+        uint256 dv = DeviationMath.deviationBps(p, o);
+        for (uint256 k; k < 2; ++k) {
+            bool dec = k == 0;
+            bool imp = DeviationMath.isImproving(p, o, dec);
+            uint24 f = FeePolicy.feeForSwap(dv, imp);
+            tgEq(f, imp ? 1000 : FeePolicy.feeFor(dv), "improving -> 10 bps, else tier");
+            tgCheck(f <= FeePolicy.feeFor(dv), "direction never raises the fee above the tier");
+        }
     }
 
     /// Outside M exactly one direction is allowed; inside M both are; never "both blocked".

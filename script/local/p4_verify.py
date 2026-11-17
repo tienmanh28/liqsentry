@@ -7,7 +7,7 @@ private key / mnemonic is read, printed or stored) and checks each mined receipt
 
   pool created AND first liquidity minted in ONE setup transaction (p4-10, TH-025: the receipt must
   hold Initialize then ModifyLiquidity of the hooked pool and the PosM mint) -> swap at oracle (fee 10 bps) -> oracle moved so the pool is 300 bps ABOVE it ->
-  worsening swap (MINED_REVERTED, WorseningSwapBlocked) -> improving swap (fee 60 bps) ->
+  worsening swap (MINED_REVERTED, WorseningSwapBlocked) -> improving swap (fee 10 bps, F-02) ->
   time travel past maxAge -> swap (MINED_REVERTED, StaleOraclePrice) -> decrease -> collect ->
   burn, all three succeeding while the oracle is stale.
 
@@ -261,7 +261,7 @@ def main():
     rep["oracleMoved"] = v.set_oracle(o)
     inner = selector("WorseningSwapBlocked(uint256,uint256)") + word(p) + word(o)
     rep["worseningBlocked"] = v.swap_reverted(False, 150 * 10**6, v.wrapped(inner), "buy WETH while pool above oracle")
-    rep["improvingAllowed"] = v.swap_ok(True, 5 * 10**16, 6000, "sell WETH while pool above oracle")
+    rep["improvingAllowed"] = v.swap_ok(True, 5 * 10**16, 1000, "sell WETH while pool above oracle (F-02: 10 bps)")
 
     # Stale oracle: move time past maxAge (the round written above is now > 3600 s old).
     node.rpc("evm_increaseTime", [MAX_AGE + 1])

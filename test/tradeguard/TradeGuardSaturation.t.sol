@@ -17,7 +17,7 @@ contract SaturationHarness {
 ///  1. 122 decision vectors from the exact-rational Python reference (domain side, certainty,
 ///     direction, fee) — the reference derives everything from definitions, not from this code;
 ///  2. fuzz: the strict and saturating price functions agree inside, strict reverts exactly outside;
-///  3. fuzz: outside the domain with a certain side, exactly ONE direction is allowed (60 bps).
+///  3. fuzz: outside the domain with a certain side, exactly ONE direction is allowed (F-02: improving fee, 10 bps).
 contract TradeGuardSaturationTest is TGAssert {
     uint256 private constant SCALE = 1e30;
     uint256 private constant P_MAX = type(uint192).max;
@@ -89,6 +89,6 @@ contract TradeGuardSaturationTest is TGAssert {
         bool allowInc = b == DeviationMath.Outcome.Allow;
         tgCheck(allowDec != allowInc, "exactly one direction allowed");
         tgCheck(allowDec == (d == PriceMath.Domain.Above), "allowed direction moves P toward O");
-        tgEq(allowDec ? fa : fb, 6000, "saturated swap pays the top tier");
+        tgEq(allowDec ? fa : fb, 1000, "saturated (improving) swap pays the improving fee");
     }
 }

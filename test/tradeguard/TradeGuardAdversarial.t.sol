@@ -65,7 +65,7 @@ contract TradeGuardAdversarialTest is TradeGuardFixture {
             uint24 fee = swapAs(user, m, true, 20 ether, 0);
             uint256 p1 = poolP18(m);
             uint256 dAfter = devCeil(p1, o);
-            eq(fee, 6000, "allowed as improving, pays the >200 bps tier");
+            eq(fee, 1000, "allowed as improving, pays 10 bps (F-02)");
             check(p1 < o, "crossed the oracle to the other side");
             check(dAfter > MAX_DEV, "post-swap deviation exceeds M");
             check(dAfter > dBefore, "post-swap deviation is LARGER than before");
@@ -122,11 +122,12 @@ contract TradeGuardAdversarialTest is TradeGuardFixture {
 
     /// Victim buys WETH with 3000 MockUSDC. Honest pre-state (pool == oracle): 10 bps.
     /// Attacker front-runs by selling 1.8 WETH (within M, pays 10 bps), pushing P ~100 bps below
-    /// the oracle; the victim's buy is now "improving" but pays the 30 bps tier. Attacker then
-    /// buys back. Numbers are emitted; the attacker (not an LP) LOSES money in this fixture, and the
-    /// victim's extra fee goes to LPs. If the attacker IS the LP, part of that loss comes back as
-    /// fees — not modeled here (TH-024 stays OPEN; no profitability claim either way).
-    function test_ADV_P4_02_feeTierManipulation_frontRunRaisesVictimFee_withNumbers() public {
+    /// the oracle. Under policy A the victim's (improving) buy paid the 30 bps tier; under F-02
+    /// (p4-13) an improving swap pays 10 bps, so this front-run no longer raises the victim's fee.
+    /// Attacker then buys back. Numbers are emitted; the attacker (not an LP) LOSES money in this
+    /// fixture. If the attacker IS the LP, part of that loss comes back as fees — not modeled here
+    /// (TH-024 stays OPEN; no profitability claim either way).
+    function test_ADV_P4_02_feeTierManipulation_improvingVictimKeeps10bps_withNumbers() public {
         Market memory m = hooked(true);
         address attacker = stranger;
         fund(attacker, 100 ether, 0);
@@ -145,17 +146,59 @@ contract TradeGuardAdversarialTest is TradeGuardFixture {
         uint256 dMid = devCeil(poolP18(m), o);
         check(dMid > 50 && dMid <= MAX_DEV, "front-run lands in the 30 bps tier, inside M");
         uint24 victimFee = swapAs(user, m, false, victimIn, 0);
-        eq(victimFee, 3000, "victim now pays 30 bps (3x)");
+        eq(victimFee, 1000, "improving victim keeps 10 bps (F-02; was 30 under policy A)");
         uint256 got = m.usdc.balanceOf(attacker) - aUsdc0;
         uint24 f3 = swapAs(attacker, m, false, got, 0); // back-run with the proceeds
         uint256 aValue1 = valueAt(attacker, m.usdc, o);
 
-        uint256 victimExtraFee = victimIn * (3000 - 1000) / 1e6; // MockUSDC raw
         emit log_named_int("feeManip.attackerFrontRunFeePips", int256(uint256(f1)));
         emit log_named_int("feeManip.attackerBackRunFeePips", int256(uint256(f3)));
-        emit log_named_int("feeManip.victimExtraFeeUsdcRaw", int256(victimExtraFee));
         emit log_named_int("feeManip.attackerNetUsdcRawAtOracle", int256(aValue1) - int256(aValue0));
         check(aValue1 < aValue0, "non-LP attacker pays more than nothing for the manipulation");
+    }
+
+    /// F-02 residual tier gaming (measurement, no profit/loss claim — ADR-0003 economics OPEN):
+    /// the victim trades in the attacker's direction (sells WETH), i.e. WORSENING, so the front-run
+    /// lifts the victim from 10 to 30 bps; the attacker's back-run (buy WETH) is improving and pays
+    /// only 10 bps under F-02. This is a classic same-direction sandwich: the emitted attacker P&L
+    /// can be POSITIVE. `backRunTierPipsUnderA` is the fee the same back-run would have paid under
+    /// policy A (the tier of its pre-state), i.e. the part of the margin F-02 adds.
+    function test_ADV_P4_02c_F02_sameDirectionVictim_paysTier_attackerBackRunAt10bps_numbers()
+        public
+    {
+        Market memory m = hooked(true);
+        address attacker = stranger;
+        fund(attacker, 100 ether, 0);
+        uint256 o = poolP18(m);
+        setOracle18(true, o);
+
+        uint256 aValue0 = valueAt(attacker, m.usdc, o);
+        uint256 aUsdc0 = m.usdc.balanceOf(attacker);
+        uint24 f1 = swapAs(attacker, m, true, 1.8 ether, 0); // front-run (sell WETH)
+        uint256 dMid = devCeil(poolP18(m), o);
+        check(dMid > 50 && dMid <= MAX_DEV, "front-run lands in the 30 bps tier, inside M");
+        uint256 victimWethIn = 1 ether;
+        uint24 victimFee = swapAs(user, m, true, victimWethIn, 0);
+        eq(victimFee, 3000, "worsening victim (sells WETH too) pays 30 bps (3x)");
+        uint256 dBack = devCeil(poolP18(m), o);
+        uint256 got = m.usdc.balanceOf(attacker) - aUsdc0;
+        uint24 f3 = swapAs(attacker, m, false, got, 0); // back-run (buy WETH) = improving
+        eq(f3, 1000, "improving back-run pays 10 bps under F-02");
+        uint256 aValue1 = valueAt(attacker, m.usdc, o);
+        uint256 tierA = dBack <= 50 ? 1000 : (dBack <= 200 ? 3000 : 6000);
+
+        emit log_named_int("feeManip2.attackerFrontRunFeePips", int256(uint256(f1)));
+        emit log_named_int("feeManip2.victimFeePips", int256(uint256(victimFee)));
+        emit log_named_int("feeManip2.backRunDevBps", int256(dBack));
+        emit log_named_int("feeManip2.backRunTierPipsUnderA", int256(tierA));
+        emit log_named_int("feeManip2.backRunUsdcRawIn", int256(got));
+        emit log_named_int("feeManip2.backRunFeeSavedVsA_UsdcRaw", int256(got * (tierA - f3) / 1e6));
+        emit log_named_int(
+            "feeManip2.victimExtraFeeWethRaw", int256(victimWethIn * (victimFee - 1000) / 1e6)
+        );
+        emit log_named_int(
+            "feeManip2.attackerNetUsdcRawAtOracle", int256(aValue1) - int256(aValue0)
+        );
     }
 
     /// One-direction DoS: pushing the spot just beyond M below the oracle blocks every further
@@ -256,7 +299,11 @@ contract TradeGuardAdversarialTest is TradeGuardFixture {
             (bool zfoSell,,) = currencies(m, true);
             eq(zfoSell ? 1 : 0, m.wethIs0 ? 1 : 0, "sell-WETH zeroForOne flips with order");
             uint256 snap = SnapVm3(address(vm)).snapshotState();
-            eq(swapAs(user, m, true, 0.01 ether, 0), 6000, "sell WETH allowed in both orders");
+            eq(
+                swapAs(user, m, true, 0.01 ether, 0),
+                1000,
+                "sell WETH allowed in both orders (10 bps)"
+            );
             check(SnapVm3(address(vm)).revertToState(snap), "revert");
             expectSwapRevert(
                 m,

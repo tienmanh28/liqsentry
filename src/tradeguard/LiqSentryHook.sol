@@ -33,10 +33,11 @@ interface IERC20Decimals {
 ///              (WorseningSwapBlocked)
 ///           5. a spot OUTSIDE the bounded math domain does not revert (TH-025 fix, option A):
 ///              its deviation saturates (beyond every threshold), so only the improving
-///              direction trades, at the top fee tier; PriceDomainUnsupported only if the
+///              direction trades (improving fee, 10 bps); PriceDomainUnsupported only if the
 ///              reference does not lie strictly on the inner side of the domain edge
-///           6. the LP fee tier comes from the PRE-swap deviation and is returned with
-///              OVERRIDE_FEE_FLAG on EVERY allowed path (a dynamic pool's stored fee is 0).
+///           6. the LP fee comes from the PRE-swap state (F-02: an initially-improving swap pays
+///              10 bps at any deviation, any other allowed swap the deviation tier) and is
+///              returned with OVERRIDE_FEE_FLAG on EVERY allowed path (stored fee is 0).
 /// @dev What this hook does NOT do (documented limits, Master Spec §6.8.5 / TH-021 / TH-049):
 ///      - it never sees the post-swap price, so a large "improving" swap may overshoot the oracle;
 ///      - it does not gate initialize / add / remove liquidity / donate: LP exits never depend on

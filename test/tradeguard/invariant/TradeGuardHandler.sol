@@ -4,6 +4,10 @@ pragma solidity 0.8.26;
 import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
 import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
 import {Hooks} from "@uniswap/v4-core/src/libraries/Hooks.sol";
+import {LPFeeLibrary} from "@uniswap/v4-core/src/libraries/LPFeeLibrary.sol";
+import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
+import {SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
+import {BeforeSwapDelta} from "@uniswap/v4-core/src/types/BeforeSwapDelta.sol";
 import {CustomRevert} from "@uniswap/v4-core/src/libraries/CustomRevert.sol";
 import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
 import {SafeCast} from "@uniswap/v4-core/src/libraries/SafeCast.sol";
@@ -58,7 +62,14 @@ interface TGHandlerVm {
 ///
 /// p4-09 (TH-025 fix): the pool can be pushed OUT of PriceMath's bounded domain (`pushToLimit`). The
 /// model then classifies the spot itself (FixturePrice + the S cap, independent of PriceMath) and
-/// predicts the saturated policy: only the swap moving P toward the oracle executes, at 60 bps.
+/// predicts the saturated policy: only the swap moving P toward the oracle executes.
+///
+/// p4-13 (F-02): an initially-improving swap pays 10 bps at ANY deviation (inside beyond M, or
+/// saturated); every other allowed swap pays the deviation tier. `swapsUnfillable` counts ONLY a
+/// V4ExactOutputUnfilled revert of an exact-out swap the model predicted ALLOWED; each such swap is
+/// re-checked against the REAL hook (beforeSwap pranked as the PoolManager on the unchanged
+/// pre-state): if the hook would block it, or would charge another fee, a violation counter grows,
+/// so the unfillable bucket can never hide a swap the hook actually blocks.
 ///
 /// Counters back the invariants (a)-(d); a model mismatch is counted, not reverted, so the
 /// invariant that owns it is the one that fails.
@@ -108,6 +119,7 @@ contract TradeGuardHandler {
     uint256 public pushesToLimit;
     uint256 public swapsOkOutsideDomain;
     uint256 public swapsUnfillable; // exact-out the core could not fill (V4Router: V4ExactOutputUnfilled)
+    uint256 public improvingOutsideMOk; // F-02: executed improving swap while beyond M / saturated
     uint256 public fee10;
     uint256 public fee30;
     uint256 public fee60;
@@ -118,6 +130,8 @@ contract TradeGuardHandler {
     uint256 public revertChangedState; // (d)
     uint256 public revertModelMismatch; // wrong reason
     uint256 public successWhenModelBlocked;
+    uint256 public unfillableHookBlocked; // real hook reverts on a swap bucketed as unfillable
+    uint256 public unfillableHookFeeMismatch; // real hook fee != model fee for that swap
     uint256 public lpExitFailed;
 
     constructor(Env memory env, int256 answer, uint8 decimals, uint256 updatedAt) {
@@ -194,7 +208,40 @@ contract TradeGuardHandler {
             return
                 (wrap(abi.encodeWithSelector(LiqSentryHook.WorseningSwapBlocked.selector, p, o)), 0);
         }
+        // F-02: improving -> 10 bps at any deviation; otherwise the deviation tier.
+        if (improving) return ("", 1000);
         fee = delta * 10_000 <= 50 * o ? 1000 : (delta * 10_000 <= 200 * o ? 3000 : 6000);
+    }
+
+    /// Model: the swap is allowed only because it is improving (beyond M, or saturated outside).
+    function improvingBeyondM(bool wethIn) public view returns (bool) {
+        if (oracleError().length != 0) return false;
+        (uint8 side, uint256 p) = classify();
+        uint256 o = uint256(gAnswer);
+        if (side != 1) return wethIn == (side == 2);
+        uint256 delta = p > o ? p - o : o - p;
+        return delta * 10_000 > e.maxDev * o && (wethIn ? p > o : p < o);
+    }
+
+    /// The REAL hook's verdict on this swap in the current state (pranked as the PoolManager).
+    function hookVerdict(bool wethIn, bool exactIn, uint256 amount)
+        private
+        returns (bool allowed, uint24 fee)
+    {
+        bool zfo = wethIn == e.wethIs0;
+        SwapParams memory sp = SwapParams({
+            zeroForOne: zfo,
+            amountSpecified: exactIn ? -int256(amount) : int256(amount),
+            sqrtPriceLimitX96: zfo ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1
+        });
+        vm.prank(address(e.manager));
+        try e.hook.beforeSwap(address(e.router), e.key, sp, "") returns (
+            bytes4, BeforeSwapDelta, uint24 f
+        ) {
+            return (true, f & ~LPFeeLibrary.OVERRIDE_FEE_FLAG);
+        } catch {
+            return (false, 0);
+        }
     }
 
     /// Out of domain: the side is certain iff every out-of-domain canonical price on that side is
@@ -215,7 +262,7 @@ contract TradeGuardHandler {
             return (wrap(abi.encodeWithSelector(PriceMath.PriceDomainUnsupported.selector, sp)), 0);
         }
         // selling WETH lowers P: toward O when the spot is above it
-        if (wethIn == (side == 2)) return ("", 6000);
+        if (wethIn == (side == 2)) return ("", 1000); // F-02: improving fee
         uint256 sentinel = side == 2 ? type(uint256).max : 0;
         return
             (
@@ -256,6 +303,17 @@ contract TradeGuardHandler {
         execSwap(wethIn, exactIn, amount, exactIn);
     }
 
+    /// p4-13: an exact-out request larger than everything the PoolManager holds of the output
+    /// token can never be filled (V4Router.sol:147 V4ExactOutputUnfilled) — when the guard allows
+    /// it. Exercises the `swapsUnfillable` bucket and its real-hook re-check (invariant f).
+    function swapUnfillable(uint256 dirSeed) external {
+        bool wethIn = dirSeed % 2 == 0;
+        ERC20 tout = wethIn ? e.usdc : e.weth;
+        uint256 amount = tout.balanceOf(address(e.manager)) + 1;
+        if (amount > type(uint128).max) return;
+        execSwap(wethIn, false, amount, false);
+    }
+
     /// TH-025: one huge exact-in swap that exhausts the LP backstop and stops at the router's
     /// MIN+1 / MAX-1 limit, leaving the spot outside the bounded domain (if the guard allows it).
     function pushToLimit(uint256 dirSeed) external {
@@ -278,6 +336,7 @@ contract TradeGuardHandler {
 
     function execSwap(bool wethIn, bool exactIn, uint256 amount, bool settleAll) private {
         (bytes memory expectedRevert, uint24 expectedFee) = predict(wethIn);
+        bool improvingOutside = improvingBeyondM(wethIn);
         bool oracleInvalid = oracleError().length != 0;
         if (oracleInvalid) swapsWhileOracleInvalid++;
         (uint8 side,) = classify();
@@ -297,14 +356,22 @@ contract TradeGuardHandler {
             if (expectedRevert.length != 0) successWhenModelBlocked++;
             else if (fee != expectedFee) feeModelMismatch++;
             if (side != 1) swapsOkOutsideDomain++;
+            if (improvingOutside && fee == 1000) improvingOutsideMOk++;
             swapsOk++;
         } else {
             if (fingerprint() != before) revertChangedState++;
             bool unfillable = expectedRevert.length == 0 && !exactIn && ret.length >= 4
                 && bytes4(ret) == IV4Router.V4ExactOutputUnfilled.selector;
-            if (unfillable) swapsUnfillable++;
-            else if (keccak256(ret) != keccak256(expectedRevert)) revertModelMismatch++;
-            if (unfillable) return;
+            if (unfillable) {
+                swapsUnfillable++;
+                // Independent of the model: the pre-state is unchanged (fingerprint), so the real
+                // hook must ALLOW this exact swap at the modeled fee.
+                (bool hookAllows, uint24 hookFee) = hookVerdict(wethIn, exactIn, amount);
+                if (!hookAllows) unfillableHookBlocked++;
+                else if (hookFee != expectedFee) unfillableHookFeeMismatch++;
+                return;
+            }
+            if (keccak256(ret) != keccak256(expectedRevert)) revertModelMismatch++;
             if (oracleInvalid) swapsOracleBlocked++;
             else swapsGuardBlocked++;
         }
