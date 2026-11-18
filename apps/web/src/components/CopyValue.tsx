@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { usePrefs } from '../i18n/PrefsContext.tsx';
-import { clipMiddle } from './format.ts';
+import { clipMiddle } from '../lib/format.ts';
 
 /**
  * A long value (calldata, hash) shown as head…tail with a "Copy" button that copies the FULL value.

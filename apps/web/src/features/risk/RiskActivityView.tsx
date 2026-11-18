@@ -1,12 +1,12 @@
-import type { RiskFlag } from '../../../../packages/sdk/src/index.ts';
-import type { Shared } from '../App.tsx';
-import type { ActivityEntry } from '../app/executor.ts';
-import { sortSignals } from '../app/riskSignals.ts';
-import { usePrefs } from '../i18n/PrefsContext.tsx';
-import { Term } from './Term.tsx';
-import { Card } from './ui.tsx';
-import { ActivityTable } from './risk/ActivityTable.tsx';
-import { SignalCard } from './risk/SignalCard.tsx';
+import type { RiskFlag } from '../../../../../packages/sdk/src/index.ts';
+import type { Shared } from '../../App.tsx';
+import type { ActivityEntry } from '../../app/executor.ts';
+import { sortSignals } from '../../app/riskSignals.ts';
+import { usePrefs } from '../../i18n/PrefsContext.tsx';
+import { Term } from '../../components/Term.tsx';
+import { Card } from '../../components/ui.tsx';
+import { ActivityTable } from './ActivityTable.tsx';
+import { SignalCard } from './SignalCard.tsx';
 
 /**
  * Risk & Activity page (Master Spec §3.M). Signals are facts read from the chain/SDK with source and

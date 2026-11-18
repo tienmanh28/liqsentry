@@ -1,8 +1,8 @@
 import type { ActivityEntry } from '../../app/executor.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
-import { CopyValue } from '../CopyValue.tsx';
-import { Term } from '../Term.tsx';
-import { Badge } from '../ui.tsx';
+import { CopyValue } from '../../components/CopyValue.tsx';
+import { Term } from '../../components/Term.tsx';
+import { Badge } from '../../components/ui.tsx';
 import { activityKindKey, activityStateKey } from './riskText.ts';
 
 const TONE = (state: ActivityEntry['state']) => (state === 'CONFIRMED' ? 'ok' : state === 'UNKNOWN' ? 'warn' : 'bad');

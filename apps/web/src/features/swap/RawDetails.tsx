@@ -3,8 +3,8 @@ import type { QuoteResult } from '../../../../../packages/sdk/src/index.ts';
 import type { RuntimeConfig } from '../../config/runtime.ts';
 import { DEFAULT_TTL_SECONDS } from '../../app/swap.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
-import { Term } from '../Term.tsx';
-import { CopyValue } from '../CopyValue.tsx';
+import { Term } from '../../components/Term.tsx';
+import { CopyValue } from '../../components/CopyValue.tsx';
 import type { SwapPreview } from './useSwapQuote.ts';
 
 export function RawDetails(props: { cfg: RuntimeConfig; quote: QuoteResult; preview: SwapPreview | undefined; account: Address | undefined }) {

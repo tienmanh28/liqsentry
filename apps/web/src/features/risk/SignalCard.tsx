@@ -1,7 +1,7 @@
 import type { RiskFlag } from '../../../../../packages/sdk/src/index.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
-import { Term } from '../Term.tsx';
-import { Badge } from '../ui.tsx';
+import { Term } from '../../components/Term.tsx';
+import { Badge } from '../../components/ui.tsx';
 import { confidenceKey, riskKey, severityKey } from './riskText.ts';
 
 const TONE = { HIGH: 'bad', WARNING: 'warn', INFO: 'info' } as const;

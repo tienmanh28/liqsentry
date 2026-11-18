@@ -1,8 +1,8 @@
 import { zeroAddress } from 'viem';
 import { tokenOf, type PoolConfig, type RuntimeConfig } from '../../config/runtime.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
-import { Card, Row, short } from '../ui.tsx';
-import { Term } from '../Term.tsx';
+import { Card, Row, short } from '../../components/ui.tsx';
+import { Term } from '../../components/Term.tsx';
 
 export function PoolInfo({ cfg, pool }: { cfg: RuntimeConfig; pool: PoolConfig }) {
   const { mode, t } = usePrefs();

@@ -1,8 +1,8 @@
 import { zeroAddress } from 'viem';
 import type { PoolConfig } from '../../config/runtime.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
-import { Badge, Card } from '../ui.tsx';
-import { Term } from '../Term.tsx';
+import { Badge, Card } from '../../components/ui.tsx';
+import { Term } from '../../components/Term.tsx';
 
 /** Placeholder only: the devstack pools have no hook, so nothing about TradeGuard is shown or simulated. */
 export function GuardPanel({ pool }: { pool: PoolConfig }) {

@@ -4,7 +4,7 @@ import { getAddress, keccak256, type Address } from 'viem';
 import { parseRuntimeConfig } from '../src/config/runtime.ts';
 import { planSwap } from '../src/app/swap.ts';
 import { browserStore, loadPrefs, savePrefs, type KeyValueStore, type Prefs } from '../src/i18n/prefs.ts';
-import { fmt, fmtCeil } from '../src/components/format.ts';
+import { fmt, fmtCeil } from '../src/lib/format.ts';
 import {
   CONNECT_TIMEOUT_MS,
   WalletTimeoutError,

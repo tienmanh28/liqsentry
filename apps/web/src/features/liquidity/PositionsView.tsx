@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { asIndexClient } from '../lib/indexClient.ts';
-import { sdkErrorText, errorText } from '../lib/errors.ts';
-import type { Shared } from '../App.tsx';
-import { createIndex, loadPortfolio, type PortfolioView } from '../app/positions.ts';
-import { usePrefs } from '../i18n/PrefsContext.tsx';
-import { Term } from './Term.tsx';
-import { Card, TxStatus } from './ui.tsx';
-import { MintForm } from './liquidity/MintForm.tsx';
-import { PositionItem } from './liquidity/PositionItem.tsx';
-import type { Act } from './liquidity/types.ts';
+import { asIndexClient } from '../../lib/indexClient.ts';
+import { sdkErrorText, errorText } from '../../lib/errors.ts';
+import type { Shared } from '../../App.tsx';
+import { createIndex, loadPortfolio, type PortfolioView } from '../../app/positions.ts';
+import { usePrefs } from '../../i18n/PrefsContext.tsx';
+import { Term } from '../../components/Term.tsx';
+import { Card, TxStatus } from '../../components/ui.tsx';
+import { MintForm } from './MintForm.tsx';
+import { PositionItem } from './PositionItem.tsx';
+import type { Act } from './types.ts';
 
 /**
  * Liquidity page (Master Spec §3.M, FR-009..011). The display mode and language only change labels,

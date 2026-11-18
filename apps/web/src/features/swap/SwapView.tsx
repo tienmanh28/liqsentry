@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
 import { formatUnits, type Address } from 'viem';
-import { errorText } from '../lib/errors.ts';
-import type { Shared } from '../App.tsx';
-import { tokenOf, type PoolConfig } from '../config/runtime.ts';
-import { DEFAULT_TTL_SECONDS, parseSlippage, parseTokenAmount, planSwap } from '../app/swap.ts';
-import { usePrefs } from '../i18n/PrefsContext.tsx';
-import { translateParseError } from '../i18n/strings.ts';
-import { Badge, Card, Row, TxStatus, fmt, fmtCeil, short } from './ui.tsx';
-import { Term } from './Term.tsx';
-import { useSwapQuote } from './swap/useSwapQuote.ts';
-import { RawDetails } from './swap/RawDetails.tsx';
-import { PoolInfo } from './swap/PoolInfo.tsx';
-import { GuardPanel } from './swap/GuardPanel.tsx';
+import { errorText } from '../../lib/errors.ts';
+import type { Shared } from '../../App.tsx';
+import { tokenOf, type PoolConfig } from '../../config/runtime.ts';
+import { DEFAULT_TTL_SECONDS, parseSlippage, parseTokenAmount, planSwap } from '../../app/swap.ts';
+import { usePrefs } from '../../i18n/PrefsContext.tsx';
+import { translateParseError } from '../../i18n/strings.ts';
+import { Badge, Card, Row, TxStatus, fmt, fmtCeil, short } from '../../components/ui.tsx';
+import { Term } from '../../components/Term.tsx';
+import { useSwapQuote } from './useSwapQuote.ts';
+import { RawDetails } from './RawDetails.tsx';
+import { PoolInfo } from './PoolInfo.tsx';
+import { GuardPanel } from './GuardPanel.tsx';
 
 /**
  * Swap page (Master Spec §3.M). The display mode and language only change labels, explanations

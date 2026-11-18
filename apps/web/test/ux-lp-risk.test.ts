@@ -7,8 +7,8 @@ import { parseRuntimeConfig } from '../src/config/runtime.ts';
 import { planMint } from '../src/app/positions.ts';
 import { fmtApprox, lpActions, rangeBarModel, rangeSide, tickToPrice } from '../src/app/lpView.ts';
 import { sortSignals } from '../src/app/riskSignals.ts';
-import { clipMiddle } from '../src/components/format.ts';
-import { activityKindKey, activityStateKey, confidenceKey, riskKey, severityKey } from '../src/components/risk/riskText.ts';
+import { clipMiddle } from '../src/lib/format.ts';
+import { activityKindKey, activityStateKey, confidenceKey, riskKey, severityKey } from '../src/features/risk/riskText.ts';
 import { isGlossaryKey } from '../src/i18n/glossary.ts';
 import { STRINGS } from '../src/i18n/strings.ts';
 import { browserStore, loadPrefs, savePrefs, type KeyValueStore, type Prefs } from '../src/i18n/prefs.ts';
@@ -120,7 +120,7 @@ test('collect / remove / burn are enabled from wallet + busy + liquidity only (n
       }
   const lp = readFileSync(join(SRC, 'app', 'lpView.ts'), 'utf8');
   assert.doesNotMatch(lp, /^import /m, 'lpView.ts must stay pure (no imports)');
-  const item = readFileSync(join(SRC, 'components', 'liquidity', 'PositionItem.tsx'), 'utf8');
+  const item = readFileSync(join(SRC, 'features', 'liquidity', 'PositionItem.tsx'), 'utf8');
   for (const k of ['collect', 'decrease', 'increase', 'burn']) assert.match(item, new RegExp(`disabled=\\{!can\\.${k}\\}`), `${k} button gated by lpActions only`);
   const code = item.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   assert.doesNotMatch(code, /guard|oracle/i, 'the position card never reads guard/oracle state');
