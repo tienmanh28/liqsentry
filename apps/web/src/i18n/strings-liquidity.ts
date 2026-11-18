@@ -110,13 +110,13 @@ export const LIQUIDITY_STRINGS = {
   },
   'mint.max': { vi: 'Tối đa {symbol} muốn gửi', en: 'Max {symbol}' },
   'mint.note': {
-    vi: 'Liquidity là mức lớn nhất mà ngân sách của bạn cho phép quanh giá hiện tại; hợp đồng có thể lấy thêm tới +0,5% (slippage) so với lượng gửi đã tính. NFT được mint về tài khoản đang kết nối.',
-    en: 'Liquidity is the largest amount your budgets allow around the current price; the contract may pull up to +0.5% slippage above the computed deposit. The NFT is minted to your connected account.',
+    vi: 'Liquidity là mức lớn nhất mà ngân sách của bạn cho phép quanh giá hiện tại; hợp đồng có thể lấy thêm tới +{slip}% (slippage) so với lượng gửi đã tính. NFT được mint về tài khoản đang kết nối.',
+    en: 'Liquidity is the largest amount your budgets allow around the current price; the contract may pull up to +{slip}% slippage above the computed deposit. The NFT is minted to your connected account.',
   },
   'mint.submit': { vi: 'Xem lại & mở vị thế', en: 'Review & mint' },
   'mint.summary': {
-    vi: 'Bạn gửi tối đa {max0} {t0} và {max1} {t1} vào khoảng giá ≈ {lower} – {upper} {unit} (giá hiện tại ≈ {current}). Bạn nhận 1 LP NFT; giao dịch hết hạn sau {minutes} phút kể từ lúc bấm.',
-    en: 'You deposit at most {max0} {t0} and {max1} {t1} into the price range ≈ {lower} – {upper} {unit} (current price ≈ {current}). You receive 1 LP NFT; the transaction expires {minutes} minutes after you press the button.',
+    vi: 'Bạn gửi tối đa {max0} {t0} và {max1} {t1} (slippage {slip}%) vào khoảng giá ≈ {lower} – {upper} {unit} (giá hiện tại ≈ {current}). Bạn nhận 1 LP NFT; giao dịch hết hạn sau {minutes} phút kể từ lúc bấm.',
+    en: 'You deposit at most {max0} {t0} and {max1} {t1} (slippage {slip}%) into the price range ≈ {lower} – {upper} {unit} (current price ≈ {current}). You receive 1 LP NFT; the transaction expires {minutes} minutes after you press the button.',
   },
   'mint.step2': { vi: 'Mint: tạo vị thế và nhận LP NFT', en: 'Mint: create the position and receive the LP NFT' },
   'mint.steps.why': {

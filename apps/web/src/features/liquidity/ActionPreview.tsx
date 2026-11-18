@@ -24,10 +24,12 @@ type Props = {
   /** False while the inputs of the action are not valid yet. */
   inputsOk: boolean;
   deps: readonly unknown[];
+  /** Slippage shown in the summary, e.g. "0.5" (display only; the value reaches the plan via `build`). */
+  slipPct: string;
 };
 
 /** Collapsible calldata preview for increase / decrease / collect / burn (FR-009..011). */
-export function ActionPreview({ s, kind, id, t0, t1, build, inputsOk, deps }: Props) {
+export function ActionPreview({ s, kind, id, t0, t1, build, inputsOk, deps, slipPct }: Props) {
   const { mode, t } = usePrefs();
   const easy = mode === 'easy';
   const [open, setOpen] = useState(false);
@@ -63,6 +65,7 @@ export function ActionPreview({ s, kind, id, t0, t1, build, inputsOk, deps }: Pr
                 s0: t0.symbol,
                 a1: isMax ? fmtCeil(ok.info.amount1, t1.decimals) : fmt(ok.info.amount1, t1.decimals),
                 s1: t1.symbol,
+                slip: slipPct,
                 minutes: Number(DEFAULT_TTL_SECONDS / 60n),
               })}
             </p>

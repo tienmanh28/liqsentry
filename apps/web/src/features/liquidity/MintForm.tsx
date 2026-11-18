@@ -12,6 +12,7 @@ import { CopyValue } from '../../components/CopyValue.tsx';
 import { Term } from '../../components/Term.tsx';
 import { Card, fmtCeil } from '../../components/ui.tsx';
 import { RangeBar } from './RangeBar.tsx';
+import type { LpSlippage } from '../../lib/slippage.ts';
 import { parseOrThrow } from '../../lib/amounts.ts';
 import { asIndexClient } from '../../lib/indexClient.ts';
 import { useMintPreview } from './useMintPreview.ts';
@@ -29,7 +30,7 @@ const PRESETS = [
  * Mint form (FR-009). The read-only preview is built by the SAME planMint used on submit; submit
  * rebuilds the plan at the latest block exactly as before, so the display mode cannot change it.
  */
-export function MintForm({ s, act }: { s: Shared; act: Act }) {
+export function MintForm({ s, act, slip }: { s: Shared; act: Act; slip: LpSlippage }) {
   const { cfg } = s;
   const { mode, lang, t } = usePrefs();
   const easy = mode === 'easy';
@@ -48,9 +49,9 @@ export function MintForm({ s, act }: { s: Shared; act: Act }) {
   const range: RangePreset | CustomTicks | undefined = preset === 'CUSTOM' ? customTicks : preset;
   const p0 = b0.trim() === '' ? undefined : parseTokenAmount(b0, t0.decimals);
   const p1 = b1.trim() === '' ? undefined : parseTokenAmount(b1, t1.decimals);
-  const inputsOk = range !== undefined && (p0 !== undefined || p1 !== undefined) && p0?.ok !== false && p1?.ok !== false;
+  const inputsOk = range !== undefined && slip.ok && (p0 !== undefined || p1 !== undefined) && p0?.ok !== false && p1?.ok !== false;
 
-  const preview = useMintPreview({ s, pool, preset: range ?? 'MEDIUM', p0, p1, inputsOk, deps: [poolIdx, preset, customTicks?.tickLower, customTicks?.tickUpper, b0, b1] });
+  const preview = useMintPreview({ s, pool, preset: range ?? 'MEDIUM', p0, p1, inputsOk, slippageBps: slip.ok ? slip.bps : 50n, deps: [poolIdx, preset, customTicks?.tickLower, customTicks?.tickUpper, b0, b1, slip.ok ? slip.bps : 0n] });
 
   const ok = preview !== undefined && preview !== 'loading' && 'plans' in preview ? preview : undefined;
   const price = (tick: number) => fmtApprox(tickToPrice(tick, t0.decimals, t1.decimals));
@@ -105,7 +106,7 @@ export function MintForm({ s, act }: { s: Shared; act: Act }) {
           {translateParseError(lang, p1.error)}
         </div>
       )}
-      <p className="fine">{t('mint.note')}</p>
+      <p className="fine">{t('mint.note', { slip: slip.ok ? slip.pct : '—' })}</p>
 
       {!inputsOk && <p className="hint">{t('mint.preview.hint')}</p>}
       {inputsOk && account === undefined && <p className="fine">{t('swap.raw.unavailable', { reason: t('swap.raw.needWallet') })}</p>}
@@ -126,6 +127,7 @@ export function MintForm({ s, act }: { s: Shared; act: Act }) {
                 t1: t1.symbol,
                 lower: price(ok.info.tickLower),
                 upper: price(ok.info.tickUpper),
+                slip: slip.ok ? slip.pct : '—',
                 unit,
                 current: price(ok.info.tick),
                 minutes: Number(DEFAULT_TTL_SECONDS / 60n),
@@ -210,14 +212,15 @@ export function MintForm({ s, act }: { s: Shared; act: Act }) {
       )}
       <button
         className="btn btn-primary"
-        disabled={!s.ready || s.busy || account === undefined || range === undefined}
+        disabled={!s.ready || s.busy || account === undefined || range === undefined || !slip.ok}
         onClick={() =>
           void act(t('lp.op.mint', { pool: pool.name, preset: preset === 'CUSTOM' ? `${customTicks?.tickLower ?? '?'}…${customTicks?.tickUpper ?? '?'}` : preset.toLowerCase() }), async () => {
             if (account === undefined) throw new LiqSentryError('MISSING_REQUIRED_DATA', 'connect a wallet');
+            if (!slip.ok) throw new LiqSentryError('INVALID_INPUT', 'slippage is not valid');
             if (range === undefined) throw new LiqSentryError('INVALID_INPUT', 'custom range is not valid');
             const a0 = b0.trim() === '' ? 0n : parseOrThrow(b0, t0.decimals);
             const a1 = b1.trim() === '' ? 0n : parseOrThrow(b1, t1.decimals);
-            const r = await planMint(client, cfg, account, { pool, preset: range, budget0: a0, budget1: a1, slippageBps: 50n });
+            const r = await planMint(client, cfg, account, { pool, preset: range, budget0: a0, budget1: a1, slippageBps: slip.bps });
             return { approvals: r.approvals, main: r.main };
           })
         }

@@ -7,8 +7,10 @@ import { positionSource } from '../../app/riskSignals.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
 import { Term } from '../../components/Term.tsx';
 import { Card, TxStatus } from '../../components/ui.tsx';
+import { parseLpSlippage, LP_SLIPPAGE_DEFAULT } from '../../lib/slippage.ts';
 import { MintForm } from './MintForm.tsx';
 import { PositionItem } from './PositionItem.tsx';
+import { SlippageField } from './SlippageField.tsx';
 import type { Act } from './types.ts';
 
 /**
@@ -24,6 +26,8 @@ export function PositionsView({ s }: { s: Shared }) {
   const [loadErr, setLoadErr] = useState<string | undefined>();
   const [error, setError] = useState<string | undefined>();
   const reported = useRef<Set<string>>(new Set());
+  const [slipText, setSlipText] = useState(LP_SLIPPAGE_DEFAULT);
+  const slip = parseLpSlippage(slipText);
 
   const load = useCallback(async () => {
     if (s.account === undefined) return setView(undefined);
@@ -52,11 +56,14 @@ export function PositionsView({ s }: { s: Shared }) {
   const act: Act = async (label, build) => {
     setError(undefined);
     try {
-      await s.run(label, await build());
+      const final = await s.run(label, await build());
+      return final.state === 'CONFIRMED';
     } catch (e) {
       setError(errorText(e, 'failed'));
+      return false;
     }
   };
+  const slipField = <SlippageField text={slipText} onText={setSlipText} slip={slip} />;
 
   const exitNote = (
     <p className="fine" data-testid="lp-exit-note">
@@ -76,9 +83,10 @@ export function PositionsView({ s }: { s: Shared }) {
               <Term k="lp-nft" /> — {t('lp.empty.easy')}
             </p>
           )}
+          {slipField}
           {exitNote}
         </Card>
-        <MintForm s={s} act={act} />
+        <MintForm s={s} act={act} slip={slip} />
       </div>
     );
   }
@@ -95,6 +103,7 @@ export function PositionsView({ s }: { s: Shared }) {
           }
           testId="positions-card"
         >
+          {slipField}
           {loadErr !== undefined && <div className="err">{loadErr}</div>}
           {view === undefined && loadErr === undefined && <p className="muted">{t('lp.scanning')}</p>}
           {view !== undefined && (
@@ -120,7 +129,7 @@ export function PositionsView({ s }: { s: Shared }) {
                 </div>
               )}
               {view.cards.map((c) => (
-                <PositionItem key={c.position.tokenId.toString()} s={s} card={c} account={account} act={act} />
+                <PositionItem key={c.position.tokenId.toString()} s={s} card={c} account={account} act={act} slip={slip} />
               ))}
             </>
           )}
@@ -133,7 +142,7 @@ export function PositionsView({ s }: { s: Shared }) {
         </Card>
       </div>
       <div className="stack">
-        <MintForm s={s} act={act} />
+        <MintForm s={s} act={act} slip={slip} />
         <Card title={t('lp.txTitle')}>
           <TxStatus tx={s.tx} onReset={s.resetTx} />
           {s.tx.state === 'IDLE' && <p className="muted">{t('lp.txIdle')}</p>}

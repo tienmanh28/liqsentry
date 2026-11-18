@@ -18,6 +18,7 @@ type Inputs = {
   p0: Parsed;
   p1: Parsed;
   inputsOk: boolean;
+  slippageBps: bigint;
   /** Raw field state; any change rebuilds the preview. */
   deps: readonly unknown[];
 };
@@ -26,7 +27,7 @@ type Inputs = {
  * Read-only mint preview built by the SAME planMint used on submit (debounced 250 ms). Display
  * only: submit rebuilds the plan at the latest block, so this cannot change what is signed.
  */
-export function useMintPreview({ s, pool, preset, p0, p1, inputsOk, deps }: Inputs): MintPreview | undefined {
+export function useMintPreview({ s, pool, preset, p0, p1, inputsOk, slippageBps, deps }: Inputs): MintPreview | undefined {
   const { cfg, account } = s;
   const client = asIndexClient(s.client);
   const [preview, setPreview] = useState<MintPreview | undefined>();
@@ -38,7 +39,7 @@ export function useMintPreview({ s, pool, preset, p0, p1, inputsOk, deps }: Inpu
       setPreview('loading');
       const budget0 = p0?.ok === true ? p0.value : 0n;
       const budget1 = p1?.ok === true ? p1.value : 0n;
-      planMint(client, cfg, account, { pool, preset, budget0, budget1, slippageBps: 50n })
+      planMint(client, cfg, account, { pool, preset, budget0, budget1, slippageBps })
         .then((r) => live && setPreview({ plans: { approvals: r.approvals, main: r.main }, info: r.preview }))
         .catch((e: unknown) => live && setPreview({ error: errorText(e, 'preview failed') }));
     }, 250);

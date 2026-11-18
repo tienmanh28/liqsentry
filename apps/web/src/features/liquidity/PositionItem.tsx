@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { zeroAddress } from 'viem';
+import { LiqSentryError } from '../../../../../packages/sdk/src/index.ts';
 import { parseOrThrow } from '../../lib/amounts.ts';
 import { asIndexClient } from '../../lib/indexClient.ts';
 import { formatRatio, priceOf, type RangeStatus } from '../../../../../packages/sdk/src/index.ts';
@@ -7,7 +8,8 @@ import type { Shared } from '../../App.tsx';
 import { tokenOf } from '../../config/runtime.ts';
 import { planBurn, planCollect, planDecrease, planIncrease, type PositionCard } from '../../app/positions.ts';
 import { lpActions } from '../../app/lpView.ts';
-import { parseSlippage, parseTokenAmount } from '../../app/swap.ts';
+import { parseTokenAmount } from '../../app/swap.ts';
+import type { LpSlippage } from '../../lib/slippage.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
 import type { StringKey } from '../../i18n/strings.ts';
 import { Term } from '../../components/Term.tsx';
@@ -38,7 +40,7 @@ const RANGE_BODY: Readonly<Record<RangeStatus, StringKey>> = {
  * Expert adds raw values. Collect / remove / burn are enabled by lpActions() only, which has no
  * oracle or TradeGuard input (FR-010/011).
  */
-export function PositionItem({ s, card, account, act }: { s: Shared; card: PositionCard; account: `0x${string}`; act: Act }) {
+export function PositionItem({ s, card, account, act, slip }: { s: Shared; card: PositionCard; account: `0x${string}`; act: Act; slip: LpSlippage }) {
   const { cfg } = s;
   const { mode, t } = usePrefs();
   const easy = mode === 'easy';
@@ -46,27 +48,32 @@ export function PositionItem({ s, card, account, act }: { s: Shared; card: Posit
   const p = card.position;
   const t0 = tokenOf(cfg, p.poolKey.currency0);
   const t1 = tokenOf(cfg, p.poolKey.currency1);
+  const id = p.tokenId;
   const [pct, setPct] = useState('50');
   const [inc0, setInc0] = useState('');
   const [inc1, setInc1] = useState('');
-  const slip = parseSlippage('0.5');
-  const bps = slip.ok ? slip.value : 50n;
-  const id = p.tokenId;
+  const bps = slip.ok ? slip.bps : 0n;
+  const needSlip = (): bigint => {
+    if (!slip.ok) throw new LiqSentryError('INVALID_INPUT', 'slippage is not valid');
+    return slip.bps;
+  };
   const price = p.pool.initialized ? formatRatio(priceOf(p.pool, p.poolKey.currency0, { [p.poolKey.currency0]: t0.decimals, [p.poolKey.currency1]: t1.decimals }), 6) : '—';
-  const can = lpActions({ ready: s.ready, busy: s.busy, liquidity: p.liquidity });
+  const base = lpActions({ ready: s.ready, busy: s.busy, liquidity: p.liquidity });
+  // Only the actions that take a slippage are gated by it; collect never is (FR-010/011).
+  const can = { ...base, decrease: base.decrease && slip.ok, increase: base.increase && slip.ok, burn: base.burn && slip.ok };
   // The preview and the button run the SAME builders (the click rebuilds at the latest block).
   const buildCollect = () => planCollect(client, cfg, account, id);
-  const buildDecrease = () => planDecrease(client, cfg, account, id, Number(pct), bps);
+  const buildDecrease = () => planDecrease(client, cfg, account, id, Number(pct), needSlip());
   const buildIncrease = async () => {
     const a0 = inc0.trim() === '' ? 0n : parseOrThrow(inc0, t0.decimals);
     const a1 = inc1.trim() === '' ? 0n : parseOrThrow(inc1, t1.decimals);
-    return planIncrease(client, cfg, account, id, a0, a1, bps);
+    return planIncrease(client, cfg, account, id, a0, a1, needSlip());
   };
-  const buildBurn = () => planBurn(client, cfg, account, id, bps);
-  const pctOk = /^\d+$/.test(pct.trim()) && Number(pct) >= 1 && Number(pct) <= 100;
+  const buildBurn = () => planBurn(client, cfg, account, id, needSlip());
+  const pctOk = slip.ok && /^\d+$/.test(pct.trim()) && Number(pct) >= 1 && Number(pct) <= 100;
   const q0 = inc0.trim() === '' ? undefined : parseTokenAmount(inc0, t0.decimals);
   const q1 = inc1.trim() === '' ? undefined : parseTokenAmount(inc1, t1.decimals);
-  const incOk = (q0 !== undefined || q1 !== undefined) && q0?.ok !== false && q1?.ok !== false;
+  const incOk = slip.ok && (q0 !== undefined || q1 !== undefined) && q0?.ok !== false && q1?.ok !== false;
   const highFlags = card.risk.flags.filter((f) => f.severity !== 'INFO');
   return (
     <article className="pos" data-testid={`position-${id}`} data-range={p.rangeStatus}>
@@ -159,9 +166,7 @@ export function PositionItem({ s, card, account, act }: { s: Shared; card: Posit
           <button
             className="btn"
             disabled={!can.increase}
-            onClick={() =>
-              void act(t('lp.op.increase', { id }), buildIncrease)
-            }
+            onClick={() => void act(t('lp.op.increase', { id }), buildIncrease)}
             data-testid={`increase-${id}`}
           >
             {t('lp.act.increase')}
@@ -171,10 +176,10 @@ export function PositionItem({ s, card, account, act }: { s: Shared; card: Posit
           {p.liquidity === 0n ? t('lp.act.burnEmpty') : t('lp.act.burn')}
         </button>
       </div>
-      <ActionPreview s={s} kind="collect" id={id} t0={t0} t1={t1} build={buildCollect} inputsOk deps={[]} />
-      <ActionPreview s={s} kind="decrease" id={id} t0={t0} t1={t1} build={buildDecrease} inputsOk={pctOk} deps={[pct, bps]} />
-      <ActionPreview s={s} kind="increase" id={id} t0={t0} t1={t1} build={buildIncrease} inputsOk={incOk} deps={[inc0, inc1, bps]} />
-      <ActionPreview s={s} kind="burn" id={id} t0={t0} t1={t1} build={buildBurn} inputsOk deps={[bps]} />
+      <ActionPreview s={s} kind="collect" id={id} t0={t0} t1={t1} build={buildCollect} inputsOk deps={[]} slipPct={slip.ok ? slip.pct : '—'} />
+      <ActionPreview s={s} kind="decrease" id={id} t0={t0} t1={t1} build={buildDecrease} inputsOk={pctOk} deps={[pct, bps]} slipPct={slip.ok ? slip.pct : '—'} />
+      <ActionPreview s={s} kind="increase" id={id} t0={t0} t1={t1} build={buildIncrease} inputsOk={incOk} deps={[inc0, inc1, bps]} slipPct={slip.ok ? slip.pct : '—'} />
+      <ActionPreview s={s} kind="burn" id={id} t0={t0} t1={t1} build={buildBurn} inputsOk={slip.ok} deps={[bps]} slipPct={slip.ok ? slip.pct : '—'} />
       {easy && (
         <p className="fine" data-testid={`actions-help-${id}`}>
           <Term k="collect" /> · <Term k="decrease" /> · <Term k="burn" /> — {t('lp.act.help')}

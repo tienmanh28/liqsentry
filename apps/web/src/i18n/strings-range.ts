@@ -66,12 +66,12 @@ export const RANGE_STRINGS = {
   },
   'lp.prev.invalid': { vi: 'Nhập số lượng / phần trăm hợp lệ để xem trước.', en: 'Enter a valid amount / percentage to see a preview.' },
   'lp.prev.summary.max': {
-    vi: 'Bạn gửi thêm tối đa {a0} {s0} và {a1} {s1} vào vị thế này; giao dịch hết hạn sau {minutes} phút kể từ lúc bấm.',
-    en: 'You add at most {a0} {s0} and {a1} {s1} to this position; the transaction expires {minutes} minutes after you press the button.',
+    vi: 'Bạn gửi thêm tối đa {a0} {s0} và {a1} {s1} vào vị thế này (slippage {slip}%); giao dịch hết hạn sau {minutes} phút kể từ lúc bấm.',
+    en: 'You add at most {a0} {s0} and {a1} {s1} to this position (slippage {slip}%); the transaction expires {minutes} minutes after you press the button.',
   },
   'lp.prev.summary.min': {
-    vi: 'Bạn nhận về ví tối thiểu {a0} {s0} và {a1} {s1}; giao dịch hết hạn sau {minutes} phút kể từ lúc bấm.',
-    en: 'You receive at least {a0} {s0} and {a1} {s1} in your wallet; the transaction expires {minutes} minutes after you press the button.',
+    vi: 'Bạn nhận về ví tối thiểu {a0} {s0} và {a1} {s1} (slippage {slip}%); giao dịch hết hạn sau {minutes} phút kể từ lúc bấm.',
+    en: 'You receive at least {a0} {s0} and {a1} {s1} in your wallet (slippage {slip}%); the transaction expires {minutes} minutes after you press the button.',
   },
   'lp.prev.summary.none': {
     vi: 'Phí đã tích lũy được chuyển về ví; thanh khoản của vị thế không đổi. Giao dịch hết hạn sau {minutes} phút kể từ lúc bấm.',

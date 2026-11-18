@@ -2,6 +2,7 @@ import type { Lang } from './prefs.ts';
 import { LIQUIDITY_STRINGS } from './strings-liquidity.ts';
 import { RISK_STRINGS } from './strings-risk.ts';
 import { RANGE_STRINGS } from './strings-range.ts';
+import { SLIPPAGE_STRINGS } from './strings-slippage.ts';
 import { GUARD_STRINGS } from './strings-guard.ts';
 import { GUARD_ERROR_STRINGS } from './strings-guard-errors.ts';
 
@@ -15,6 +16,7 @@ export const STRINGS = {
   ...LIQUIDITY_STRINGS,
   ...RISK_STRINGS,
   ...RANGE_STRINGS,
+  ...SLIPPAGE_STRINGS,
   ...GUARD_STRINGS,
   ...GUARD_ERROR_STRINGS,
 
