@@ -4,8 +4,8 @@ import { usePrefs } from '../i18n/PrefsContext.tsx';
 
 /**
  * A glossary term with an explanation tooltip (Master Spec §3.M, FE-AC-17).
- * Opens on mouse hover, keyboard focus and tap; closes on Escape, blur, mouse leave and a tap or
- * click outside. The explanation is linked with aria-describedby, so screen readers read it even
+ * Opens on mouse hover, keyboard focus and tap; closes on Escape, blur, mouse leave (real mouse only)
+ * and a tap or click outside. The explanation is linked with aria-describedby, so screen readers read it even
  * while it is visually closed.
  */
 export function Term({ k, children }: { k: GlossaryKey; children?: ReactNode }) {
@@ -17,7 +17,9 @@ export function Term({ k, children }: { k: GlossaryKey; children?: ReactNode }) 
   const [open, setOpen] = useState(false);
   const [shift, setShift] = useState(0);
 
-  // Keep the open tooltip inside the viewport (no horizontal scroll at 360 px).
+  // Keep the open tooltip inside the viewport (no horizontal scroll at 360 px). The shift moves the
+  // layout box (`left`), not a transform: Chrome still counts a translated box's original position
+  // in the page's scroll width, which caused a horizontal overflow near the right edge.
   useLayoutEffect(() => {
     if (!open || tip.current === null) {
       setShift(0);
@@ -48,7 +50,15 @@ export function Term({ k, children }: { k: GlossaryKey; children?: ReactNode }) 
   }, [open]);
 
   return (
-    <span className="term" ref={root} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} data-testid={`term-${k}`}>
+    <span
+      className="term"
+      ref={root}
+      // Hover only for a real mouse: on touch, the emulated mouse events after a tap can land outside
+      // the term (focus may scroll the page) and would close the tooltip right after it opened.
+      onPointerEnter={(e) => e.pointerType === 'mouse' && setOpen(true)}
+      onPointerLeave={(e) => e.pointerType === 'mouse' && setOpen(false)}
+      data-testid={`term-${k}`}
+    >
       <button
         type="button"
         className="term-btn"
@@ -64,7 +74,7 @@ export function Term({ k, children }: { k: GlossaryKey; children?: ReactNode }) 
         role="tooltip"
         id={tipId}
         ref={tip}
-        style={shift === 0 ? undefined : { transform: `translateX(${shift}px)` }}
+        style={shift === 0 ? undefined : { left: `${shift}px` }}
         className={open ? 'tip tip-open' : 'tip'} data-testid={`tip-${k}`} data-open={open}>
         <strong>{entry.name}</strong>: {lang === 'vi' ? entry.vi : entry.en}
       </span>
