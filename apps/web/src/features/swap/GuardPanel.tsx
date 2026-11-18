@@ -61,8 +61,9 @@ export function GuardPanel({ cfg, pool, state, now }: { cfg: RuntimeConfig; pool
     >
       <div data-testid="guard-preview" data-verdict={g.verdict} data-block={g.block.toString()}>
         <Row label={t('guard.verdict')} testId="guard-verdict">
-          <strong>{verdictText}</strong>
-          <span className="fine"> · {t('guard.verdict.src', { block: g.block })}</span>
+          {/* Easy: the badge and the sentence below already state the verdict; Expert keeps the explicit row. */}
+          {!easy && <strong>{verdictText} · </strong>}
+          <span className="fine">{t('guard.verdict.src', { block: g.block })}</span>
         </Row>
         {easy && <p className="summary" data-testid="guard-easy">{t(`guard.easy.${g.verdict}`)}</p>}
         {g.revert !== undefined && <GuardRevert revert={g.revert} />}
@@ -79,7 +80,8 @@ export function GuardPanel({ cfg, pool, state, now }: { cfg: RuntimeConfig; pool
         <Row label={t('guard.dev')} testId="guard-deviation">
           {g.deviationBpsEstimate === undefined
             ? t('guard.dev.none', { max: g.maxDeviationBps })
-            : t('guard.dev.value', { bps: g.deviationBpsEstimate, max: g.maxDeviationBps })}
+            : t('guard.dev.value', { bps: g.deviationBpsEstimate, max: g.maxDeviationBps })}{' '}
+          <Term k="max-deviation">M</Term>
         </Row>
         <Row label={t('guard.dir')} testId="guard-direction">
           {g.sellsWeth ? t('guard.dir.sell') : t('guard.dir.buy')} ·{' '}
@@ -92,7 +94,7 @@ export function GuardPanel({ cfg, pool, state, now }: { cfg: RuntimeConfig; pool
           {t('guard.atBlock', { block: g.block })} {t('guard.dev.note')}
         </p>
         <p className="fine" data-testid="guard-limits">
-          {t('guard.limits')}
+          {t(easy ? 'guard.limits.easy' : 'guard.limits')}
         </p>
         {!easy && (
           <div className="kv" data-testid="guard-raw">

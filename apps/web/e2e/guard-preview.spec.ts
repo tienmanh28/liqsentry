@@ -44,7 +44,6 @@ test('Gate 2: unhooked pool says it has no TradeGuard; hooked pool at deviation 
   await expect(page.getByTestId('guard-deviation')).toContainText('≈ 0 bps · ngưỡng M = 200 bps · ước tính hiển thị');
   await expect(page.getByTestId('guard-fee')).toContainText('10 bps · nguồn: hook.beforeSwap');
   await expect(page.getByTestId('guard-limits')).toContainText('TRƯỚC swap');
-  await expect(page.getByTestId('guard-limits')).toContainText('TH-049, TH-024');
   const seen: string[] = [];
   for (const [v, l] of [['easy', 'vi'], ['easy', 'en'], ['expert', 'vi'], ['expert', 'en']] as const) {
     await setView(page, v);
@@ -55,6 +54,18 @@ test('Gate 2: unhooked pool says it has no TradeGuard; hooked pool at deviation 
     await expect(page.getByTestId('guard-raw')).toHaveCount(v === 'expert' ? 1 : 0);
     await expect(page.getByTestId('guard-limits')).toContainText(l === 'vi' ? 'sandwich cùng chiều' : 'same-direction sandwich');
     await expect(page.getByTestId('guard-deviation')).toContainText(l === 'vi' ? 'ước tính hiển thị' : 'display estimate');
+    // L6(b): internal codes only in Expert, plain sentence in Easy.
+    if (v === 'expert') await expect(page.getByTestId('guard-limits')).toContainText('TH-049, TH-024');
+    else await expect(page.getByTestId('guard-limits')).not.toContainText('TH-0');
+    // L6(a): the verdict is stated once outside Expert's explicit row (badge + sentence in Easy).
+    const verdictWord = l === 'vi' ? 'được phép' : 'allowed';
+    if (v === 'expert') await expect(page.getByTestId('guard-verdict')).toContainText(verdictWord);
+    else await expect(page.getByTestId('guard-verdict')).not.toContainText(verdictWord);
+    // L6(c): the limit M is a clickable glossary term with the plain definition.
+    const term = page.getByTestId('guard-deviation').getByTestId('term-max-deviation').locator('button');
+    await term.focus();
+    await expect(page.getByTestId('tip-max-deviation')).toContainText(l === 'vi' ? 'M = mức lệch tối đa cho phép giữa giá pool và giá oracle; 200 bps = 2%' : 'M = the largest deviation allowed between the pool price and the oracle price; 200 bps = 2%');
+    await page.keyboard.press('Escape');
   }
   expect(seen).toEqual(['ALLOWED', 'ALLOWED', 'ALLOWED', 'ALLOWED']);
   expect(block).not.toBeNull();

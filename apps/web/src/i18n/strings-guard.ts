@@ -67,6 +67,10 @@ export const GUARD_STRINGS = {
     vi: 'Nhập số lượng để biết hook có cho đúng swap này đi qua hay không.',
     en: 'Enter an amount to see whether the hook lets this exact swap through.',
   },
+  'guard.limits.easy': {
+    vi: 'Giới hạn: hook chỉ kiểm tra TRƯỚC swap. Giá sau swap có thể vượt qua giá oracle; nhiều swap trong một giao dịch được kiểm riêng từng swap; người khác có thể chen swap cùng chiều trước và sau bạn (sandwich cùng chiều) mà hook không chặn. Mô phỏng không bảo đảm giao dịch thật cho cùng kết quả.',
+    en: 'Limits: the hook checks BEFORE a swap only. The price after the swap can overshoot the oracle price; several swaps in one transaction are checked one by one; someone can place same-direction swaps before and after yours (a same-direction sandwich) and the hook does not stop that. A simulation does not guarantee the real transaction has the same result.',
+  },
   'guard.limits': {
     vi: 'Giới hạn: hook chỉ kiểm tra TRƯỚC swap. Giá sau swap có thể vượt qua giá oracle (overshoot); nhiều swap trong một giao dịch được kiểm riêng từng swap; sandwich cùng chiều vẫn có thể xảy ra (TH-049, TH-024). Mô phỏng không bảo đảm giao dịch thật cho cùng kết quả.',
     en: 'Limits: the hook checks BEFORE a swap only. The price after the swap can overshoot the oracle price; several swaps in one transaction are checked one by one; a same-direction sandwich can still happen (TH-049, TH-024). A simulation does not guarantee the real transaction has the same result.',

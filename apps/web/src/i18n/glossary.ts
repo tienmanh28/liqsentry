@@ -81,6 +81,11 @@ export const GLOSSARY = {
     vi: 'Độ lệch giữa giá pool và giá oracle, tính bằng basis point (1 bps = 0,01%). Độ lệch càng lớn thì phí càng cao, và swap làm lệch thêm quá ngưỡng sẽ bị chặn.',
     en: 'The gap between pool price and oracle price in basis points (1 bps = 0.01%). Larger gaps mean higher fees, and swaps that widen it past the limit are blocked.',
   },
+  'max-deviation': {
+    name: 'M (ngưỡng / limit)',
+    vi: 'M = mức lệch tối đa cho phép giữa giá pool và giá oracle; 200 bps = 2%.',
+    en: 'M = the largest deviation allowed between the pool price and the oracle price; 200 bps = 2%.',
+  },
   gas: {
     name: 'Gas',
     vi: 'Phí mạng trả để xử lý giao dịch, tính bằng ETH. Trên Anvil local, ETH chỉ là tiền thử nghiệm.',
