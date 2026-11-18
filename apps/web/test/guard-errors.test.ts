@@ -56,7 +56,7 @@ test('guard errors: a hook revert inside UniversalRouter ExecutionFailed -> Wrap
   const stale = encodeErrorResult({ abi: tradeGuardErrorsAbi, errorName: 'StaleOraclePrice', args: [1n, 9000n, 3600n] });
   const r = hookRevertOfData(wrap(stale));
   assert.deepEqual([r.name, r.data, r.args], ['StaleOraclePrice', stale, [1n, 9000n, 3600n]]);
-  const odd = '0xdeadbeef00000000000000000000000000000000000000000000000000000000000000ff' as Hex;
+  const odd = '0x' + 'deadbeef' + '00'.repeat(31) + 'ff' as Hex;
   const u = hookRevertOfData(wrap(odd));
   assert.deepEqual([u.name, u.selector, u.data], [undefined, '0xdeadbeef', odd]);
 });
