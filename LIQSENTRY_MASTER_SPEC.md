@@ -1,9 +1,9 @@
 # LIQSENTRY — MASTER SPECIFICATION
 
-**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.40-DRAFT** · **Ngày cập nhật: 18/11/2026**\
+**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.41-DRAFT** · **Ngày cập nhật: 18/11/2026**\
 **Tên file cố định:** `LIQSENTRY_MASTER_SPEC.md`  
 **Project workspace đã kiểm tra:** `/home/tienm/blockchain/liqsentry`  
-**Trạng thái:** **P4 TradeGuard PASS (Owner, 18/11/2026; Anvil local)** kèm 4 điều kiện trước P7 (§11.30); ADR-0002/0003 ACCEPTED (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 vẫn PROPOSED (§11.30, v2.37); bốn quyết định Owner 18/11 cho câu hỏi Prompt G ghi ở §11.30 (v2.38); P5 IN PROGRESS — gate UX phần 1 (§3.M, v2.39); deadline swap mặc định 300 s (5 phút) do Owner quyết 18/11/2026 (v2.40). Phase 3 hosted CI PASS on PR #2 (ac0a2cd; OPEN, not merged, not Owner-accepted, no independent review). WP-1 SDK + WP-2 read model/quoter/risk flags PASS_CANDIDATE locally (§11.26, §11.27): clean checkout of df93888 PASS (208/0/0 ×2, P2-03, P3-02, SDK 47 unit + 2 Anvil); SDK/WP-2 hosted CI NOT_RUN.
+**Trạng thái:** **P4 TradeGuard PASS (Owner, 18/11/2026; Anvil local)** kèm 4 điều kiện trước P7 (§11.30); ADR-0002/0003 ACCEPTED (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 vẫn PROPOSED (§11.30, v2.37); bốn quyết định Owner 18/11 cho câu hỏi Prompt G ghi ở §11.30 (v2.38); P5 IN PROGRESS — gate UX phần 1 (§3.M, v2.39); deadline swap mặc định 300 s (5 phút) do Owner quyết 18/11/2026 (v2.40); Owner PASS “P5 UX Phần 1+2” 18/11/2026 — chỉ lớp hiển thị trên Anvil local, kèm 7 việc tồn đọng (§11.31, v2.41). Phase 3 hosted CI PASS on PR #2 (ac0a2cd; OPEN, not merged, not Owner-accepted, no independent review). WP-1 SDK + WP-2 read model/quoter/risk flags PASS_CANDIDATE locally (§11.26, §11.27): clean checkout of df93888 PASS (208/0/0 ×2, P2-03, P3-02, SDK 47 unit + 2 Anvil); SDK/WP-2 hosted CI NOT_RUN.
 
 > **QUY TẮC QUẢN LÝ TÀI LIỆU:** LiqSentry chỉ duy trì **một file đặc tả này**. Mỗi nhiệm vụ thiết kế P0-02, P0-03… cập nhật **đúng phần tương ứng trong file** (theo diff, version/changelog). **Không tạo thêm** `PRODUCT_REQUIREMENTS.md`, `ARCHITECTURE.md`, `THREAT_MODEL.md`, các file ADR riêng, v.v. Tài liệu cũ All-in-One v2.0 và bản PRD riêng được thay thế bằng nội dung hợp nhất này, không cần giữ trong thư mục dự án sau khi đã kiểm tra bản mới. Mã nguồn, CI YAML, `README.md`, `.env.example`, test và bằng chứng chạy tự động là **artifact kỹ thuật**, không phải bản đặc tả song song.
 
@@ -84,7 +84,7 @@
 | P2 | P2-00..P2-03 PASS_CANDIDATE: initialization, liquidity/settlement, official Router+Permit2 exact-in/out, local Anvil receipts | Task-scoped authorizations only; full Phase2 acceptance = Owner decision |
 | P3 | P3-00 lifecycle + P3-01/P3-01R hardening (Foundry) + P3-02 local Anvil LP receipts PASS_CANDIDATE | Scoped tasks only; Owner review, Codex review of P3-01, full Phase3 acceptance and P3-02 assignment pending |
 | P4 | TradeGuard/oracle/fee — **PASS (Owner 18/11/2026, Anvil local; §11.30)** | P3 + policy decisions và hook proof; 4 điều kiện còn mở phải xong trước P7 (§11.30) |
-| P5 | Frontend implementation — **IN PROGRESS — gate UX phần 1** (v2.39; §3.M, FE-AC-16..19; trước đó NOT STARTED 18/11/2026) | P4 + approved FE policy/real local receipts |
+| P5 | Frontend implementation — **IN PROGRESS — Owner PASS “P5 UX Phần 1+2” 18/11/2026 (chỉ lớp hiển thị, Anvil local; 7 việc tồn đọng ở §11.31, v2.41); gate UX phần 1 (v2.39; §3.M, FE-AC-16..19; trước đó NOT STARTED 18/11/2026) | P4 + approved FE policy/real local receipts |
 | P6 | Indexer/analytics/Security Lab | P5 + canonical/replay/API/Lab evidence |
 | P7 | Hardening + approved Sepolia evidence | Prior phase/review gates + exact public actions/gas approval + 4 điều kiện của P4 (§11.30) |
 
@@ -225,6 +225,7 @@
 | 18/11/2026 | **v2.38-DRAFT** | docs-09: ghi bốn quyết định Owner 18/11/2026 trả lời câu hỏi của Prompt G — (1) guard chỉ `beforeSwap` và R2-L1/R2-L2 là giới hạn ĐÃ CHẤP NHẬN, phải xác nhận lại ở cổng P7 trước mọi tuyên bố công khai; `afterSwap` vẫn chỉ là ứng viên (DEC-02), chưa quyết; (2) init+mint nguyên tử ngoài script Anvil và RUNBOOK R2-L3 (phương án i/ii/iii) là phần P7 còn PROPOSED (giữ như docs-08); (3) tier 60 bps dự phòng khi M > 200 thuộc “hiệu chỉnh fee cho môi trường thật” của P7, code giữ nguyên; (4) đào salt hook (điều kiện d) KHÔNG gắn vào ADR nào, là mục trong checklist deploy P7 (bước vận hành, sau khi đóng băng source). Sửa header, §0.5, DEC-02 (§2.10), TH-049, dòng Status ADR-0003, ghi chú tier 60 (§8.3), §11.1 P0-D05/OWN-D18-02, §11.30. Chỉ tài liệu, không đổi code | **Owner quyết định qua chat 18/11/2026** |
 | 18/11/2026 | **v2.39-DRAFT** | docs-10: ghi quyết định giao diện Owner 18/11/2026 — §3.M mới “Chế độ hiển thị Dễ hiểu / Chuyên sâu” (nguyên tắc bất biến: chỉ đổi hiển thị, không đổi calldata/giới hạn slippage-deadline/kiểm tra an toàn/cảnh báo; bảng so sánh hai chế độ; Vietnamese-first + nút EN; bốn trạng thái ví; glossary 18 mục; khung “Bảo vệ” chừa chỗ, pool devstack chưa gắn hook; lệch đã biết deadline code 300 s vs 20 phút đề xuất); FE-AC-16..19 mới (calldata không đổi theo chế độ, glossary + tooltip bàn phím/cảm ứng, bốn trạng thái ví, không tràn ngang 360/768/1440 cả hai chế độ), FE-AC-01..15 giữ nguyên; DEC-07, P0-D02 (§4, §11.1), §0.3, roadmap, §11.1 OWN-D18-02, §11.2 Phase 5 = IN PROGRESS — gate UX phần 1, §11.30. Chỉ tài liệu | **Owner quyết định qua chat 18/11/2026** |
 | 18/11/2026 | **v2.40-DRAFT** | docs-11: ghi quyết định Owner 18/11/2026 — deadline swap mặc định GIỮ **300 s (5 phút)** như code (`DEFAULT_TTL_SECONDS`), thay đề xuất 20 phút. Sửa header, FR-007 “FE defaults”, DEC-07 (§2.10), §3.F (deadline/preset), FE-D02, bảng P0-06 FE-D02/P0-D03, §3.M (đoạn “Lệch đã biết” → “Deadline (đã quyết)”), P0-D03 (§4), bảng ARC-D09/FE-D02, §11.1 P0-D03. Ghi chú: đổi deadline là đổi calldata nên cần Owner duyệt. Slippage mặc định vẫn PROPOSED. Bản ghi lịch sử (dòng §0.4 cũ) giữ nguyên. Chỉ tài liệu, không đổi code | **Owner quyết định qua chat 18/11/2026** |
+| 18/11/2026 | **v2.41-DRAFT** | docs-12: ghi Owner PASS “P5 UX Phần 1+2” 18/11/2026. PHẠM VI: lớp hiển thị hai chế độ Dễ hiểu/Chuyên sâu + VI/EN trên Anvil local (Swap, Liquidity, Risk & Activity). KHÔNG gồm: ví thật, axe/screen reader, review độc lập, dữ liệu TradeGuard thật. Thêm §11.31 (7 việc tồn đọng), sửa header, dòng P5 §1 roadmap. Chỉ tài liệu, không đổi code | **Owner quyết định qua chat 18/11/2026** |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
@@ -4738,6 +4739,20 @@ forge test -vv
   R5 tương đương vì `canonicalPrice18Saturating` chỉ được gọi từ hook (S đọc từ slot0, luôn ≥ MIN theo v4-core, xem R2-I1) và từ `canonicalPrice18` (revert `PriceDomainUnsupported` cho mọi kết quả khác Inside, nên Below hay Above cho cùng revert).
 - **Nguyên tắc UI (OWN-D18-02):** chế độ hiển thị (Dễ hiểu/Chuyên sâu) không được đổi calldata, kiểm tra an toàn hay làm nhẹ cảnh báo; đã ghi vào §3.M (v2.39, docs-10).
 - **Giới hạn:** mọi bằng chứng là Foundry EVM/Anvil local do Claude tạo; hosted CI cho P4 NOT_RUN; giới hạn đã công bố R2-L1/R2-L2 (TH-049) và TH-024 vẫn áp dụng.
+
+### 11.31 P5 UX Phần 1+2 — Owner PASS (18/11/2026; chỉ lớp hiển thị, Anvil local) và 7 việc tồn đọng
+
+- **Quyết định (Owner, qua chat 18/11/2026):** PASS “P5 UX Phần 1+2”. **Phạm vi:** lớp hiển thị hai chế độ (Dễ hiểu/Chuyên sâu) + VI/EN cho Swap, Liquidity, Risk & Activity trên Anvil local (chain 31337), branch `feat/p5-ux-modes` (HEAD lúc ghi: `dc5e80a`). Chế độ hiển thị không đổi calldata, kiểm tra an toàn hay cảnh báo (§3.M, FE-AC-16).
+- **KHÔNG nằm trong PASS này:** ví thật (MetaMask); axe/screen reader (NFR-04); review độc lập (khác họ model); dữ liệu TradeGuard thật trong UI (pool devstack chưa gắn hook). P5 tổng thể chưa PASS.
+- **7 việc tồn đọng:**
+  1. Nhập tick range tùy ý (hiện chỉ preset ±1/5/20%).
+  2. Xem trước calldata cho increase/decrease/collect/burn (hiện chỉ có cho mint).
+  3. Slippage LP cấu hình được.
+  4. Việt hóa mô tả risk flag do SDK trả về.
+  5. Rút ngắn trang Liquidity ở 360 px chế độ Dễ hiểu (khoảng 4.900 px).
+  6. Tooltip `Term` nằm trọn trong khung nhìn 360 px; nhãn có `Term` trong bảng nhãn–giá trị căn trái như nhãn khác.
+  7. Mỗi thẻ tín hiệu ở Risk & Activity nêu rõ thuộc vị thế nào, hoặc gộp nếu trùng.
+- **Giới hạn:** bằng chứng là test/Playwright/Anvil local do Claude tạo; không review độc lập; hosted CI cho P5 NOT_RUN.
 
 ## 12. P0-01 Audit Context & References
 
