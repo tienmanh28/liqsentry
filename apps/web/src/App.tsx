@@ -4,7 +4,7 @@ import type { TransactionPlan } from '../../../packages/sdk/src/index.ts';
 import { checkDeployment, parseRuntimeConfig, type DeploymentCheck, type RuntimeConfig } from './config/runtime.ts';
 import { executeOperation, type ActivityEntry, type ExecutorDeps } from './app/executor.ts';
 import { canStart, idle, type TxSnapshot } from './app/txMachine.ts';
-import { injectedProvider } from './wallet/eip1193.ts';
+import { CONNECT_TIMEOUT_MS, injectedProvider, walletView, type WalletErrorCode, type WalletView } from './wallet/eip1193.ts';
 import { useWallet } from './wallet/useWallet.ts';
 import { short } from './components/ui.tsx';
 import { SwapView } from './components/SwapView.tsx';
@@ -13,6 +13,16 @@ import { RiskActivityView } from './components/RiskActivityView.tsx';
 import type { RiskFlag } from '../../../packages/sdk/src/index.ts';
 import { PrefsBar, usePrefs } from './i18n/PrefsContext.tsx';
 import { Term } from './components/Term.tsx';
+import type { StringKey } from './i18n/strings.ts';
+
+const WALLET_ERROR_TEXT: Readonly<Record<WalletErrorCode, StringKey>> = {
+  CONNECT_REJECTED: 'wallet.err.CONNECT_REJECTED',
+  CONNECT_FAILED: 'wallet.err.CONNECT_FAILED',
+  CONNECT_PENDING: 'wallet.err.CONNECT_PENDING',
+  CONNECT_TIMEOUT: 'wallet.err.CONNECT_TIMEOUT',
+  SWITCH_REJECTED: 'wallet.err.SWITCH_REJECTED',
+  SWITCH_FAILED: 'wallet.err.SWITCH_FAILED',
+};
 
 type Tab = 'swap' | 'positions' | 'risk';
 
@@ -23,6 +33,8 @@ export type Shared = {
   client: PublicClient;
   account: `0x${string}` | undefined;
   ready: boolean; // deployment verified + wallet connected on the right chain
+  wallet: WalletView; // display state of the wallet (four states, §3.M)
+  deploymentOk: boolean;
   tx: TxSnapshot;
   busy: boolean;
   run: Operation;
@@ -34,7 +46,7 @@ export type Shared = {
 export function App() {
   const { t } = usePrefs();
   const provider = useMemo(() => injectedProvider(), []);
-  const { wallet, connect, disconnect, switchChain } = useWallet(provider);
+  const { wallet, connect, cancelConnect, disconnect, switchChain } = useWallet(provider);
   const [cfg, setCfg] = useState<RuntimeConfig | undefined>();
   const [cfgError, setCfgError] = useState<string | undefined>();
   const [check, setCheck] = useState<DeploymentCheck | undefined>();
@@ -116,6 +128,8 @@ export function App() {
     client,
     account: wallet.account,
     ready,
+    wallet: walletView(wallet, cfg.chainId),
+    deploymentOk: check?.ok === true,
     tx,
     busy: !canStart(tx),
     run,
@@ -154,29 +168,54 @@ export function App() {
           <div className="net" data-testid="deployment-status" data-ok={check?.ok === true}>
             {check === undefined ? t('deploy.verifying') : check.ok ? t('deploy.verified', { chain: cfg.chainId, block: check.head }) : `${check.reason}: ${check.detail}`}
           </div>
-          <div className="wallet">
-            {wallet.status === 'NO_WALLET' && <span className="muted">No browser wallet detected</span>}
-            {wallet.status !== 'CONNECTED' && wallet.status !== 'NO_WALLET' && (
-              <button className="btn" onClick={() => void connect()} data-testid="connect" disabled={wallet.status === 'CONNECTING'}>
-                {wallet.status === 'CONNECTING' ? 'Connecting…' : 'Connect wallet'}
-              </button>
+          <div className="wallet" data-testid="wallet-state" data-state={shared.wallet} role="status" aria-live="polite">
+            {shared.wallet === 'NO_WALLET' && (
+              <span className="wallet-msg">
+                <strong>{t('wallet.notConnected')}</strong>
+                <span className="muted">
+                  {t('wallet.none')}. {t('wallet.none.help')}
+                </span>
+              </span>
             )}
-            {wallet.status === 'CONNECTED' && (
+            {shared.wallet === 'NOT_CONNECTED' && (
+              <>
+                <span className="muted">{t('wallet.notConnected')}</span>
+                <button className="btn" onClick={() => void connect()} data-testid="connect">
+                  {t('wallet.connect')}
+                </button>
+              </>
+            )}
+            {shared.wallet === 'CONNECTING' && (
+              <>
+                <span className="wallet-msg">
+                  <strong data-testid="connecting">{t('wallet.connecting')}</strong>
+                  <span className="muted">{t('wallet.connecting.help')}</span>
+                </span>
+                <button className="btn-ghost" onClick={cancelConnect} data-testid="connect-cancel">
+                  {t('wallet.cancel')}
+                </button>
+              </>
+            )}
+            {(shared.wallet === 'CONNECTED' || shared.wallet === 'WRONG_CHAIN') && (
               <>
                 <span className="mono" data-testid="account" title={wallet.account}>
                   {short(wallet.account ?? '')}
                 </span>
                 <span className={wrongWalletChain ? 'badge badge-bad' : 'badge badge-ok'} data-testid="wallet-chain">
-                  chain {wallet.chainId}
+                  {t('wallet.chain', { chain: wallet.chainId ?? '?' })}
                 </span>
                 <button className="btn-ghost" onClick={disconnect} data-testid="disconnect">
-                  Disconnect
+                  {t('wallet.disconnect')}
                 </button>
               </>
             )}
           </div>
         </header>
-        {wallet.error !== undefined && <div className="banner banner-warn">{wallet.error}</div>}
+        {wallet.error !== undefined && (
+          <div className="banner banner-warn" data-testid="wallet-error" data-code={wallet.error} role="alert">
+            {t(WALLET_ERROR_TEXT[wallet.error], { seconds: CONNECT_TIMEOUT_MS / 1000 })}
+          </div>
+        )}
         {check !== undefined && !check.ok && (
           <div className="banner banner-bad" data-testid="deployment-blocked">
             {t('deploy.blocked', { reason: check.reason })}
@@ -184,9 +223,9 @@ export function App() {
         )}
         {wrongWalletChain && (
           <div className="banner banner-bad" data-testid="wrong-chain">
-            Your wallet is on chain {wallet.chainId}. LiqSentry only sends transactions on the local chain {cfg.chainId}.{' '}
+            {t('wallet.wrongChain', { chain: wallet.chainId ?? '?', expected: cfg.chainId })}{' '}
             <button className="btn-ghost" onClick={() => void switchChain(cfg.chainId)} data-testid="switch-chain">
-              Switch network
+              {t('wallet.switch')}
             </button>
           </div>
         )}

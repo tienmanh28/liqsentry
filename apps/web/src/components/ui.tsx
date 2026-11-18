@@ -1,16 +1,9 @@
-import { formatUnits } from 'viem';
 import type { ReactNode } from 'react';
 import type { TxSnapshot } from '../app/txMachine.ts';
+import { usePrefs } from '../i18n/PrefsContext.tsx';
+import type { StringKey } from '../i18n/strings.ts';
 
-/** Exact base-unit -> decimal display (string math via viem), trimmed to `max` fraction digits (rounded DOWN). */
-export function fmt(value: bigint, decimals: number, max = 6): string {
-  const s = formatUnits(value, decimals);
-  const [i, f = ''] = s.split('.');
-  const frac = f.slice(0, max).replace(/0+$/, '');
-  return frac === '' ? (i ?? '0') : `${i}.${frac}`;
-}
-
-export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+export { fmt, fmtCeil, short } from './format.ts';
 
 export function Card(props: { title?: string; aside?: ReactNode; children: ReactNode; testId?: string }) {
   return (
@@ -45,21 +38,22 @@ export function Row(props: { label: string; children: ReactNode; testId?: string
   );
 }
 
-const TX_TEXT: Readonly<Record<TxSnapshot['state'], { tone: 'ok' | 'warn' | 'bad' | 'info' | 'muted'; text: string }>> = {
-  IDLE: { tone: 'muted', text: 'Ready' },
-  VALIDATING: { tone: 'info', text: 'Checking wallet, network and inputs…' },
-  NEEDS_APPROVAL: { tone: 'warn', text: 'Approvals needed — confirm each one in your wallet' },
-  SIMULATING: { tone: 'info', text: 'Simulating as your account (not a guarantee)…' },
-  AWAITING_WALLET: { tone: 'warn', text: 'Confirm the transaction in your wallet' },
-  SUBMITTED: { tone: 'info', text: 'Submitted — waiting to be mined (a hash is not success)' },
-  CONFIRMING: { tone: 'info', text: 'Waiting for the receipt…' },
-  CONFIRMED: { tone: 'ok', text: 'Confirmed: mined with status success' },
-  FAILED: { tone: 'bad', text: 'Failed' },
-  REJECTED: { tone: 'warn', text: 'Rejected in the wallet — nothing was sent' },
-  UNKNOWN: { tone: 'bad', text: 'Sent, but no receipt yet — check the hash before retrying; do not resend blindly' },
+const TX_TEXT: Readonly<Record<TxSnapshot['state'], { tone: 'ok' | 'warn' | 'bad' | 'info' | 'muted'; text: StringKey }>> = {
+  IDLE: { tone: 'muted', text: 'tx.IDLE' },
+  VALIDATING: { tone: 'info', text: 'tx.VALIDATING' },
+  NEEDS_APPROVAL: { tone: 'warn', text: 'tx.NEEDS_APPROVAL' },
+  SIMULATING: { tone: 'info', text: 'tx.SIMULATING' },
+  AWAITING_WALLET: { tone: 'warn', text: 'tx.AWAITING_WALLET' },
+  SUBMITTED: { tone: 'info', text: 'tx.SUBMITTED' },
+  CONFIRMING: { tone: 'info', text: 'tx.CONFIRMING' },
+  CONFIRMED: { tone: 'ok', text: 'tx.CONFIRMED' },
+  FAILED: { tone: 'bad', text: 'tx.FAILED' },
+  REJECTED: { tone: 'warn', text: 'tx.REJECTED' },
+  UNKNOWN: { tone: 'bad', text: 'tx.UNKNOWN' },
 };
 
 export function TxStatus(props: { tx: TxSnapshot; onReset?: () => void }) {
+  const { t: tr } = usePrefs();
   const t = TX_TEXT[props.tx.state];
   if (props.tx.state === 'IDLE') return null;
   return (
@@ -67,7 +61,7 @@ export function TxStatus(props: { tx: TxSnapshot; onReset?: () => void }) {
       <div className="tx-line">
         <strong>{props.tx.label}</strong> <Badge tone={t.tone}>{props.tx.state}</Badge>
       </div>
-      <div>{t.text}</div>
+      <div>{tr(t.text)}</div>
       {props.tx.failure !== undefined && (
         <div className="tx-fail" data-testid="tx-failure">
           {props.tx.failure.code}: {props.tx.failure.message}
@@ -81,7 +75,7 @@ export function TxStatus(props: { tx: TxSnapshot; onReset?: () => void }) {
       )}
       {props.onReset !== undefined && ['CONFIRMED', 'FAILED', 'REJECTED'].includes(props.tx.state) && (
         <button className="btn-ghost" onClick={props.onReset}>
-          Dismiss
+          {tr('tx.dismiss')}
         </button>
       )}
     </div>

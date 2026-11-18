@@ -1,22 +1,27 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  CONNECT_TIMEOUT_MS,
   classifyWalletError,
   connect,
+  connectErrorCode,
   firstAccount,
   initialWallet,
   parseChainId,
   requestSwitchChain,
   type Eip1193Provider,
   type WalletState,
+  withTimeout,
 } from './eip1193.ts';
 
 /**
  * Wallet session state. "Disconnect" only forgets the account locally (EIP-1193 has no
  * disconnect); nothing about the session is persisted. Chain switching happens only on an
- * explicit user click.
+ * explicit user click. A connection attempt can be cancelled and times out after
+ * CONNECT_TIMEOUT_MS; a late answer from a cancelled or timed-out attempt is ignored.
  */
 export function useWallet(provider: Eip1193Provider | undefined) {
   const [w, setW] = useState<WalletState>(() => initialWallet(provider));
+  const attempt = useRef(0);
 
   useEffect(() => {
     if (provider?.on === undefined) return;
@@ -37,17 +42,29 @@ export function useWallet(provider: Eip1193Provider | undefined) {
 
   const doConnect = useCallback(async () => {
     if (provider === undefined) return;
+    const id = ++attempt.current;
     setW((s) => ({ ...s, status: 'CONNECTING', error: undefined }));
     try {
-      const r = await connect(provider);
+      const r = await withTimeout(connect(provider), CONNECT_TIMEOUT_MS);
+      if (id !== attempt.current) return; // cancelled or superseded
       setW({ status: 'CONNECTED', account: r.account, chainId: r.chainId, error: undefined });
     } catch (e) {
-      const kind = classifyWalletError(e);
-      setW((s) => ({ ...s, status: 'DISCONNECTED', error: kind === 'USER_REJECTED' ? 'connection request rejected in the wallet' : 'wallet connection failed' }));
+      if (id !== attempt.current) return;
+      attempt.current++;
+      setW((s) => ({ ...s, status: 'DISCONNECTED', error: connectErrorCode(e) }));
     }
   }, [provider]);
 
-  const disconnect = useCallback(() => setW(initialWallet(provider)), [provider]);
+  /** Gives control back while a connection request is unanswered (the wallet may still show it). */
+  const cancelConnect = useCallback(() => {
+    attempt.current++;
+    setW((s) => (s.status === 'CONNECTING' ? { ...s, status: 'DISCONNECTED', error: undefined } : s));
+  }, []);
+
+  const disconnect = useCallback(() => {
+    attempt.current++;
+    setW(initialWallet(provider));
+  }, [provider]);
 
   const switchChain = useCallback(
     async (chainId: number) => {
@@ -56,11 +73,11 @@ export function useWallet(provider: Eip1193Provider | undefined) {
         await requestSwitchChain(provider, chainId);
         setW((s) => ({ ...s, chainId: parseChainId(chainId) ?? s.chainId }));
       } catch (e) {
-        setW((s) => ({ ...s, error: classifyWalletError(e) === 'USER_REJECTED' ? 'network switch rejected' : 'the wallet could not switch network; add chain 31337 manually' }));
+        setW((s) => ({ ...s, error: classifyWalletError(e) === 'USER_REJECTED' ? 'SWITCH_REJECTED' : 'SWITCH_FAILED' }));
       }
     },
     [provider],
   );
 
-  return { wallet: w, connect: doConnect, disconnect, switchChain };
+  return { wallet: w, connect: doConnect, cancelConnect, disconnect, switchChain };
 }

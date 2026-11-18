@@ -4,13 +4,17 @@
  * eth_sendTransaction is signed by Anvil itself: no private key exists in the test or the app
  * bundle. Controls: switch account (emits accountsChanged), report another chain id, reject the
  * next send (EIP-1193 code 4001), like a user pressing "Reject" in a real wallet.
+ * P5 UX additions: `requests` records the params of EVERY eth_sendTransaction request (also the
+ * rejected ones), `rejectTo` rejects every send to one address (e.g. the router, so approvals are
+ * mined but the swap is not), and `hangConnect` makes eth_requestAccounts never answer, like a
+ * locked or half-installed wallet extension.
  */
-export type TestWalletInit = { rpc: string; account: string; chainId: string };
+export type TestWalletInit = { rpc: string; account: string; chainId: string; hangConnect?: boolean };
 
 export function installTestWallet(init: TestWalletInit): void {
   type Handler = (...a: unknown[]) => void;
   const listeners: Record<string, Handler[]> = {};
-  const w = { ...init, rejectNext: false, sent: [] as string[] };
+  const w = { ...init, rejectNext: false, rejectTo: '' as string, sent: [] as string[], requests: [] as Record<string, unknown>[] };
   (window as unknown as { __wallet: typeof w }).__wallet = w;
   const provider = {
     isLiqSentryTestWallet: true,
@@ -24,6 +28,7 @@ export function installTestWallet(init: TestWalletInit): void {
       for (const h of listeners[e] ?? []) h(...a);
     },
     async request({ method, params }: { method: string; params?: unknown[] }): Promise<unknown> {
+      if (method === 'eth_requestAccounts' && w.hangConnect === true) return new Promise<never>(() => {});
       if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [w.account];
       if (method === 'eth_chainId') return w.chainId;
       if (method === 'wallet_switchEthereumChain') {
@@ -32,6 +37,11 @@ export function installTestWallet(init: TestWalletInit): void {
         return null;
       }
       if (method === 'eth_sendTransaction') {
+        w.requests.push({ ...(params?.[0] as Record<string, unknown>) });
+        const to = String((params?.[0] as { to?: string }).to ?? '').toLowerCase();
+        if (w.rejectTo !== '' && to === w.rejectTo.toLowerCase()) {
+          throw Object.assign(new Error('User rejected the request.'), { code: 4001 });
+        }
         if (w.rejectNext) {
           w.rejectNext = false;
           throw Object.assign(new Error('User rejected the request.'), { code: 4001 });
