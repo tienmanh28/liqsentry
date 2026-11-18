@@ -50,4 +50,32 @@ export const RANGE_STRINGS = {
   'range.warn.easy.OUT_OF_RANGE_ABOVE': { vi: 'Nói đơn giản: giá hiện tại đang cao hơn khoảng bạn chọn, nên bạn chưa được chia phí.', en: 'In plain words: the current price is above your chosen range, so you are not earning fees yet.' },
   'range.warn.easy.NARROW': { vi: 'Nói đơn giản: khoảng quá chật, chỉ cần giá nhích nhẹ là bạn ngừng được chia phí.', en: 'In plain words: the range is tight; a small price move is enough to stop you earning fees.' },
   'range.warn.easy.FULL_RANGE': { vi: 'Nói đơn giản: bạn phủ mọi mức giá, nên hầu như luôn được chia phí nhưng mỗi đồng vốn kiếm được rất ít.', en: 'In plain words: you cover every price, so you almost always earn fees but each unit of capital earns very little.' },
+
+  // ---- LP action previews (increase / decrease / collect / burn)
+  'lp.prev.title.increase': { vi: 'Xem trước giao dịch thêm thanh khoản', en: 'Preview the add-liquidity transaction' },
+  'lp.prev.title.decrease': { vi: 'Xem trước giao dịch rút thanh khoản', en: 'Preview the remove-liquidity transaction' },
+  'lp.prev.title.collect': { vi: 'Xem trước giao dịch nhận phí', en: 'Preview the collect-fees transaction' },
+  'lp.prev.title.burn': { vi: 'Xem trước giao dịch rút hết & đóng NFT', en: 'Preview the withdraw-all & burn transaction' },
+  'lp.prev.burnWarn': {
+    vi: 'Không hoàn tác được: LP NFT bị đốt vĩnh viễn. Toàn bộ thanh khoản được rút về ví (không ít hơn mức tối thiểu bên dưới), muốn có lại vị thế phải mở vị thế mới.',
+    en: 'Cannot be undone: the LP NFT is burned permanently. All liquidity is withdrawn to your wallet (never below the minimum shown), and to have the position again you must open a new one.',
+  },
+  'lp.prev.exit': {
+    vi: 'Thao tác này không bị oracle hay TradeGuard chặn, kể cả khi oracle lỗi hoặc giá lệch quá ngưỡng.',
+    en: 'This action is not blocked by the oracle or TradeGuard, even when the oracle is broken or the price deviates beyond the threshold.',
+  },
+  'lp.prev.invalid': { vi: 'Nhập số lượng / phần trăm hợp lệ để xem trước.', en: 'Enter a valid amount / percentage to see a preview.' },
+  'lp.prev.summary.max': {
+    vi: 'Bạn gửi thêm tối đa {a0} {s0} và {a1} {s1} vào vị thế này; giao dịch hết hạn sau {minutes} phút kể từ lúc bấm.',
+    en: 'You add at most {a0} {s0} and {a1} {s1} to this position; the transaction expires {minutes} minutes after you press the button.',
+  },
+  'lp.prev.summary.min': {
+    vi: 'Bạn nhận về ví tối thiểu {a0} {s0} và {a1} {s1}; giao dịch hết hạn sau {minutes} phút kể từ lúc bấm.',
+    en: 'You receive at least {a0} {s0} and {a1} {s1} in your wallet; the transaction expires {minutes} minutes after you press the button.',
+  },
+  'lp.prev.summary.none': {
+    vi: 'Phí đã tích lũy được chuyển về ví; thanh khoản của vị thế không đổi. Giao dịch hết hạn sau {minutes} phút kể từ lúc bấm.',
+    en: 'Accrued fees are sent to your wallet; the position liquidity is unchanged. The transaction expires {minutes} minutes after you press the button.',
+  },
+  'lp.prev.raw.min': { vi: 'Lượng {symbol} tối thiểu (amount{n}Min, base units)', en: 'amount{n}Min ({symbol}, base units)' },
 } as const;

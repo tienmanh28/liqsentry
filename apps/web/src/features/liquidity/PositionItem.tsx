@@ -13,6 +13,7 @@ import type { StringKey } from '../../i18n/strings.ts';
 import { Term } from '../../components/Term.tsx';
 import { Badge, Row, fmt, short } from '../../components/ui.tsx';
 import { RangeBar } from './RangeBar.tsx';
+import { ActionPreview } from './ActionPreview.tsx';
 import { riskKey } from '../risk/riskText.ts';
 import type { Act } from './types.ts';
 
@@ -53,6 +54,19 @@ export function PositionItem({ s, card, account, act }: { s: Shared; card: Posit
   const id = p.tokenId;
   const price = p.pool.initialized ? formatRatio(priceOf(p.pool, p.poolKey.currency0, { [p.poolKey.currency0]: t0.decimals, [p.poolKey.currency1]: t1.decimals }), 6) : '—';
   const can = lpActions({ ready: s.ready, busy: s.busy, liquidity: p.liquidity });
+  // The preview and the button run the SAME builders (the click rebuilds at the latest block).
+  const buildCollect = () => planCollect(client, cfg, account, id);
+  const buildDecrease = () => planDecrease(client, cfg, account, id, Number(pct), bps);
+  const buildIncrease = async () => {
+    const a0 = inc0.trim() === '' ? 0n : parseOrThrow(inc0, t0.decimals);
+    const a1 = inc1.trim() === '' ? 0n : parseOrThrow(inc1, t1.decimals);
+    return planIncrease(client, cfg, account, id, a0, a1, bps);
+  };
+  const buildBurn = () => planBurn(client, cfg, account, id, bps);
+  const pctOk = /^\d+$/.test(pct.trim()) && Number(pct) >= 1 && Number(pct) <= 100;
+  const q0 = inc0.trim() === '' ? undefined : parseTokenAmount(inc0, t0.decimals);
+  const q1 = inc1.trim() === '' ? undefined : parseTokenAmount(inc1, t1.decimals);
+  const incOk = (q0 !== undefined || q1 !== undefined) && q0?.ok !== false && q1?.ok !== false;
   const highFlags = card.risk.flags.filter((f) => f.severity !== 'INFO');
   return (
     <article className="pos" data-testid={`position-${id}`} data-range={p.rangeStatus}>
@@ -125,7 +139,7 @@ export function PositionItem({ s, card, account, act }: { s: Shared; card: Posit
       )}
       <p className="fine">{t('lp.pos.readAt', { block: p.blockNumber })}</p>
       <div className="actions">
-        <button className="btn" disabled={!can.collect} onClick={() => void act(t('lp.op.collect', { id }), () => planCollect(client, cfg, account, id))} data-testid={`collect-${id}`}>
+        <button className="btn" disabled={!can.collect} onClick={() => void act(t('lp.op.collect', { id }), buildCollect)} data-testid={`collect-${id}`}>
           {t('lp.act.collect')}
         </button>
         <span className="inline">
@@ -133,7 +147,7 @@ export function PositionItem({ s, card, account, act }: { s: Shared; card: Posit
           <button
             className="btn"
             disabled={!can.decrease}
-            onClick={() => void act(t('lp.op.decrease', { id, pct }), () => planDecrease(client, cfg, account, id, Number(pct), bps))}
+            onClick={() => void act(t('lp.op.decrease', { id, pct }), buildDecrease)}
             data-testid={`decrease-${id}`}
           >
             {t('lp.act.decrease')}
@@ -146,21 +160,21 @@ export function PositionItem({ s, card, account, act }: { s: Shared; card: Posit
             className="btn"
             disabled={!can.increase}
             onClick={() =>
-              void act(t('lp.op.increase', { id }), async () => {
-                const a0 = inc0.trim() === '' ? 0n : parseOrThrow(inc0, t0.decimals);
-                const a1 = inc1.trim() === '' ? 0n : parseOrThrow(inc1, t1.decimals);
-                return planIncrease(client, cfg, account, id, a0, a1, bps);
-              })
+              void act(t('lp.op.increase', { id }), buildIncrease)
             }
             data-testid={`increase-${id}`}
           >
             {t('lp.act.increase')}
           </button>
         </span>
-        <button className="btn btn-danger" disabled={!can.burn} onClick={() => void act(t('lp.op.burn', { id }), () => planBurn(client, cfg, account, id, bps))} data-testid={`burn-${id}`}>
+        <button className="btn btn-danger" disabled={!can.burn} onClick={() => void act(t('lp.op.burn', { id }), buildBurn)} data-testid={`burn-${id}`}>
           {p.liquidity === 0n ? t('lp.act.burnEmpty') : t('lp.act.burn')}
         </button>
       </div>
+      <ActionPreview s={s} kind="collect" id={id} t0={t0} t1={t1} build={buildCollect} inputsOk deps={[]} />
+      <ActionPreview s={s} kind="decrease" id={id} t0={t0} t1={t1} build={buildDecrease} inputsOk={pctOk} deps={[pct, bps]} />
+      <ActionPreview s={s} kind="increase" id={id} t0={t0} t1={t1} build={buildIncrease} inputsOk={incOk} deps={[inc0, inc1, bps]} />
+      <ActionPreview s={s} kind="burn" id={id} t0={t0} t1={t1} build={buildBurn} inputsOk deps={[bps]} />
       {easy && (
         <p className="fine" data-testid={`actions-help-${id}`}>
           <Term k="collect" /> · <Term k="decrease" /> · <Term k="burn" /> — {t('lp.act.help')}

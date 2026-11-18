@@ -129,13 +129,23 @@ async function context(client: IndexClient, cfg: RuntimeConfig, tokenId: bigint,
   const ctx = await readPositionContext(client, cfg.deployment, tokenId, caller);
   const st = await readPoolState(client, cfg.deployment, ctx.poolKey, { allowedHookedPools: cfg.allowedHookedPools });
   const head = await client.getBlock({ blockTag: 'latest' });
-  return { ctx, st, now: head.timestamp, deadline: head.timestamp + DEFAULT_TTL_SECONDS, allowedHookedPools: cfg.allowedHookedPools };
+  return { ctx, st, now: head.timestamp, deadline: head.timestamp + DEFAULT_TTL_SECONDS, blockNumber: head.number, allowedHookedPools: cfg.allowedHookedPools };
 }
+
+/** Display-only facts about an LP plan (same values it was built from); never feeds back into a plan. */
+export type LpPreview = {
+  readonly bound: 'max' | 'min' | 'none';
+  readonly amount0: bigint;
+  readonly amount1: bigint;
+  readonly liquidity: bigint;
+  readonly deadline: bigint;
+  readonly blockNumber: bigint;
+};
 
 const minOrZero = (v: bigint, bps: bigint) => (v === 0n ? 0n : minWithSlippage(v, bps));
 
 export async function planIncrease(client: IndexClient, cfg: RuntimeConfig, caller: Address, tokenId: bigint, budget0: bigint, budget1: bigint, slippageBps: bigint) {
-  const { ctx, st, now, deadline, allowedHookedPools } = await context(client, cfg, tokenId, caller);
+  const { ctx, st, now, deadline, blockNumber, allowedHookedPools } = await context(client, cfg, tokenId, caller);
   const liquidity = liquidityForAmounts({ sqrtPriceX96: st.sqrtPriceX96, tickLower: ctx.tickLower, tickUpper: ctx.tickUpper, amount0: budget0, amount1: budget1 });
   if (liquidity === 0n) throw new LiqSentryError('INVALID_INPUT', 'budget too small for this range');
   const need = amountsForLiquidity({ liquidity, sqrtPriceX96: st.sqrtPriceX96, tickLower: ctx.tickLower, tickUpper: ctx.tickUpper, roundUp: true });
@@ -143,45 +153,53 @@ export async function planIncrease(client: IndexClient, cfg: RuntimeConfig, call
   const max1 = need.amount1 === 0n ? 0n : maxWithSlippage(need.amount1, slippageBps);
   const approvals = await posmApprovals(client, cfg, caller, ctx.poolKey, max0, max1, now);
   const main = buildIncreaseLiquidity({ deployment: cfg.deployment, context: ctx, liquidity, amount0Max: max0, amount1Max: max1, deadline, now, allowedHookedPools });
-  return { approvals, main };
+  const preview: LpPreview = { bound: 'max', amount0: max0, amount1: max1, liquidity, deadline, blockNumber };
+  return { approvals, main, preview };
 }
 
 export async function planDecrease(client: IndexClient, cfg: RuntimeConfig, caller: Address, tokenId: bigint, percent: number, slippageBps: bigint) {
   if (!Number.isInteger(percent) || percent < 1 || percent > 100) throw new LiqSentryError('INVALID_INPUT', 'percent must be 1..100');
-  const { ctx, st, now, deadline, allowedHookedPools } = await context(client, cfg, tokenId, caller);
+  const { ctx, st, now, deadline, blockNumber, allowedHookedPools } = await context(client, cfg, tokenId, caller);
   const liquidity = (ctx.liquidity * BigInt(percent)) / 100n;
   if (liquidity === 0n) throw new LiqSentryError('INVALID_INPUT', 'nothing to remove');
   const out = amountsForLiquidity({ liquidity, sqrtPriceX96: st.sqrtPriceX96, tickLower: ctx.tickLower, tickUpper: ctx.tickUpper, roundUp: false });
+  const min0 = minOrZero(out.amount0, slippageBps);
+  const min1 = minOrZero(out.amount1, slippageBps);
   const main = buildDecreaseLiquidity({
     deployment: cfg.deployment,
     context: ctx,
     liquidity,
-    amount0Min: minOrZero(out.amount0, slippageBps),
-    amount1Min: minOrZero(out.amount1, slippageBps),
+    amount0Min: min0,
+    amount1Min: min1,
     deadline,
     now,
     allowedHookedPools,
   });
-  return { approvals: [] as TransactionPlan[], main };
+  const preview: LpPreview = { bound: 'min', amount0: min0, amount1: min1, liquidity, deadline, blockNumber };
+  return { approvals: [] as TransactionPlan[], main, preview };
 }
 
 export async function planCollect(client: IndexClient, cfg: RuntimeConfig, caller: Address, tokenId: bigint) {
-  const { ctx, now, deadline, allowedHookedPools } = await context(client, cfg, tokenId, caller);
-  return { approvals: [] as TransactionPlan[], main: buildCollectFees({ deployment: cfg.deployment, context: ctx, deadline, now, allowedHookedPools }) };
+  const { ctx, now, deadline, blockNumber, allowedHookedPools } = await context(client, cfg, tokenId, caller);
+  const preview: LpPreview = { bound: 'none', amount0: 0n, amount1: 0n, liquidity: 0n, deadline, blockNumber };
+  return { approvals: [] as TransactionPlan[], main: buildCollectFees({ deployment: cfg.deployment, context: ctx, deadline, now, allowedHookedPools }), preview };
 }
 
 export async function planBurn(client: IndexClient, cfg: RuntimeConfig, caller: Address, tokenId: bigint, slippageBps: bigint) {
-  const { ctx, st, now, deadline, allowedHookedPools } = await context(client, cfg, tokenId, caller);
+  const { ctx, st, now, deadline, blockNumber, allowedHookedPools } = await context(client, cfg, tokenId, caller);
   const out = amountsForLiquidity({ liquidity: ctx.liquidity, sqrtPriceX96: st.sqrtPriceX96, tickLower: ctx.tickLower, tickUpper: ctx.tickUpper, roundUp: false });
+  const min0 = minOrZero(out.amount0, slippageBps);
+  const min1 = minOrZero(out.amount1, slippageBps);
   const main = buildBurnPosition({
     deployment: cfg.deployment,
     context: ctx,
-    amount0Min: minOrZero(out.amount0, slippageBps),
-    amount1Min: minOrZero(out.amount1, slippageBps),
+    amount0Min: min0,
+    amount1Min: min1,
     allowZeroMinimums: ctx.liquidity === 0n || (out.amount0 === 0n && out.amount1 === 0n),
     deadline,
     now,
     allowedHookedPools,
   });
-  return { approvals: [] as TransactionPlan[], main };
+  const preview: LpPreview = { bound: 'min', amount0: min0, amount1: min1, liquidity: ctx.liquidity, deadline, blockNumber };
+  return { approvals: [] as TransactionPlan[], main, preview };
 }
