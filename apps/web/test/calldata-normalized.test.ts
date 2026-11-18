@@ -87,14 +87,18 @@ async function flows() {
   };
 }
 
-/** Golden normalised hashes for the fixed inputs above. */
+/**
+ * Golden fingerprints: the first 16 bytes (0x + 32 hex) of each normalised hash for the fixed inputs
+ * above. They only exist to detect a change in the calldata, so 128 bits are enough; the repo hygiene
+ * check treats every 64-hex string as potential key material, so full hashes are not stored here.
+ */
 const GOLDEN: Record<string, string> = {
-  swap: '0x8d7d7394964b15aa228f8e989897a4c39647c7fd6be8e446a7ea977b9163d012',
-  mint: '0x30fdea580d467a25f2ab64d72351c05ac71651fffd1636e97bec41793e25be57',
-  increase: '0x93441c89733bc45fd152415f2202feb685a29e7b09d1122fe90975dc03e8d185',
-  decrease: '0x9612a966eb65982fe936ff04fa383a710bdfc69479f0f41eac60de40515a6c51',
-  collect: '0x340696ceaf96eac80edd682826d81b1b9543fd50dcf843a86a4cb47c02d9f85d',
-  burn: '0xf1d23b6e466e6f50efdd6a21939fcdfc780cfac5b779238725a4c841901e34e3',
+  swap: '0x8d7d7394964b15aa228f8e989897a4c3',
+  mint: '0x30fdea580d467a25f2ab64d72351c05a',
+  increase: '0x93441c89733bc45fd152415f2202feb6',
+  decrease: '0x9612a966eb65982fe936ff04fa383a71',
+  collect: '0x340696ceaf96eac80edd682826d81b1b',
+  burn: '0xf1d23b6e466e6f50efdd6a21939fcdfc',
 };
 
 test('normalisation: only the outer deadline changes; the rest of the calldata is untouched', async () => {
@@ -124,6 +128,6 @@ test('a different deadline gives the same normalised hash; a different amount do
 
 test('golden normalised hashes (fixed inputs)', async () => {
   const f = await flows();
-  const got = Object.fromEntries(Object.entries(f).map(([k, p]) => [k, normalizedHash(p.data)]));
+  const got = Object.fromEntries(Object.entries(f).map(([k, p]) => [k, normalizedHash(p.data).slice(0, 34)]));
   assert.deepEqual(got, GOLDEN);
 });
