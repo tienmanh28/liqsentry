@@ -33,6 +33,8 @@ test('Risk & Activity: Easy/Expert × VI/EN keep provenance and caveats; activit
     await expect(page.getByTestId('risk-intro')).toContainText(vi ? 'không phải bằng chứng tấn công' : 'not proof of an attack');
     await expect(page.getByTestId('risk-intro')).toContainText(vi ? 'không có điểm tổng hợp' : 'no aggregate score');
     await expect(fee).toContainText('StateView'); // source
+    await expect(page.getByTestId('flag-scope-FEE_ESTIMATE_ONLY').first()).toContainText(`#${id}`); // which position (F2)
+    await expect(page.getByTestId('flag-scope-FEE_ESTIMATE_ONLY').first()).toContainText(vi ? 'vị thế LP NFT' : 'LP position (NFT)');
     await expect(fee).toContainText(vi ? 'Phí chỉ là ước tính tại một thời điểm' : 'Fees are a point-in-time estimate');
     const row = page.getByTestId('activity-row').first();
     await expect(row).toHaveAttribute('data-state', 'CONFIRMED');

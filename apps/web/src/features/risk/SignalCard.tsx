@@ -2,6 +2,7 @@ import type { RiskFlag } from '../../../../../packages/sdk/src/index.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
 import { Term } from '../../components/Term.tsx';
 import { Badge } from '../../components/ui.tsx';
+import { signalScope } from '../../app/riskSignals.ts';
 import { confidenceKey, riskKey, severityKey } from './riskText.ts';
 
 const TONE = { HIGH: 'bad', WARNING: 'warn', INFO: 'info' } as const;
@@ -14,6 +15,7 @@ const TONE = { HIGH: 'bad', WARNING: 'warn', INFO: 'info' } as const;
 export function SignalCard({ source, f }: { source: string; f: RiskFlag }) {
   const { mode, t } = usePrefs();
   const easy = mode === 'easy';
+  const scope = signalScope(source);
   return (
     <article className="flag" data-testid={`flag-${f.code}`} data-severity={f.severity}>
       <div className="pos-head">
@@ -22,6 +24,9 @@ export function SignalCard({ source, f }: { source: string; f: RiskFlag }) {
           {easy ? t(severityKey(f.severity)) : f.severity}
         </Badge>
       </div>
+      <p className="fine" data-testid={`flag-scope-${f.code}`} data-scope={scope.kind}>
+        <strong>{t('risk.scope')}:</strong> {scope.kind === 'position' ? t('risk.scope.position', { id: scope.tokenId }) : scope.kind === 'quote' ? t('risk.scope.quote') : scope.source}
+      </p>
       {easy && (
         <>
           <p className="fine" data-testid={`flag-easy-${f.code}`}>

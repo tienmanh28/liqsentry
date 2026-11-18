@@ -6,7 +6,7 @@ import { keccak256 } from 'viem';
 import { parseRuntimeConfig } from '../src/config/runtime.ts';
 import { planMint } from '../src/app/positions.ts';
 import { fmtApprox, lpActions, rangeBarModel, rangeSide, tickToPrice } from '../src/app/lpView.ts';
-import { sortSignals } from '../src/app/riskSignals.ts';
+import { positionSource, signalScope, sortSignals } from '../src/app/riskSignals.ts';
 import { clipMiddle } from '../src/lib/format.ts';
 import { activityKindKey, activityStateKey, confidenceKey, riskKey, severityKey } from '../src/features/risk/riskText.ts';
 import { isGlossaryKey } from '../src/i18n/glossary.ts';
@@ -253,3 +253,20 @@ test('same mint input, both display modes and languages -> identical LP transact
     assert.equal(keccak256(r.main.data), keccak256(first.main.data));
   }
 });
+
+test('F2: signals name their position; identical cards (same source, code, block, text) merge, different positions do not', () => {
+  const f = (code: RiskFlagCode, block = 7n): RiskFlag => ({ code, severity: 'INFO', condition: 'c', source: 's', blockNumber: block, confidence: 'exact', action: 'a' });
+  assert.equal(positionSource(12n), 'positions #12');
+  assert.deepEqual(signalScope('positions #12'), { kind: 'position', tokenId: '12' });
+  assert.deepEqual(signalScope('swap quote'), { kind: 'quote' });
+  assert.deepEqual(signalScope('positions'), { kind: 'other', source: 'positions' });
+  const out = sortSignals({
+    [positionSource(1n)]: [f('OUT_OF_RANGE'), f('OUT_OF_RANGE'), f('OUT_OF_RANGE', 8n)], // exact duplicate merged; other block kept
+    [positionSource(2n)]: [f('OUT_OF_RANGE')], // same code and block but another position: kept
+  });
+  assert.deepEqual(
+    out.map((x) => `${x.source}/${x.f.blockNumber}`).sort(),
+    ['positions #1/7', 'positions #1/8', 'positions #2/7'],
+  );
+});
+

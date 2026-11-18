@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { asIndexClient } from '../../lib/indexClient.ts';
 import { sdkErrorText, errorText } from '../../lib/errors.ts';
 import type { Shared } from '../../App.tsx';
 import { createIndex, loadPortfolio, type PortfolioView } from '../../app/positions.ts';
+import { positionSource } from '../../app/riskSignals.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
 import { Term } from '../../components/Term.tsx';
 import { Card, TxStatus } from '../../components/ui.tsx';
@@ -22,6 +23,7 @@ export function PositionsView({ s }: { s: Shared }) {
   const [view, setView] = useState<PortfolioView | undefined>();
   const [loadErr, setLoadErr] = useState<string | undefined>();
   const [error, setError] = useState<string | undefined>();
+  const reported = useRef<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     if (s.account === undefined) return setView(undefined);
@@ -29,7 +31,15 @@ export function PositionsView({ s }: { s: Shared }) {
       setLoadErr(undefined);
       const v = await loadPortfolio(client, cfg, index, s.account);
       setView(v);
-      s.reportFlags('positions', v.cards.flatMap((c) => c.risk.flags));
+      // One source key per position, so the Risk page can say which position a signal belongs to.
+      const now = new Set<string>();
+      for (const c of v.cards) {
+        const key = positionSource(c.risk.tokenId);
+        now.add(key);
+        s.reportFlags(key, c.risk.flags);
+      }
+      for (const old of reported.current) if (!now.has(old)) s.reportFlags(old, []);
+      reported.current = now;
     } catch (e) {
       setLoadErr(sdkErrorText(e, t('lp.loadFailed')));
     }

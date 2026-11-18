@@ -3,6 +3,7 @@ import type { Address } from 'viem';
 import { quoteRiskFlags, type QuoteResult } from '../../../../../packages/sdk/src/index.ts';
 import type { Shared } from '../../App.tsx';
 import type { PoolConfig } from '../../config/runtime.ts';
+import { QUOTE_SOURCE } from '../../app/riskSignals.ts';
 import { balanceOf, getQuote, isQuoteStale, parseSlippage, parseTokenAmount, planSwap, QUOTE_LIMITS } from '../../app/swap.ts';
 import { errorText, sdkErrorText } from '../../lib/errors.ts';
 import type { Plans } from '../liquidity/types.ts';
@@ -58,7 +59,7 @@ export function useSwapQuote({ s, pool, tokenIn, tokenOut, mode, amount, slip, r
   const stale = quote !== undefined && head !== undefined && isQuoteStale(quote, head);
   const flags = quote !== undefined && head !== undefined ? quoteRiskFlags(quote, head, QUOTE_LIMITS) : [];
   const flagKey = flags.map((f) => f.code).join(',');
-  useEffect(() => s.reportFlags('swap quote', flags), [flagKey]);
+  useEffect(() => s.reportFlags(QUOTE_SOURCE, flags), [flagKey]);
 
   // Read-only preview of the plan, built by the SAME planSwap used on submit (display only; the
   // submit path rebuilds the plan at the latest block exactly as before).
