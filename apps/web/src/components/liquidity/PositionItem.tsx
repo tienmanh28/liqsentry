@@ -11,6 +11,7 @@ import type { StringKey } from '../../i18n/strings.ts';
 import { Term } from '../Term.tsx';
 import { Badge, Row, fmt, short } from '../ui.tsx';
 import { RangeBar } from './RangeBar.tsx';
+import { riskKey } from '../risk/riskText.ts';
 import type { Act } from './types.ts';
 
 const RANGE_TONE = { IN_RANGE: 'ok', BELOW_RANGE: 'warn', ABOVE_RANGE: 'warn', CLOSED: 'muted', UNKNOWN: 'bad' } as const;
@@ -118,8 +119,8 @@ export function PositionItem({ s, card, account, act }: { s: Shared; card: Posit
         <>
           <div className="flags">
             {highFlags.map((f) => (
-              <Badge key={f.code} tone={f.severity === 'HIGH' ? 'bad' : 'warn'}>
-                {f.code}
+              <Badge key={f.code} tone={f.severity === 'HIGH' ? 'bad' : 'warn'} testId={`pos-flag-${id}-${f.code}`}>
+                {mode === 'easy' ? t(riskKey('name', f.code)) : f.code}
               </Badge>
             ))}
           </div>

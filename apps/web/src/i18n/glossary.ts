@@ -136,6 +136,26 @@ export const GLOSSARY = {
     vi: 'Hợp đồng chính thức của Uniswap v4 quản lý vị thế thanh khoản và phát hành LP NFT. Mọi thao tác LP trong ứng dụng đều gửi tới hợp đồng này.',
     en: "Uniswap v4's official contract that manages liquidity positions and issues LP NFTs. Every LP action in this app is sent to it.",
   },
+  'risk-signal': {
+    name: 'Risk signal',
+    vi: 'Một dữ kiện đọc từ chain hoặc SDK, kèm nguồn và block, cho biết điều một địa chỉ có thể làm hoặc dữ liệu nào còn thiếu. Tín hiệu không phải bằng chứng tấn công và không được cộng thành điểm.',
+    en: 'A fact read from the chain or the SDK, with its source and block, about what an address can do or what data is missing. It is not proof of an attack and is never added up into a score.',
+  },
+  block: {
+    name: 'Block',
+    vi: 'Một nhóm giao dịch được chain ghi nhận cùng lúc, đánh số tăng dần. Số block cho biết dữ liệu được đọc ở thời điểm nào.',
+    en: 'A batch of transactions recorded by the chain together, numbered in order. The block number tells you when data was read.',
+  },
+  'tx-hash': {
+    name: 'Tx hash',
+    vi: 'Mã định danh duy nhất của một giao dịch đã gửi. Có hash chưa có nghĩa là thành công; phải xem receipt.',
+    en: 'The unique identifier of a sent transaction. Having a hash does not mean success; check the receipt.',
+  },
+  confidence: {
+    name: 'Confidence',
+    vi: 'Mức chắc chắn của dữ liệu: exact là đọc trực tiếp từ hợp đồng, derived là tính từ dữ liệu đọc trực tiếp, partial là phụ thuộc phạm vi quét sự kiện.',
+    en: 'How certain the data is: exact is read from the contract, derived is computed from exact reads, partial depends on the event-scan coverage.',
+  },
 } as const satisfies Readonly<Record<string, GlossaryEntry>>;
 
 export type GlossaryKey = keyof typeof GLOSSARY;

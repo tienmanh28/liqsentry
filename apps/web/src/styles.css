@@ -159,3 +159,12 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .copyval-text { min-width: 0; overflow-wrap: anywhere; }
 .copy-btn { padding: 2px 12px; font-size: 0.8rem; } /* keeps the 44 px touch target from .btn-ghost */
 .copyval-full { display: grid; gap: 2px; flex-basis: 100%; }
+
+/* activity table: one stacked card per row below 480 px (label from data-label) */
+@media (max-width: 480px) {
+  .table-stack thead { display: none; }
+  .table-stack, .table-stack tbody, .table-stack tr, .table-stack td { display: block; width: 100%; }
+  .table-stack tr { border-bottom: 1px solid var(--line); padding: 6px 0; }
+  .table-stack td { border: 0; padding: 3px 0; }
+  .table-stack td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: 0.75rem; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+}
