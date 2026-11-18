@@ -1,18 +1,17 @@
 import { useEffect, useState } from 'react';
-import { formatUnits, keccak256, zeroAddress, type Address } from 'viem';
-import { sdkErrorText, errorText } from '../lib/errors.ts';
-import { quoteRiskFlags, type QuoteResult } from '../../../../packages/sdk/src/index.ts';
-import type { Plans } from './liquidity/types.ts';
+import { formatUnits, type Address } from 'viem';
+import { errorText } from '../lib/errors.ts';
 import type { Shared } from '../App.tsx';
-import { tokenOf, type PoolConfig, type RuntimeConfig } from '../config/runtime.ts';
-import { balanceOf, DEFAULT_TTL_SECONDS, getQuote, isQuoteStale, parseSlippage, parseTokenAmount, planSwap, QUOTE_LIMITS } from '../app/swap.ts';
+import { tokenOf, type PoolConfig } from '../config/runtime.ts';
+import { DEFAULT_TTL_SECONDS, parseSlippage, parseTokenAmount, planSwap } from '../app/swap.ts';
 import { usePrefs } from '../i18n/PrefsContext.tsx';
 import { translateParseError } from '../i18n/strings.ts';
 import { Badge, Card, Row, TxStatus, fmt, fmtCeil, short } from './ui.tsx';
 import { Term } from './Term.tsx';
-import { CopyValue } from './CopyValue.tsx';
-
-type Preview = { readonly plans: Plans; readonly head: { number: bigint; timestamp: bigint } } | { readonly error: string };
+import { useSwapQuote } from './swap/useSwapQuote.ts';
+import { RawDetails } from './swap/RawDetails.tsx';
+import { PoolInfo } from './swap/PoolInfo.tsx';
+import { GuardPanel } from './swap/GuardPanel.tsx';
 
 /**
  * Swap page (Master Spec §3.M). The display mode and language only change labels, explanations
@@ -30,12 +29,7 @@ export function SwapView({ s }: { s: Shared }) {
   const [mode, setMode] = useState<'EXACT_INPUT' | 'EXACT_OUTPUT'>('EXACT_INPUT');
   const [amountText, setAmountText] = useState('');
   const [slipText, setSlipText] = useState('0.5');
-  const [quote, setQuote] = useState<QuoteResult | undefined>();
-  const [quoteErr, setQuoteErr] = useState<string | undefined>();
-  const [head, setHead] = useState<{ number: bigint; timestamp: bigint } | undefined>();
-  const [balances, setBalances] = useState<{ in: bigint; out: bigint } | undefined>();
   const [error, setError] = useState<string | undefined>();
-  const [preview, setPreview] = useState<Preview | undefined>();
 
   const tokenIn: Address = inIsCurrency0 ? pool.key.currency0 : pool.key.currency1;
   const tokenOut: Address = inIsCurrency0 ? pool.key.currency1 : pool.key.currency0;
@@ -45,60 +39,18 @@ export function SwapView({ s }: { s: Shared }) {
   const amount = parseTokenAmount(amountText, amountToken.decimals);
   const slip = parseSlippage(slipText);
 
-  // Any input or account change invalidates the quote (it would no longer match the plan).
-  useEffect(() => {
-    setQuote(undefined);
-    setQuoteErr(undefined);
-    setError(undefined);
-  }, [poolIdx, inIsCurrency0, mode, amountText, slipText, s.account]);
-
-  useEffect(() => {
-    let live = true;
-    const tick = async () => {
-      const b = await client.getBlock({ blockTag: 'latest' });
-      if (live) setHead((h) => (h !== undefined && h.number === b.number ? h : { number: b.number, timestamp: b.timestamp }));
-      if (s.account !== undefined) {
-        const [bi, bo] = await Promise.all([balanceOf(client, tokenIn, s.account), balanceOf(client, tokenOut, s.account)]);
-        if (live) setBalances({ in: bi, out: bo });
-      } else if (live) setBalances(undefined);
-    };
-    void tick();
-    const timer = setInterval(() => void tick(), 4_000);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-  }, [client, tokenIn, tokenOut, s.account, s.refreshKey]);
-
-  const stale = quote !== undefined && head !== undefined && isQuoteStale(quote, head);
-  const flags = quote !== undefined && head !== undefined ? quoteRiskFlags(quote, head, QUOTE_LIMITS) : [];
-  const flagKey = flags.map((f) => f.code).join(',');
-  useEffect(() => s.reportFlags('swap quote', flags), [flagKey]);
-
-  // Read-only preview of the plan, built by the SAME planSwap used on submit (display only; the
-  // submit path below rebuilds the plan at the latest block exactly as before).
-  useEffect(() => {
-    setPreview(undefined);
-    if (quote === undefined || head === undefined || s.account === undefined) return;
-    let live = true;
-    const h = head;
-    planSwap(client, cfg, s.account, quote, h)
-      .then((plans) => live && setPreview({ plans, head: h }))
-      .catch((e: unknown) => live && setPreview({ error: errorText(e, 'preview failed') }));
-    return () => {
-      live = false;
-    };
-  }, [client, cfg, quote, head?.number, s.account, s.refreshKey]);
-
-  const fetchQuote = async () => {
-    setQuoteErr(undefined);
-    if (!amount.ok || !slip.ok) return;
-    try {
-      setQuote(await getQuote(client, cfg, { pool, tokenIn, mode, amount: amount.value, slippageBps: slip.value }));
-    } catch (e) {
-      setQuoteErr(sdkErrorText(e, 'quote failed'));
-    }
-  };
+  const { quote, setQuote, quoteErr, head, balances, preview, stale, fetchQuote } = useSwapQuote({
+    s,
+    pool,
+    tokenIn,
+    tokenOut,
+    mode,
+    amount,
+    slip,
+    resetKey: [poolIdx, inIsCurrency0, mode, amountText, slipText, s.account],
+  });
+  // The same input/account changes also clear a previous submit error.
+  useEffect(() => setError(undefined), [poolIdx, inIsCurrency0, mode, amountText, slipText, s.account]);
 
   const insufficient =
     quote !== undefined && balances !== undefined && (mode === 'EXACT_INPUT' ? quote.specifiedAmount : 'maxAmountIn' in quote.limit ? quote.limit.maxAmountIn : 0n) > balances.in;
@@ -315,115 +267,5 @@ export function SwapView({ s }: { s: Shared }) {
         <GuardPanel pool={pool} />
       </aside>
     </div>
-  );
-}
-
-function RawDetails(props: { cfg: RuntimeConfig; quote: QuoteResult; preview: Preview | undefined; account: Address | undefined }) {
-  const { t } = usePrefs();
-  const { cfg, quote, preview } = props;
-  const limit = 'minAmountOut' in quote.limit ? `minOut ${quote.limit.minAmountOut}` : `maxIn ${quote.limit.maxAmountIn}`;
-  const main = preview !== undefined && 'plans' in preview ? preview.plans.main : undefined;
-  return (
-    <div className="raw" data-testid="raw-details">
-      <strong>{t('swap.raw.title')}</strong>
-      <div className="kv">
-        <span>{t('swap.raw.specified')}</span>
-        <span className="mono">{quote.specifiedAmount.toString()}</span>
-        <span>{t('swap.raw.quoted')}</span>
-        <span className="mono">{quote.quotedAmount.toString()}</span>
-        <span>
-          <Term k="min-max">{t('swap.raw.limit')}</Term>
-        </span>
-        <span className="mono" data-testid="raw-limit">
-          {limit}
-        </span>
-        <span>
-          <Term k="spender">{t('swap.raw.spender')}</Term>
-        </span>
-        <span className="mono">{cfg.deployment.universalRouter}</span>
-        <span>Permit2</span>
-        <span className="mono">{cfg.deployment.permit2}</span>
-        {preview !== undefined && 'plans' in preview && main !== undefined && (
-          <>
-            <span>
-              <Term k="deadline">{t('swap.raw.deadline', { block: preview.head.number })}</Term>
-            </span>
-            <span className="mono" data-testid="raw-deadline">
-              {(preview.head.timestamp + DEFAULT_TTL_SECONDS).toString()}
-            </span>
-            <span>{t('swap.raw.approvals')}</span>
-            <span className="mono" data-testid="raw-approvals">
-              {preview.plans.approvals.length}
-            </span>
-            <span>{t('swap.raw.to')}</span>
-            <span className="mono">{main.to}</span>
-            <span>
-              <Term k="calldata">{t('swap.raw.calldata')}</Term>
-            </span>
-            <CopyValue value={main.data} what="calldata" testId="raw-calldata" />
-            <span>{t('swap.raw.hash')}</span>
-            <CopyValue value={keccak256(main.data)} what="keccak256" testId="raw-calldata-hash" head={12} tail={10} />
-          </>
-        )}
-      </div>
-      {preview !== undefined && 'error' in preview && (
-        <p className="fine" data-testid="raw-unavailable">
-          {t('swap.raw.unavailable', { reason: preview.error })}
-        </p>
-      )}
-      {preview === undefined && props.account === undefined && <p className="fine">{t('swap.raw.unavailable', { reason: t('swap.raw.needWallet') })}</p>}
-      <p className="fine">{t('swap.raw.note')}</p>
-    </div>
-  );
-}
-
-function PoolInfo({ cfg, pool }: { cfg: RuntimeConfig; pool: PoolConfig }) {
-  const { mode, t } = usePrefs();
-  const c0 = tokenOf(cfg, pool.key.currency0);
-  const c1 = tokenOf(cfg, pool.key.currency1);
-  const hooked = pool.key.hooks !== zeroAddress;
-  return (
-    <Card title={t('pool.title')} testId="pool-info">
-      <Row label={t('pool.pair')}>
-        {c0.symbol} / {c1.symbol}
-      </Row>
-      <Row label={t('pool.fee')}>
-        {pool.key.fee / 10_000}% · <Term k="fee-tier" />
-      </Row>
-      <Row label={t('pool.tickSpacing')}>
-        {pool.key.tickSpacing} · <Term k="tick-range" />
-      </Row>
-      <Row label={t('pool.hooks')} testId="pool-hooks">
-        {hooked ? <span className="mono">{short(pool.key.hooks)}</span> : t('pool.noHook')}
-      </Row>
-      {mode === 'expert' && (
-        <div className="kv" data-testid="pool-raw">
-          <span>currency0</span>
-          <span className="mono">{pool.key.currency0}</span>
-          <span>currency1</span>
-          <span className="mono">{pool.key.currency1}</span>
-          <span>hooks</span>
-          <span className="mono">{pool.key.hooks}</span>
-        </div>
-      )}
-      {mode === 'easy' && <p className="fine">{t('pool.easyNote')}</p>}
-    </Card>
-  );
-}
-
-/** Placeholder only: the devstack pools have no hook, so nothing about TradeGuard is shown or simulated. */
-function GuardPanel({ pool }: { pool: PoolConfig }) {
-  const { mode, t } = usePrefs();
-  const hooked = pool.key.hooks !== zeroAddress;
-  return (
-    <Card title={t('guard.title')} aside={<Badge tone="muted">—</Badge>} testId="guard-panel">
-      <p data-testid="guard-status">{hooked ? t('guard.notWired') : t('guard.notAvailable')}</p>
-      <p className="fine">{t('guard.noData')}</p>
-      {mode === 'easy' && (
-        <p className="fine">
-          <Term k="tradeguard" /> · <Term k="oracle" /> · <Term k="deviation" /> — {t('guard.easyNote')}
-        </p>
-      )}
-    </Card>
   );
 }

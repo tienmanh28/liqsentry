@@ -1,0 +1,89 @@
+import { useEffect, useState } from 'react';
+import type { Address } from 'viem';
+import { quoteRiskFlags, type QuoteResult } from '../../../../../packages/sdk/src/index.ts';
+import type { Shared } from '../../App.tsx';
+import type { PoolConfig } from '../../config/runtime.ts';
+import { balanceOf, getQuote, isQuoteStale, parseSlippage, parseTokenAmount, planSwap, QUOTE_LIMITS } from '../../app/swap.ts';
+import { errorText, sdkErrorText } from '../../lib/errors.ts';
+import type { Plans } from '../liquidity/types.ts';
+
+export type Head = { number: bigint; timestamp: bigint };
+export type SwapPreview = { readonly plans: Plans; readonly head: Head } | { readonly error: string };
+
+type Inputs = {
+  s: Shared;
+  pool: PoolConfig;
+  tokenIn: Address;
+  tokenOut: Address;
+  mode: 'EXACT_INPUT' | 'EXACT_OUTPUT';
+  amount: ReturnType<typeof parseTokenAmount>;
+  slip: ReturnType<typeof parseSlippage>;
+  /** Any change invalidates the quote (it would no longer match the plan). */
+  resetKey: readonly unknown[];
+};
+
+/** Quote, chain head, balances, risk flags and the read-only plan preview for the swap page. No UI. */
+export function useSwapQuote({ s, pool, tokenIn, tokenOut, mode, amount, slip, resetKey }: Inputs) {
+  const { cfg, client } = s;
+  const [quote, setQuote] = useState<QuoteResult | undefined>();
+  const [quoteErr, setQuoteErr] = useState<string | undefined>();
+  const [head, setHead] = useState<Head | undefined>();
+  const [balances, setBalances] = useState<{ in: bigint; out: bigint } | undefined>();
+  const [preview, setPreview] = useState<SwapPreview | undefined>();
+
+  // Any input or account change invalidates the quote (it would no longer match the plan).
+  useEffect(() => {
+    setQuote(undefined);
+    setQuoteErr(undefined);
+  }, resetKey);
+
+  useEffect(() => {
+    let live = true;
+    const tick = async () => {
+      const b = await client.getBlock({ blockTag: 'latest' });
+      if (live) setHead((h) => (h !== undefined && h.number === b.number ? h : { number: b.number, timestamp: b.timestamp }));
+      if (s.account !== undefined) {
+        const [bi, bo] = await Promise.all([balanceOf(client, tokenIn, s.account), balanceOf(client, tokenOut, s.account)]);
+        if (live) setBalances({ in: bi, out: bo });
+      } else if (live) setBalances(undefined);
+    };
+    void tick();
+    const timer = setInterval(() => void tick(), 4_000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [client, tokenIn, tokenOut, s.account, s.refreshKey]);
+
+  const stale = quote !== undefined && head !== undefined && isQuoteStale(quote, head);
+  const flags = quote !== undefined && head !== undefined ? quoteRiskFlags(quote, head, QUOTE_LIMITS) : [];
+  const flagKey = flags.map((f) => f.code).join(',');
+  useEffect(() => s.reportFlags('swap quote', flags), [flagKey]);
+
+  // Read-only preview of the plan, built by the SAME planSwap used on submit (display only; the
+  // submit path rebuilds the plan at the latest block exactly as before).
+  useEffect(() => {
+    setPreview(undefined);
+    if (quote === undefined || head === undefined || s.account === undefined) return;
+    let live = true;
+    const h = head;
+    planSwap(client, cfg, s.account, quote, h)
+      .then((plans) => live && setPreview({ plans, head: h }))
+      .catch((e: unknown) => live && setPreview({ error: errorText(e, 'preview failed') }));
+    return () => {
+      live = false;
+    };
+  }, [client, cfg, quote, head?.number, s.account, s.refreshKey]);
+
+  const fetchQuote = async () => {
+    setQuoteErr(undefined);
+    if (!amount.ok || !slip.ok) return;
+    try {
+      setQuote(await getQuote(client, cfg, { pool, tokenIn, mode, amount: amount.value, slippageBps: slip.value }));
+    } catch (e) {
+      setQuoteErr(sdkErrorText(e, 'quote failed'));
+    }
+  };
+
+  return { quote, setQuote, quoteErr, head, balances, preview, stale, fetchQuote };
+}
