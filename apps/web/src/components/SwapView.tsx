@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { formatUnits, keccak256, zeroAddress, type Address } from 'viem';
 import { sdkErrorText, errorText } from '../lib/errors.ts';
-import { quoteRiskFlags, type QuoteResult, type TransactionPlan } from '../../../../packages/sdk/src/index.ts';
+import { quoteRiskFlags, type QuoteResult } from '../../../../packages/sdk/src/index.ts';
+import type { Plans } from './liquidity/types.ts';
 import type { Shared } from '../App.tsx';
 import { tokenOf, type PoolConfig, type RuntimeConfig } from '../config/runtime.ts';
 import { balanceOf, DEFAULT_TTL_SECONDS, getQuote, isQuoteStale, parseSlippage, parseTokenAmount, planSwap, QUOTE_LIMITS } from '../app/swap.ts';
@@ -11,7 +12,6 @@ import { Badge, Card, Row, TxStatus, fmt, fmtCeil, short } from './ui.tsx';
 import { Term } from './Term.tsx';
 import { CopyValue } from './CopyValue.tsx';
 
-type Plans = { approvals: TransactionPlan[]; main: TransactionPlan };
 type Preview = { readonly plans: Plans; readonly head: { number: bigint; timestamp: bigint } } | { readonly error: string };
 
 /**

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { asIndexClient } from '../lib/indexClient.ts';
 import { sdkErrorText, errorText } from '../lib/errors.ts';
-import { type IndexClient } from '../../../../packages/sdk/src/index.ts';
 import type { Shared } from '../App.tsx';
 import { createIndex, loadPortfolio, type PortfolioView } from '../app/positions.ts';
 import { usePrefs } from '../i18n/PrefsContext.tsx';
@@ -17,7 +17,7 @@ import type { Act } from './liquidity/types.ts';
 export function PositionsView({ s }: { s: Shared }) {
   const { cfg } = s;
   const { mode, t } = usePrefs();
-  const client = s.client as unknown as IndexClient;
+  const client = asIndexClient(s.client);
   const index = useMemo(() => createIndex(cfg), [cfg]);
   const [view, setView] = useState<PortfolioView | undefined>();
   const [loadErr, setLoadErr] = useState<string | undefined>();

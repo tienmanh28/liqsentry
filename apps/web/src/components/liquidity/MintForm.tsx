@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { keccak256 } from 'viem';
-import { LiqSentryError, type IndexClient } from '../../../../../packages/sdk/src/index.ts';
+import { LiqSentryError } from '../../../../../packages/sdk/src/index.ts';
 import type { Shared } from '../../App.tsx';
 import { tokenOf, type PoolConfig } from '../../config/runtime.ts';
 import { fmtApprox, tickToPrice } from '../../app/lpView.ts';
@@ -12,6 +12,7 @@ import { CopyValue } from '../CopyValue.tsx';
 import { Term } from '../Term.tsx';
 import { Card, fmtCeil } from '../ui.tsx';
 import { RangeBar } from './RangeBar.tsx';
+import { asIndexClient } from '../../lib/indexClient.ts';
 import { errorText } from '../../lib/errors.ts';
 import { parseOrThrow } from './PositionItem.tsx';
 import type { Act, Plans } from './types.ts';
@@ -34,7 +35,7 @@ export function MintForm({ s, act }: { s: Shared; act: Act }) {
   const { cfg } = s;
   const { mode, lang, t } = usePrefs();
   const easy = mode === 'easy';
-  const client = s.client as unknown as IndexClient;
+  const client = asIndexClient(s.client);
   const [poolIdx, setPoolIdx] = useState(0);
   const pool = (cfg.pools[poolIdx] ?? cfg.pools[0]) as PoolConfig;
   const [preset, setPreset] = useState<RangePreset>('MEDIUM');

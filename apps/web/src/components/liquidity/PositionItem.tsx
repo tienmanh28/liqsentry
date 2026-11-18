@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { zeroAddress } from 'viem';
-import { LiqSentryError, formatRatio, priceOf, type IndexClient, type RangeStatus } from '../../../../../packages/sdk/src/index.ts';
+import { asIndexClient } from '../../lib/indexClient.ts';
+import { LiqSentryError, formatRatio, priceOf, type RangeStatus } from '../../../../../packages/sdk/src/index.ts';
 import type { Shared } from '../../App.tsx';
 import { tokenOf } from '../../config/runtime.ts';
 import { planBurn, planCollect, planDecrease, planIncrease, type PositionCard } from '../../app/positions.ts';
@@ -45,7 +46,7 @@ export function PositionItem({ s, card, account, act }: { s: Shared; card: Posit
   const { cfg } = s;
   const { mode, t } = usePrefs();
   const easy = mode === 'easy';
-  const client = s.client as unknown as IndexClient;
+  const client = asIndexClient(s.client);
   const p = card.position;
   const t0 = tokenOf(cfg, p.poolKey.currency0);
   const t1 = tokenOf(cfg, p.poolKey.currency1);
