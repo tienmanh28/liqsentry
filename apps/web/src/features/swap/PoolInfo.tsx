@@ -3,6 +3,7 @@ import { tokenOf, type PoolConfig, type RuntimeConfig } from '../../config/runti
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
 import { Card, Row, short } from '../../components/ui.tsx';
 import { Term } from '../../components/Term.tsx';
+import { feePercent } from '../../lib/format.ts';
 
 export function PoolInfo({ cfg, pool }: { cfg: RuntimeConfig; pool: PoolConfig }) {
   const { mode, t } = usePrefs();
@@ -15,7 +16,7 @@ export function PoolInfo({ cfg, pool }: { cfg: RuntimeConfig; pool: PoolConfig }
         {c0.symbol} / {c1.symbol}
       </Row>
       <Row label={t('pool.fee')}>
-        {pool.key.fee / 10_000}% · <Term k="fee-tier" />
+        {feePercent(pool.key.fee) ?? t('pool.dynamicFee')} · <Term k="fee-tier" />
       </Row>
       <Row label={t('pool.tickSpacing')}>
         {pool.key.tickSpacing} · <Term k="tick-range" />

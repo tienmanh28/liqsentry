@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { formatUnits, type Address } from 'viem';
 import { errorText } from '../../lib/errors.ts';
+import { feePercent } from '../../lib/format.ts';
 import type { Shared } from '../../App.tsx';
 import { tokenOf, type PoolConfig } from '../../config/runtime.ts';
 import { DEFAULT_TTL_SECONDS, parseSlippage, parseTokenAmount, planSwap } from '../../app/swap.ts';
@@ -96,7 +97,7 @@ export function SwapView({ s }: { s: Shared }) {
             <select value={poolIdx} onChange={(e) => setPoolIdx(Number(e.target.value))} data-testid="pool-select">
               {cfg.pools.map((p, i) => (
                 <option key={p.name} value={i}>
-                  {p.name} · {p.key.fee / 10_000}%
+                  {p.name} · {feePercent(p.key.fee) ?? t('pool.dynamicFee')}
                 </option>
               ))}
             </select>

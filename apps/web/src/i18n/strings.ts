@@ -161,6 +161,7 @@ export const STRINGS = {
   'pool.title': { vi: 'Thông tin pool', en: 'Pool' },
   'pool.pair': { vi: 'Cặp token', en: 'Pair' },
   'pool.fee': { vi: 'Mức phí (Fee tier)', en: 'Fee tier' },
+  'pool.dynamicFee': { vi: 'phí động (dynamic fee, hook đặt mỗi swap)', en: 'dynamic fee (set by the hook on each swap)' },
   'pool.tickSpacing': { vi: 'Khoảng cách tick (Tick spacing)', en: 'Tick spacing' },
   'pool.hooks': { vi: 'Hook', en: 'Hook' },
   'pool.noHook': { vi: 'không có hook', en: 'no hook' },

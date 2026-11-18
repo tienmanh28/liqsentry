@@ -48,7 +48,7 @@ export async function loadPortfolio(client: IndexClient, cfg: RuntimeConfig, ind
   const owned = await getPositionsByOwner(client, cfg.deployment, index, owner, { blockNumber: head });
   const cards: PositionCard[] = [];
   for (const id of owned.tokenIds) {
-    const position = await readPosition(client, cfg.deployment, id, { blockNumber: head });
+    const position = await readPosition(client, cfg.deployment, id, { blockNumber: head, allowedHookedPools: cfg.allowedHookedPools });
     const risk = await assessPositionRisk({ client, deployment: cfg.deployment, position, index, currentBlock: head });
     cards.push({ position, risk });
   }
@@ -92,7 +92,7 @@ export async function planMint(
   owner: Address,
   p: { pool: PoolConfig; preset: RangePreset; budget0: bigint; budget1: bigint; slippageBps: bigint },
 ) {
-  const st = await readPoolState(client, cfg.deployment, p.pool.key);
+  const st = await readPoolState(client, cfg.deployment, p.pool.key, { allowedHookedPools: cfg.allowedHookedPools });
   const head = await client.getBlock({ blockTag: 'latest' });
   const { tickLower, tickUpper } = presetTicks(st.tick, p.pool.key.tickSpacing, p.preset);
   const liquidity = liquidityForAmounts({ sqrtPriceX96: st.sqrtPriceX96, tickLower, tickUpper, amount0: p.budget0, amount1: p.budget1 });
@@ -112,6 +112,7 @@ export async function planMint(
     caller: owner,
     deadline: head.timestamp + DEFAULT_TTL_SECONDS,
     now: head.timestamp,
+    allowedHookedPools: cfg.allowedHookedPools,
   });
   // `preview` is display-only (same values the plan was built from); it never feeds back into a plan.
   return {
@@ -124,28 +125,28 @@ export async function planMint(
 /** Context is re-read right before building (authorization from chain, not from the card). */
 async function context(client: IndexClient, cfg: RuntimeConfig, tokenId: bigint, caller: Address) {
   const ctx = await readPositionContext(client, cfg.deployment, tokenId, caller);
-  const st = await readPoolState(client, cfg.deployment, ctx.poolKey);
+  const st = await readPoolState(client, cfg.deployment, ctx.poolKey, { allowedHookedPools: cfg.allowedHookedPools });
   const head = await client.getBlock({ blockTag: 'latest' });
-  return { ctx, st, now: head.timestamp, deadline: head.timestamp + DEFAULT_TTL_SECONDS };
+  return { ctx, st, now: head.timestamp, deadline: head.timestamp + DEFAULT_TTL_SECONDS, allowedHookedPools: cfg.allowedHookedPools };
 }
 
 const minOrZero = (v: bigint, bps: bigint) => (v === 0n ? 0n : minWithSlippage(v, bps));
 
 export async function planIncrease(client: IndexClient, cfg: RuntimeConfig, caller: Address, tokenId: bigint, budget0: bigint, budget1: bigint, slippageBps: bigint) {
-  const { ctx, st, now, deadline } = await context(client, cfg, tokenId, caller);
+  const { ctx, st, now, deadline, allowedHookedPools } = await context(client, cfg, tokenId, caller);
   const liquidity = liquidityForAmounts({ sqrtPriceX96: st.sqrtPriceX96, tickLower: ctx.tickLower, tickUpper: ctx.tickUpper, amount0: budget0, amount1: budget1 });
   if (liquidity === 0n) throw new LiqSentryError('INVALID_INPUT', 'budget too small for this range');
   const need = amountsForLiquidity({ liquidity, sqrtPriceX96: st.sqrtPriceX96, tickLower: ctx.tickLower, tickUpper: ctx.tickUpper, roundUp: true });
   const max0 = need.amount0 === 0n ? 0n : maxWithSlippage(need.amount0, slippageBps);
   const max1 = need.amount1 === 0n ? 0n : maxWithSlippage(need.amount1, slippageBps);
   const approvals = await posmApprovals(client, cfg, caller, ctx.poolKey, max0, max1, now);
-  const main = buildIncreaseLiquidity({ deployment: cfg.deployment, context: ctx, liquidity, amount0Max: max0, amount1Max: max1, deadline, now });
+  const main = buildIncreaseLiquidity({ deployment: cfg.deployment, context: ctx, liquidity, amount0Max: max0, amount1Max: max1, deadline, now, allowedHookedPools });
   return { approvals, main };
 }
 
 export async function planDecrease(client: IndexClient, cfg: RuntimeConfig, caller: Address, tokenId: bigint, percent: number, slippageBps: bigint) {
   if (!Number.isInteger(percent) || percent < 1 || percent > 100) throw new LiqSentryError('INVALID_INPUT', 'percent must be 1..100');
-  const { ctx, st, now, deadline } = await context(client, cfg, tokenId, caller);
+  const { ctx, st, now, deadline, allowedHookedPools } = await context(client, cfg, tokenId, caller);
   const liquidity = (ctx.liquidity * BigInt(percent)) / 100n;
   if (liquidity === 0n) throw new LiqSentryError('INVALID_INPUT', 'nothing to remove');
   const out = amountsForLiquidity({ liquidity, sqrtPriceX96: st.sqrtPriceX96, tickLower: ctx.tickLower, tickUpper: ctx.tickUpper, roundUp: false });
@@ -157,17 +158,18 @@ export async function planDecrease(client: IndexClient, cfg: RuntimeConfig, call
     amount1Min: minOrZero(out.amount1, slippageBps),
     deadline,
     now,
+    allowedHookedPools,
   });
   return { approvals: [] as TransactionPlan[], main };
 }
 
 export async function planCollect(client: IndexClient, cfg: RuntimeConfig, caller: Address, tokenId: bigint) {
-  const { ctx, now, deadline } = await context(client, cfg, tokenId, caller);
-  return { approvals: [] as TransactionPlan[], main: buildCollectFees({ deployment: cfg.deployment, context: ctx, deadline, now }) };
+  const { ctx, now, deadline, allowedHookedPools } = await context(client, cfg, tokenId, caller);
+  return { approvals: [] as TransactionPlan[], main: buildCollectFees({ deployment: cfg.deployment, context: ctx, deadline, now, allowedHookedPools }) };
 }
 
 export async function planBurn(client: IndexClient, cfg: RuntimeConfig, caller: Address, tokenId: bigint, slippageBps: bigint) {
-  const { ctx, st, now, deadline } = await context(client, cfg, tokenId, caller);
+  const { ctx, st, now, deadline, allowedHookedPools } = await context(client, cfg, tokenId, caller);
   const out = amountsForLiquidity({ liquidity: ctx.liquidity, sqrtPriceX96: st.sqrtPriceX96, tickLower: ctx.tickLower, tickUpper: ctx.tickUpper, roundUp: false });
   const main = buildBurnPosition({
     deployment: cfg.deployment,
@@ -177,6 +179,7 @@ export async function planBurn(client: IndexClient, cfg: RuntimeConfig, caller: 
     allowZeroMinimums: ctx.liquidity === 0n || (out.amount0 === 0n && out.amount1 === 0n),
     deadline,
     now,
+    allowedHookedPools,
   });
   return { approvals: [] as TransactionPlan[], main };
 }

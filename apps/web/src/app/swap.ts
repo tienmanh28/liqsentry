@@ -52,7 +52,7 @@ export async function getQuote(
   cfg: RuntimeConfig,
   p: { pool: PoolConfig; tokenIn: Address; mode: 'EXACT_INPUT' | 'EXACT_OUTPUT'; amount: bigint; slippageBps: bigint },
 ): Promise<QuoteResult> {
-  const base = { quoter: cfg.quoter, poolKey: p.pool.key, tokenIn: p.tokenIn, slippageBps: p.slippageBps };
+  const base = { quoter: cfg.quoter, poolKey: p.pool.key, tokenIn: p.tokenIn, slippageBps: p.slippageBps, allowedHookedPools: cfg.allowedHookedPools };
   return p.mode === 'EXACT_INPUT'
     ? quoteExactInputSingle(client, cfg.deployment, { ...base, amountIn: p.amount })
     : quoteExactOutputSingle(client, cfg.deployment, { ...base, amountOut: p.amount });
@@ -84,6 +84,7 @@ export async function planSwap(
     caller: account,
     deadline: head.timestamp + DEFAULT_TTL_SECONDS,
     now: head.timestamp,
+    allowedHookedPools: cfg.allowedHookedPools,
   };
   const main =
     q.mode === 'EXACT_INPUT'

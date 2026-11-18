@@ -22,3 +22,6 @@ export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 export function clipMiddle(value: string, head = 18, tail = 16): string {
   return value.length <= head + tail + 1 ? value : `${value.slice(0, head)}…${value.slice(-tail)}`;
 }
+
+/** Static fee tier as a percent ("0.3%"); undefined for a dynamic-fee key (fee = DYNAMIC_FEE_FLAG 0x800000). */
+export const feePercent = (fee: number): string | undefined => ((fee & 0x800000) !== 0 ? undefined : `${fee / 10_000}%`);
