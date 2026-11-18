@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { formatUnits, keccak256, zeroAddress, type Address } from 'viem';
-import { LiqSentryError, quoteRiskFlags, type QuoteResult, type TransactionPlan } from '../../../../packages/sdk/src/index.ts';
+import { sdkErrorText, errorText } from '../lib/errors.ts';
+import { quoteRiskFlags, type QuoteResult, type TransactionPlan } from '../../../../packages/sdk/src/index.ts';
 import type { Shared } from '../App.tsx';
 import { tokenOf, type PoolConfig, type RuntimeConfig } from '../config/runtime.ts';
 import { balanceOf, DEFAULT_TTL_SECONDS, getQuote, isQuoteStale, parseSlippage, parseTokenAmount, planSwap, QUOTE_LIMITS } from '../app/swap.ts';
@@ -83,7 +84,7 @@ export function SwapView({ s }: { s: Shared }) {
     const h = head;
     planSwap(client, cfg, s.account, quote, h)
       .then((plans) => live && setPreview({ plans, head: h }))
-      .catch((e: unknown) => live && setPreview({ error: e instanceof LiqSentryError ? `${e.code}: ${e.message}` : e instanceof Error ? e.message : 'preview failed' }));
+      .catch((e: unknown) => live && setPreview({ error: errorText(e, 'preview failed') }));
     return () => {
       live = false;
     };
@@ -95,7 +96,7 @@ export function SwapView({ s }: { s: Shared }) {
     try {
       setQuote(await getQuote(client, cfg, { pool, tokenIn, mode, amount: amount.value, slippageBps: slip.value }));
     } catch (e) {
-      setQuoteErr(e instanceof LiqSentryError ? `${e.code}: ${e.message}` : 'quote failed');
+      setQuoteErr(sdkErrorText(e, 'quote failed'));
     }
   };
 
@@ -111,7 +112,7 @@ export function SwapView({ s }: { s: Shared }) {
       await s.run(`Swap ${tin.symbol} → ${tout.symbol}`, plans);
       setQuote(undefined);
     } catch (e) {
-      setError(e instanceof LiqSentryError ? `${e.code}: ${e.message}` : e instanceof Error ? e.message : 'swap failed');
+      setError(errorText(e, 'swap failed'));
     }
   };
 

@@ -12,6 +12,7 @@ import { CopyValue } from '../CopyValue.tsx';
 import { Term } from '../Term.tsx';
 import { Card, fmtCeil } from '../ui.tsx';
 import { RangeBar } from './RangeBar.tsx';
+import { errorText } from '../../lib/errors.ts';
 import { parseOrThrow } from './PositionItem.tsx';
 import type { Act, Plans } from './types.ts';
 
@@ -24,7 +25,6 @@ const PRESETS = [
   ['WIDE', '±20%'],
 ] as const;
 
-const errText = (e: unknown) => (e instanceof LiqSentryError ? `${e.code}: ${e.message}` : e instanceof Error ? e.message : 'preview failed');
 
 /**
  * Mint form (FR-009). The read-only preview is built by the SAME planMint used on submit; submit
@@ -58,7 +58,7 @@ export function MintForm({ s, act }: { s: Shared; act: Act }) {
       const budget1 = p1?.ok === true ? p1.value : 0n;
       planMint(client, cfg, account, { pool, preset, budget0, budget1, slippageBps: 50n })
         .then((r) => live && setPreview({ plans: { approvals: r.approvals, main: r.main }, info: r.preview }))
-        .catch((e: unknown) => live && setPreview({ error: errText(e) }));
+        .catch((e: unknown) => live && setPreview({ error: errorText(e, 'preview failed') }));
     }, 250);
     return () => {
       live = false;

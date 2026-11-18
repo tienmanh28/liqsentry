@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { LiqSentryError, type IndexClient } from '../../../../packages/sdk/src/index.ts';
+import { sdkErrorText, errorText } from '../lib/errors.ts';
+import { type IndexClient } from '../../../../packages/sdk/src/index.ts';
 import type { Shared } from '../App.tsx';
 import { createIndex, loadPortfolio, type PortfolioView } from '../app/positions.ts';
 import { usePrefs } from '../i18n/PrefsContext.tsx';
@@ -30,7 +31,7 @@ export function PositionsView({ s }: { s: Shared }) {
       setView(v);
       s.reportFlags('positions', v.cards.flatMap((c) => c.risk.flags));
     } catch (e) {
-      setLoadErr(e instanceof LiqSentryError ? `${e.code}: ${e.message}` : t('lp.loadFailed'));
+      setLoadErr(sdkErrorText(e, t('lp.loadFailed')));
     }
   }, [client, cfg, index, s.account]);
   useEffect(() => {
@@ -43,7 +44,7 @@ export function PositionsView({ s }: { s: Shared }) {
     try {
       await s.run(label, await build());
     } catch (e) {
-      setError(e instanceof LiqSentryError ? `${e.code}: ${e.message}` : e instanceof Error ? e.message : 'failed');
+      setError(errorText(e, 'failed'));
     }
   };
 
