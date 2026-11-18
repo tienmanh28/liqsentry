@@ -6,7 +6,8 @@ import { executeOperation, type ActivityEntry, type ExecutorDeps } from '../src/
 import { canStart, idle, txReducer, TxTransitionError, type TxSnapshot } from '../src/app/txMachine.ts';
 import { classifyWalletError, firstAccount, parseChainId } from '../src/wallet/eip1193.ts';
 import { isQuoteStale, parseSlippage, parseTokenAmount } from '../src/app/swap.ts';
-import { RANGE_TEXT, presetTicks } from '../src/app/positions.ts';
+import { presetTicks } from '../src/app/positions.ts';
+import { STRINGS } from '../src/i18n/strings.ts';
 import type { TransactionPlan } from '../../../packages/sdk/src/index.ts';
 
 const A = '0x1111111111111111111111111111111111111111';
@@ -137,7 +138,10 @@ test('range presets are aligned and wording never calls out-of-range a loss', ()
     assert.ok(r.tickUpper % 60 === 0, `upper ${r.tickUpper} aligned`);
     assert.ok(r.tickLower < -196_257 && r.tickUpper > -196_257);
   }
-  for (const k of ['BELOW_RANGE', 'ABOVE_RANGE'] as const) assert.match(RANGE_TEXT[k].body, /not a loss/);
+  for (const k of ['range.body.BELOW_RANGE', 'range.body.ABOVE_RANGE'] as const) {
+    assert.match(STRINGS[k].en, /not a loss/);
+    assert.match(STRINGS[k].vi, /không phải khoản lỗ/);
+  }
 });
 
 // ------------------------------------------------------------------ executor (fake wallet + chain)

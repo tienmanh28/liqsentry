@@ -103,8 +103,8 @@ export const GLOSSARY = {
   },
   spender: {
     name: 'Spender',
-    vi: 'Địa chỉ được phép dùng token của bạn theo allowance. Ở đây spender là Universal Router của Uniswap, thông qua Permit2.',
-    en: "The address allowed to use your tokens under an allowance. Here it is Uniswap's Universal Router, via Permit2.",
+    vi: 'Địa chỉ được phép dùng token của bạn theo allowance. Với swap, spender là Universal Router; với thanh khoản (LP), spender là PositionManager — cả hai đều thông qua Permit2.',
+    en: "The address allowed to use your tokens under an allowance. For swaps it is the Universal Router; for liquidity (LP) it is the PositionManager — both via Permit2.",
   },
   calldata: {
     name: 'Calldata',
@@ -115,6 +115,26 @@ export const GLOSSARY = {
     name: 'Receipt',
     vi: 'Kết quả chính thức sau khi giao dịch được đưa vào block. Chỉ receipt có status success mới là thành công.',
     en: 'The official result once a transaction is in a block. Only a receipt with status success means success.',
+  },
+  collect: {
+    name: 'Collect fees',
+    vi: 'Chuyển phí swap mà vị thế đã tích lũy về ví của bạn. Thanh khoản đang góp không thay đổi.',
+    en: 'Sends the swap fees the position has accrued to your wallet. The deposited liquidity is unchanged.',
+  },
+  decrease: {
+    name: 'Decrease liquidity',
+    vi: 'Rút một phần thanh khoản: lấy lại token theo tỷ lệ phần trăm đã chọn, kèm mức nhận tối thiểu do hợp đồng kiểm tra.',
+    en: 'Removes part of the liquidity: returns tokens for the chosen percentage, with contract-enforced minimum amounts.',
+  },
+  burn: {
+    name: 'Burn',
+    vi: 'Đốt LP NFT để đóng hẳn vị thế; ứng dụng rút hết thanh khoản còn lại trong cùng giao dịch. Sau khi đốt, NFT không còn tồn tại.',
+    en: 'Destroys the LP NFT to close the position; the app removes any remaining liquidity in the same transaction. After burning, the NFT no longer exists.',
+  },
+  'position-manager': {
+    name: 'PositionManager',
+    vi: 'Hợp đồng chính thức của Uniswap v4 quản lý vị thế thanh khoản và phát hành LP NFT. Mọi thao tác LP trong ứng dụng đều gửi tới hợp đồng này.',
+    en: "Uniswap v4's official contract that manages liquidity positions and issues LP NFTs. Every LP action in this app is sent to it.",
   },
 } as const satisfies Readonly<Record<string, GlossaryEntry>>;
 

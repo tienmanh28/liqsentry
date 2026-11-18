@@ -1,4 +1,5 @@
 import type { Lang } from './prefs.ts';
+import { LIQUIDITY_STRINGS } from './strings-liquidity.ts';
 
 /**
  * UI strings. `en` keeps the existing English copy; `vi` must keep the same meaning (no stronger
@@ -7,6 +8,14 @@ import type { Lang } from './prefs.ts';
  * have one key used by both modes (Master Spec §3.M).
  */
 export const STRINGS = {
+  ...LIQUIDITY_STRINGS,
+
+  // ---- copy-to-clipboard (long values: calldata, hashes)
+  'copy.btn': { vi: 'Sao chép', en: 'Copy' },
+  'copy.aria': { vi: 'Sao chép {what} đầy đủ', en: 'Copy the full {what}' },
+  'copy.done': { vi: 'Đã sao chép', en: 'Copied' },
+  'copy.failed': { vi: 'Không sao chép được — giá trị đầy đủ hiện bên dưới để bạn tự chọn và sao chép', en: 'Copy failed — the full value is shown below to select and copy by hand' },
+
   // ---- shell
   'brand.sub': { vi: 'Uniswap v4 · lab local · minh bạch rủi ro', en: 'safety-first v4 · local lab' },
   'nav.swap': { vi: 'Swap', en: 'Swap' },

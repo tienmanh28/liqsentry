@@ -17,3 +17,8 @@ export function fmtCeil(value: bigint, decimals: number, max = 6): string {
 }
 
 export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+
+/** Keeps the first `head` and last `tail` characters of a long value (calldata, hashes) for display only. */
+export function clipMiddle(value: string, head = 18, tail = 16): string {
+  return value.length <= head + tail + 1 ? value : `${value.slice(0, head)}…${value.slice(-tail)}`;
+}

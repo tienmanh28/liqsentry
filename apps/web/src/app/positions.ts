@@ -22,26 +22,10 @@ import {
   type PoolKey,
   type PositionRisk,
   type PositionView,
-  type RangeStatus,
   type TransactionPlan,
 } from '../../../../packages/sdk/src/index.ts';
 import type { PoolConfig, RuntimeConfig } from '../config/runtime.ts';
 import { DEFAULT_TTL_SECONDS } from './swap.ts';
-
-/** Plain-language range explanations (never "loss"). */
-export const RANGE_TEXT: Readonly<Record<RangeStatus, { title: string; body: string }>> = {
-  IN_RANGE: { title: 'In range', body: 'The current price is inside your range: the position is active and earns swap fees.' },
-  BELOW_RANGE: {
-    title: 'Below range',
-    body: 'The price is under your range: the position currently holds only the first token and earns no fees until the price returns. This is not a loss by itself.',
-  },
-  ABOVE_RANGE: {
-    title: 'Above range',
-    body: 'The price is over your range: the position currently holds only the second token and earns no fees until the price returns. This is not a loss by itself.',
-  },
-  CLOSED: { title: 'Closed', body: 'No liquidity is left in this NFT. It can be burned to close it completely.' },
-  UNKNOWN: { title: 'Unknown', body: 'The pool state could not be determined (pool not initialized).' },
-};
 
 export type PositionCard = { readonly position: PositionView; readonly risk: PositionRisk };
 
@@ -129,7 +113,12 @@ export async function planMint(
     deadline: head.timestamp + DEFAULT_TTL_SECONDS,
     now: head.timestamp,
   });
-  return { approvals, main, preview: { tickLower, tickUpper, liquidity, deposit: need, max0, max1 } };
+  // `preview` is display-only (same values the plan was built from); it never feeds back into a plan.
+  return {
+    approvals,
+    main,
+    preview: { tickLower, tickUpper, tick: st.tick, liquidity, deposit: need, max0, max1, blockNumber: head.number, deadline: head.timestamp + DEFAULT_TTL_SECONDS },
+  };
 }
 
 /** Context is re-read right before building (authorization from chain, not from the card). */

@@ -1,0 +1,239 @@
+import { useEffect, useState } from 'react';
+import { keccak256 } from 'viem';
+import { LiqSentryError, type IndexClient } from '../../../../../packages/sdk/src/index.ts';
+import type { Shared } from '../../App.tsx';
+import { tokenOf, type PoolConfig } from '../../config/runtime.ts';
+import { fmtApprox, tickToPrice } from '../../app/lpView.ts';
+import { planMint, type RangePreset } from '../../app/positions.ts';
+import { DEFAULT_TTL_SECONDS, parseTokenAmount } from '../../app/swap.ts';
+import { usePrefs } from '../../i18n/PrefsContext.tsx';
+import { translateParseError } from '../../i18n/strings.ts';
+import { CopyValue } from '../CopyValue.tsx';
+import { Term } from '../Term.tsx';
+import { Card, fmtCeil } from '../ui.tsx';
+import { RangeBar } from './RangeBar.tsx';
+import { parseOrThrow } from './PositionItem.tsx';
+import type { Act, Plans } from './types.ts';
+
+type MintResult = Awaited<ReturnType<typeof planMint>>;
+type Preview = { readonly plans: Plans; readonly info: MintResult['preview'] } | { readonly error: string } | 'loading';
+
+const PRESETS = [
+  ['NARROW', '±1%'],
+  ['MEDIUM', '±5%'],
+  ['WIDE', '±20%'],
+] as const;
+
+const errText = (e: unknown) => (e instanceof LiqSentryError ? `${e.code}: ${e.message}` : e instanceof Error ? e.message : 'preview failed');
+
+/**
+ * Mint form (FR-009). The read-only preview is built by the SAME planMint used on submit; submit
+ * rebuilds the plan at the latest block exactly as before, so the display mode cannot change it.
+ */
+export function MintForm({ s, act }: { s: Shared; act: Act }) {
+  const { cfg } = s;
+  const { mode, lang, t } = usePrefs();
+  const easy = mode === 'easy';
+  const client = s.client as unknown as IndexClient;
+  const [poolIdx, setPoolIdx] = useState(0);
+  const pool = (cfg.pools[poolIdx] ?? cfg.pools[0]) as PoolConfig;
+  const [preset, setPreset] = useState<RangePreset>('MEDIUM');
+  const [b0, setB0] = useState('');
+  const [b1, setB1] = useState('');
+  const [preview, setPreview] = useState<Preview | undefined>();
+  const t0 = tokenOf(cfg, pool.key.currency0);
+  const t1 = tokenOf(cfg, pool.key.currency1);
+  const account = s.account;
+  const p0 = b0.trim() === '' ? undefined : parseTokenAmount(b0, t0.decimals);
+  const p1 = b1.trim() === '' ? undefined : parseTokenAmount(b1, t1.decimals);
+  const inputsOk = (p0 !== undefined || p1 !== undefined) && p0?.ok !== false && p1?.ok !== false;
+
+  useEffect(() => {
+    setPreview(undefined);
+    if (account === undefined || !inputsOk) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      setPreview('loading');
+      const budget0 = p0?.ok === true ? p0.value : 0n;
+      const budget1 = p1?.ok === true ? p1.value : 0n;
+      planMint(client, cfg, account, { pool, preset, budget0, budget1, slippageBps: 50n })
+        .then((r) => live && setPreview({ plans: { approvals: r.approvals, main: r.main }, info: r.preview }))
+        .catch((e: unknown) => live && setPreview({ error: errText(e) }));
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [client, cfg, account, poolIdx, preset, b0, b1, s.refreshKey]);
+
+  const ok = preview !== undefined && preview !== 'loading' && 'plans' in preview ? preview : undefined;
+  const price = (tick: number) => fmtApprox(tickToPrice(tick, t0.decimals, t1.decimals));
+  const unit = `${t1.symbol}/${t0.symbol}`;
+
+  return (
+    <Card title={t('mint.title')} testId="mint-card">
+      <label className="field">
+        <span>
+          <Term k="pool">Pool</Term>
+        </span>
+        <select value={poolIdx} onChange={(e) => setPoolIdx(Number(e.target.value))} data-testid="mint-pool">
+          {cfg.pools.map((p, i) => (
+            <option key={p.name} value={i}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="field">
+        <span>
+          <Term k="tick-range">{t('mint.range')}</Term>
+        </span>
+        <div className="seg" role="radiogroup" aria-label={t('mint.range')}>
+          {PRESETS.map(([k, label]) => (
+            <button key={k} type="button" role="radio" aria-checked={preset === k} className={preset === k ? 'seg-on' : ''} onClick={() => setPreset(k)} data-testid={`preset-${k}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {easy && <p className="fine">{t('mint.rangeHelp')}</p>}
+      <label className="field">
+        {t('mint.max', { symbol: t0.symbol })}
+        <input inputMode="decimal" value={b0} onChange={(e) => setB0(e.target.value)} data-testid="mint-amount0" aria-invalid={p0?.ok === false} />
+      </label>
+      {p0?.ok === false && (
+        <div className="err" role="alert" data-testid="mint-amount0-error">
+          {translateParseError(lang, p0.error)}
+        </div>
+      )}
+      <label className="field">
+        {t('mint.max', { symbol: t1.symbol })}
+        <input inputMode="decimal" value={b1} onChange={(e) => setB1(e.target.value)} data-testid="mint-amount1" aria-invalid={p1?.ok === false} />
+      </label>
+      {p1?.ok === false && (
+        <div className="err" role="alert" data-testid="mint-amount1-error">
+          {translateParseError(lang, p1.error)}
+        </div>
+      )}
+      <p className="fine">{t('mint.note')}</p>
+
+      {!inputsOk && <p className="hint">{t('mint.preview.hint')}</p>}
+      {inputsOk && account === undefined && <p className="fine">{t('swap.raw.unavailable', { reason: t('swap.raw.needWallet') })}</p>}
+      {preview === 'loading' && <p className="fine">{t('mint.preview.loading')}</p>}
+      {preview !== undefined && preview !== 'loading' && 'error' in preview && (
+        <p className="err" data-testid="mint-preview-error">
+          {t('swap.raw.unavailable', { reason: preview.error })}
+        </p>
+      )}
+      {ok !== undefined && (
+        <div className="quote" data-testid="mint-preview">
+          {easy && (
+            <p className="summary" data-testid="mint-summary">
+              {t('mint.summary', {
+                max0: fmtCeil(ok.info.max0, t0.decimals),
+                t0: t0.symbol,
+                max1: fmtCeil(ok.info.max1, t1.decimals),
+                t1: t1.symbol,
+                lower: price(ok.info.tickLower),
+                upper: price(ok.info.tickUpper),
+                unit,
+                current: price(ok.info.tick),
+                minutes: Number(DEFAULT_TTL_SECONDS / 60n),
+              })}
+            </p>
+          )}
+          <RangeBar tick={ok.info.tick} tickLower={ok.info.tickLower} tickUpper={ok.info.tickUpper} decimals0={t0.decimals} decimals1={t1.decimals} base={t0.symbol} quote={t1.symbol} testId="mint-rangebar" />
+          {!easy && (
+            <div className="raw" data-testid="mint-raw">
+              <strong>{t('swap.raw.title')}</strong>
+              <div className="kv">
+                <span>{t('lp.raw.tickLower')}</span>
+                <span className="mono" data-testid="mint-raw-tickLower">
+                  {ok.info.tickLower}
+                </span>
+                <span>{t('lp.raw.tickUpper')}</span>
+                <span className="mono" data-testid="mint-raw-tickUpper">
+                  {ok.info.tickUpper}
+                </span>
+                <span>{t('lp.raw.tick')}</span>
+                <span className="mono">{ok.info.tick}</span>
+                <span>
+                  <Term k="liquidity">liquidity</Term>
+                </span>
+                <span className="mono" data-testid="mint-raw-liquidity">
+                  {ok.info.liquidity.toString()}
+                </span>
+                <span>{t('mint.raw.max', { n: 0, symbol: t0.symbol })}</span>
+                <span className="mono" data-testid="mint-raw-max0">
+                  {ok.info.max0.toString()}
+                </span>
+                <span>{t('mint.raw.max', { n: 1, symbol: t1.symbol })}</span>
+                <span className="mono" data-testid="mint-raw-max1">
+                  {ok.info.max1.toString()}
+                </span>
+                <span>
+                  <Term k="spender">{t('mint.raw.spender')}</Term>
+                </span>
+                <span className="mono">{cfg.deployment.positionManager}</span>
+                <span>Permit2</span>
+                <span className="mono">{cfg.deployment.permit2}</span>
+                <span>
+                  <Term k="deadline">{t('swap.raw.deadline', { block: ok.info.blockNumber })}</Term>
+                </span>
+                <span className="mono">{ok.info.deadline.toString()}</span>
+                <span>{t('swap.raw.approvals')}</span>
+                <span className="mono" data-testid="mint-raw-approvals">
+                  {ok.plans.approvals.length}
+                </span>
+                <span>{t('swap.raw.to')}</span>
+                <span className="mono">{ok.plans.main.to}</span>
+                <span>
+                  <Term k="calldata">{t('swap.raw.calldata')}</Term>
+                </span>
+                <CopyValue value={ok.plans.main.data} what="calldata" testId="mint-raw-calldata" />
+                <span>{t('swap.raw.hash')}</span>
+                <CopyValue value={keccak256(ok.plans.main.data)} what="keccak256" testId="mint-raw-hash" head={12} tail={10} />
+              </div>
+              <p className="fine">{t('mint.raw.note')}</p>
+            </div>
+          )}
+        </div>
+      )}
+      {easy && (
+        <div className="steps" data-testid="mint-steps">
+          <strong>{t('swap.steps.title')}</strong>
+          <ol>
+            <li>
+              <Term k="allowance">{t('swap.step1')}</Term> —{' '}
+              <span data-testid="mint-step1-detail">
+                {ok === undefined ? t('swap.step1.unknown') : ok.plans.approvals.length === 0 ? t('swap.step1.none') : t('swap.step1.count', { count: ok.plans.approvals.length })}
+              </span>
+            </li>
+            <li>
+              <Term k="position-manager">{t('mint.step2')}</Term>
+            </li>
+          </ol>
+          <p className="fine">
+            <Term k="permit2" /> · <Term k="lp-nft" /> — {t('mint.steps.why')}
+          </p>
+        </div>
+      )}
+      <button
+        className="btn btn-primary"
+        disabled={!s.ready || s.busy || account === undefined}
+        onClick={() =>
+          void act(t('lp.op.mint', { pool: pool.name, preset: preset.toLowerCase() }), async () => {
+            if (account === undefined) throw new LiqSentryError('MISSING_REQUIRED_DATA', 'connect a wallet');
+            const a0 = b0.trim() === '' ? 0n : parseOrThrow(b0, t0.decimals);
+            const a1 = b1.trim() === '' ? 0n : parseOrThrow(b1, t1.decimals);
+            const r = await planMint(client, cfg, account, { pool, preset, budget0: a0, budget1: a1, slippageBps: 50n });
+            return { approvals: r.approvals, main: r.main };
+          })
+        }
+        data-testid="mint-submit"
+      >
+        {t('mint.submit')}
+      </button>
+    </Card>
+  );
+}

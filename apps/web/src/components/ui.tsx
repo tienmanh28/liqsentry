@@ -3,7 +3,7 @@ import type { TxSnapshot } from '../app/txMachine.ts';
 import { usePrefs } from '../i18n/PrefsContext.tsx';
 import type { StringKey } from '../i18n/strings.ts';
 
-export { fmt, fmtCeil, short } from './format.ts';
+export { clipMiddle, fmt, fmtCeil, short } from './format.ts';
 
 export function Card(props: { title?: string; aside?: ReactNode; children: ReactNode; testId?: string }) {
   return (
