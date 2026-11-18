@@ -35,17 +35,13 @@ test('previews of increase/decrease/collect/burn equal the calldata the button s
     return r[r.length - 1] as SendRequest;
   };
 
-  // Inputs for increase / decrease (refilled per round: a rejected send refreshes the list).
+  // Inputs for increase / decrease: typed once; a rejected send reloads the list but keeps them (L7).
   const pos = page.getByTestId(`position-${id}`);
-  const fillInputs = async () => {
-    await pos.locator('input.small').nth(1).fill('0.001');
-    await pos.locator('input.small').nth(2).fill('1');
-    await pos.getByTestId(`decrease-pct-${id}`).fill('25');
-  };
-  await fillInputs();
+  await pos.locator('input.small').nth(1).fill('0.001');
+  await pos.locator('input.small').nth(2).fill('1');
+  await pos.getByTestId(`decrease-pct-${id}`).fill('25');
 
   for (const kind of ['collect', 'decrease', 'increase', 'burn'] as const) {
-    await fillInputs();
     await setView(page, 'expert');
     await openPreview(page, kind, id);
     const calldata = page.getByTestId(`lp-prev-${kind}-${id}-calldata`);
@@ -60,7 +56,6 @@ test('previews of increase/decrease/collect/burn equal the calldata the button s
     await expect.poll(async () => (await requests(page)).length).toBeGreaterThan(before);
     await expect(page.getByTestId('tx-status')).toHaveAttribute('data-state', 'REJECTED');
     expect(data(await sentLast()), kind).toBe(previewData);
-    await fillInputs(); // a rejected send reloads the list and resets the row's inputs
     // Easy: a plain sentence, no raw table. The exit message is shown for decrease/collect/burn.
     await setView(page, 'easy');
     await setLang(page, 'vi');
@@ -96,25 +91,15 @@ test('normalised calldata hash (deadline fixed) is identical across the 4 mode Ã
   await pos.locator('input.small').nth(2).fill('1');
   await pos.getByTestId(`decrease-pct-${id}`).fill('25');
 
-  const fillInputs = async () => {
-    await pos.locator('input.small').nth(1).fill('0.001');
-    await pos.locator('input.small').nth(2).fill('1');
-    await pos.getByTestId(`decrease-pct-${id}`).fill('25');
-  };
-  /** Like fourRounds, but refills the row inputs and retries a click lost to the list reload (never sends twice). */
+  /** One real click per mode x language round; the typed row inputs survive the reload after each rejection. */
   const rounds = async (button: string): Promise<SendRequest[]> => {
     const out: SendRequest[] = [];
     for (const [v, l] of MODES) {
       await setView(page, v);
       await setLang(page, l);
       const before = (await requests(page)).length;
-      await expect(async () => {
-        if ((await requests(page)).length === before) {
-          await fillInputs();
-          await page.getByTestId(button).click({ timeout: 2000 });
-        }
-        expect((await requests(page)).length).toBe(before + 1);
-      }).toPass({ timeout: 20_000 });
+      await page.getByTestId(button).click();
+      await expect.poll(async () => (await requests(page)).length).toBe(before + 1);
       await expect(page.getByTestId('tx-status')).toHaveAttribute('data-state', 'REJECTED');
       out.push((await requests(page)).at(-1) as SendRequest);
     }

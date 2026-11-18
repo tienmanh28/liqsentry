@@ -11,6 +11,7 @@ import { parseLpSlippage, LP_SLIPPAGE_DEFAULT } from '../../lib/slippage.ts';
 import { MintForm } from './MintForm.tsx';
 import { PositionItem } from './PositionItem.tsx';
 import { SlippageField } from './SlippageField.tsx';
+import { useRowInputs } from './useRowInputs.ts';
 import type { Act } from './types.ts';
 
 /**
@@ -26,6 +27,7 @@ export function PositionsView({ s }: { s: Shared }) {
   const [loadErr, setLoadErr] = useState<string | undefined>();
   const [error, setError] = useState<string | undefined>();
   const reported = useRef<Set<string>>(new Set());
+  const rows = useRowInputs();
   const [slipText, setSlipText] = useState(LP_SLIPPAGE_DEFAULT);
   const slip = parseLpSlippage(slipText);
 
@@ -129,7 +131,7 @@ export function PositionsView({ s }: { s: Shared }) {
                 </div>
               )}
               {view.cards.map((c) => (
-                <PositionItem key={c.position.tokenId.toString()} s={s} card={c} account={account} act={act} slip={slip} />
+                <PositionItem key={c.position.tokenId.toString()} s={s} card={c} account={account} act={act} slip={slip} rows={rows} />
               ))}
             </>
           )}

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { zeroAddress } from 'viem';
 import { LiqSentryError } from '../../../../../packages/sdk/src/index.ts';
 import { parseOrThrow } from '../../lib/amounts.ts';
@@ -10,6 +9,7 @@ import { planBurn, planCollect, planDecrease, planIncrease, type PositionCard } 
 import { lpActions } from '../../app/lpView.ts';
 import { parseTokenAmount } from '../../app/swap.ts';
 import type { LpSlippage } from '../../lib/slippage.ts';
+import type { useRowInputs } from './useRowInputs.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
 import type { StringKey } from '../../i18n/strings.ts';
 import { Fold } from '../../components/Fold.tsx';
@@ -41,7 +41,7 @@ const RANGE_BODY: Readonly<Record<RangeStatus, StringKey>> = {
  * Expert adds raw values. Collect / remove / burn are enabled by lpActions() only, which has no
  * oracle or TradeGuard input (FR-010/011).
  */
-export function PositionItem({ s, card, account, act, slip }: { s: Shared; card: PositionCard; account: `0x${string}`; act: Act; slip: LpSlippage }) {
+export function PositionItem({ s, card, account, act, slip, rows }: { s: Shared; card: PositionCard; account: `0x${string}`; act: Act; slip: LpSlippage; rows: ReturnType<typeof useRowInputs> }) {
   const { cfg } = s;
   const { mode, t } = usePrefs();
   const easy = mode === 'easy';
@@ -50,9 +50,11 @@ export function PositionItem({ s, card, account, act, slip }: { s: Shared; card:
   const t0 = tokenOf(cfg, p.poolKey.currency0);
   const t1 = tokenOf(cfg, p.poolKey.currency1);
   const id = p.tokenId;
-  const [pct, setPct] = useState('50');
-  const [inc0, setInc0] = useState('');
-  const [inc1, setInc1] = useState('');
+  // Typed values live above the list (keyed by tokenId): a list reload never wipes them.
+  const { pct, inc0, inc1 } = rows.get(id);
+  const setPct = (v: string) => rows.patch(id, { pct: v });
+  const setInc0 = (v: string) => rows.patch(id, { inc0: v });
+  const setInc1 = (v: string) => rows.patch(id, { inc1: v });
   const bps = slip.ok ? slip.bps : 0n;
   const needSlip = (): bigint => {
     if (!slip.ok) throw new LiqSentryError('INVALID_INPUT', 'slippage is not valid');
@@ -94,6 +96,10 @@ export function PositionItem({ s, card, account, act, slip }: { s: Shared; card:
   ) : (
     detailRows
   );
+  // A confirmed transaction resets the row; a rejected / failed one keeps what the user typed.
+  const clearIfOk = async (run: Promise<boolean>) => {
+    if (await run) rows.clear(id);
+  };
   const highFlags = card.risk.flags.filter((f) => f.severity !== 'INFO');
   return (
     <article className="pos" data-testid={`position-${id}`} data-range={p.rangeStatus}>
@@ -168,7 +174,7 @@ export function PositionItem({ s, card, account, act, slip }: { s: Shared; card:
           <button
             className="btn"
             disabled={!can.decrease}
-            onClick={() => void act(t('lp.op.decrease', { id, pct }), buildDecrease)}
+            onClick={() => void clearIfOk(act(t('lp.op.decrease', { id, pct }), buildDecrease))}
             data-testid={`decrease-${id}`}
           >
             {t('lp.act.decrease')}
@@ -180,7 +186,7 @@ export function PositionItem({ s, card, account, act, slip }: { s: Shared; card:
           <button
             className="btn"
             disabled={!can.increase}
-            onClick={() => void act(t('lp.op.increase', { id }), buildIncrease)}
+            onClick={() => void clearIfOk(act(t('lp.op.increase', { id }), buildIncrease))}
             data-testid={`increase-${id}`}
           >
             {t('lp.act.increase')}
