@@ -13,6 +13,7 @@ import { useSwapQuote } from './useSwapQuote.ts';
 import { RawDetails } from './RawDetails.tsx';
 import { PoolInfo } from './PoolInfo.tsx';
 import { GuardPanel } from './GuardPanel.tsx';
+import { useGuardPreview } from './useGuardPreview.ts';
 
 /**
  * Swap page (Master Spec §3.M). The display mode and language only change labels, explanations
@@ -50,6 +51,7 @@ export function SwapView({ s }: { s: Shared }) {
     slip,
     resetKey: [poolIdx, inIsCurrency0, mode, amountText, slipText, s.account],
   });
+  const guard = useGuardPreview({ s, pool, tokenIn, mode, amount: amount.ok ? amount.value : undefined, headNumber: head?.number });
   // The same input/account changes also clear a previous submit error.
   useEffect(() => setError(undefined), [poolIdx, inIsCurrency0, mode, amountText, slipText, s.account]);
 
@@ -265,7 +267,7 @@ export function SwapView({ s }: { s: Shared }) {
       </div>
       <aside className="swap-side">
         <PoolInfo cfg={cfg} pool={pool} />
-        <GuardPanel pool={pool} />
+        <GuardPanel cfg={cfg} pool={pool} state={guard} now={head?.timestamp} />
       </aside>
     </div>
   );

@@ -20,3 +20,8 @@ export const priceOracleAbi = parseAbi([
   'function quoteToken() view returns (address)',
   'function latestPrice18(uint256 maxAge) view returns (uint256 price18, uint256 updatedAt)',
 ]);
+
+/** IHooks.beforeSwap, called with eth_call from = PoolManager to read the hook's pre-swap fee (display only). */
+export const hookBeforeSwapAbi = parseAbi([
+  'function beforeSwap(address sender, (address currency0, address currency1, uint24 fee, int24 tickSpacing, address hooks) key, (bool zeroForOne, int256 amountSpecified, uint160 sqrtPriceLimitX96) params, bytes hookData) view returns (bytes4, int256, uint24)',
+]);

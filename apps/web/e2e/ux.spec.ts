@@ -231,7 +231,7 @@ for (const width of [360, 768, 1440]) {
       const main = await page.locator('.swap-main').boundingBox();
       expect(side !== null && main !== null).toBe(true);
       if (side !== null && main !== null) expect(side.x > main.x).toBe(width >= 1100);
-      await expect(page.getByTestId('guard-status')).toHaveText('Môi trường này chưa có pool gắn TradeGuard.');
+      await expect(page.getByTestId('guard-status')).toHaveText('Pool này không gắn TradeGuard: không có kiểm tra oracle hay độ lệch giá trước swap.');
       expect(await noHorizontalOverflow(page)).toBe(true);
       // Interactive controls in the form are at least 44 px tall.
       for (const id of ['amount', 'slippage', 'get-quote', 'swap-submit', 'flip', 'mode-in', `display-${v}`, 'lang-toggle']) {

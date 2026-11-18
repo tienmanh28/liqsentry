@@ -1,6 +1,7 @@
 import type { Lang } from './prefs.ts';
 import { LIQUIDITY_STRINGS } from './strings-liquidity.ts';
 import { RISK_STRINGS } from './strings-risk.ts';
+import { GUARD_STRINGS } from './strings-guard.ts';
 
 /**
  * UI strings. `en` keeps the existing English copy; `vi` must keep the same meaning (no stronger
@@ -11,6 +12,7 @@ import { RISK_STRINGS } from './strings-risk.ts';
 export const STRINGS = {
   ...LIQUIDITY_STRINGS,
   ...RISK_STRINGS,
+  ...GUARD_STRINGS,
 
   // ---- copy-to-clipboard (long values: calldata, hashes)
   'copy.btn': { vi: 'Sao chép', en: 'Copy' },
@@ -168,17 +170,6 @@ export const STRINGS = {
   'pool.easyNote': {
     vi: 'Bạn swap trực tiếp với pool này. Giá trong pool đổi sau mỗi giao dịch, nên báo giá chỉ đúng tại block đã đọc.',
     en: 'You trade directly against this pool. Its price changes with every trade, so a quote is only valid for the block it was read at.',
-  },
-  'guard.title': { vi: 'Bảo vệ (TradeGuard)', en: 'Protection (TradeGuard)' },
-  'guard.notAvailable': { vi: 'Môi trường này chưa có pool gắn TradeGuard.', en: 'This environment has no TradeGuard-hooked pool yet.' },
-  'guard.notWired': { vi: 'Giao diện chưa nối dữ liệu TradeGuard cho pool này.', en: 'The interface does not read TradeGuard data for this pool yet.' },
-  'guard.noData': {
-    vi: 'Không có dữ liệu oracle, độ lệch hay verdict nào được hiển thị hoặc giả lập ở đây.',
-    en: 'No oracle, deviation or verdict data is shown or simulated here.',
-  },
-  'guard.easyNote': {
-    vi: 'Khi có pool gắn TradeGuard, hook sẽ so giá pool với oracle trước mỗi swap. Nó không kiểm tra giá sau swap và không bảo đảm giao dịch có lợi.',
-    en: 'On a TradeGuard pool the hook compares the pool price with the oracle before each swap. It does not check the price after the swap and does not guarantee a good trade.',
   },
 
   // ---- transaction status (TxStatus)
