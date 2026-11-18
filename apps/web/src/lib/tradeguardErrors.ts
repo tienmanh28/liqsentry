@@ -1,5 +1,5 @@
 import { decodeErrorResult, parseAbi, slice, type Hex } from 'viem';
-import { LiqSentryError, extractRevertData, type DecodedRevert } from '../../../../packages/sdk/src/index.ts';
+import { LiqSentryError, decodeRevert, extractRevertData, type DecodedRevert } from '../../../../packages/sdk/src/index.ts';
 
 /**
  * Custom errors of LiqSentryHook, its libraries and MockPriceOracleAdapter, with the EXACT names and
@@ -60,6 +60,22 @@ export function decodeHookRevert(data: Hex): HookRevert {
   }
 }
 
+/** Revert data of every level: the decoded `inner` chain, else bytes arguments (e.g. UniversalRouter ExecutionFailed). */
+function collect(r: DecodedRevert | undefined, out: Hex[], depth: number): void {
+  if (r === undefined || depth > 8) return;
+  out.push(r.data);
+  if (r.inner !== undefined) return collect(r.inner, out, depth + 1);
+  for (const a of r.args) if (typeof a === 'string' && a.startsWith('0x') && a.length > 10 && a !== r.data) collect(decodeRevert(a as Hex), out, depth + 1);
+}
+
+/** Innermost TradeGuard revert in raw revert data, else the innermost revert of any kind. */
+export function hookRevertOfData(data: Hex): HookRevert {
+  const chain: Hex[] = [];
+  collect(decodeRevert(data), chain, 0);
+  const decoded = chain.map(decodeHookRevert);
+  return [...decoded].reverse().find((d) => d.name !== undefined) ?? (decoded[decoded.length - 1] as HookRevert);
+}
+
 /**
  * Innermost TradeGuard revert in an error (V4Quoter UnexpectedRevertBytes -> v4 WrappedError ->
  * hook / oracle error, as decoded by the SDK), else the innermost revert data of any kind; undefined
@@ -67,11 +83,12 @@ export function decodeHookRevert(data: Hex): HookRevert {
  */
 export function findHookRevert(e: unknown): HookRevert | undefined {
   const chain: Hex[] = [];
-  let r = e instanceof LiqSentryError ? (e.details['revert'] as DecodedRevert | undefined) : undefined;
-  for (let depth = 0; r !== undefined && depth < 8; depth++, r = r.inner) chain.push(r.data);
+  const r = e instanceof LiqSentryError ? (e.details['revert'] as DecodedRevert | undefined) : undefined;
+  collect(r, chain, 0);
   if (chain.length === 0) {
     const raw = extractRevertData(e);
-    if (raw !== undefined) chain.push(raw);
+    if (raw === undefined) return undefined;
+    return hookRevertOfData(raw);
   }
   const decoded = chain.map(decodeHookRevert);
   return [...decoded].reverse().find((d) => d.name !== undefined) ?? decoded[decoded.length - 1];

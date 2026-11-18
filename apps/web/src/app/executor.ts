@@ -50,8 +50,8 @@ export async function executeOperation(
   go({ type: 'START', label: operation });
 
   // --- validation
-  const fail = (code: string, message: string, kind: 'VALIDATION' | 'RPC' | 'SIMULATION_REVERTED' = 'VALIDATION') => {
-    go({ type: 'FAIL', kind, code, message });
+  const fail = (code: string, message: string, kind: 'VALIDATION' | 'RPC' | 'SIMULATION_REVERTED' = 'VALIDATION', revertData?: Hex) => {
+    go({ type: 'FAIL', kind, code, message, ...(revertData === undefined ? {} : { revertData }) });
     return s;
   };
   const account = deps.walletAccount();
@@ -73,7 +73,7 @@ export async function executeOperation(
     const sim = await simulatePlan(deps.client, plan);
     if (!sim.ok) {
       const name = sim.revert?.inner?.name ?? sim.revert?.name;
-      fail(sim.code, `simulation reverted${name === undefined ? '' : `: ${name}`} (nothing was sent)`, 'SIMULATION_REVERTED');
+      fail(sim.code, `simulation reverted${name === undefined ? '' : `: ${name}`} (nothing was sent)`, 'SIMULATION_REVERTED', sim.revert?.data);
       return 'stop';
     }
     if (isMain) go({ type: 'PROMPT_WALLET' });

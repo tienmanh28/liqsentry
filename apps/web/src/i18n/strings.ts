@@ -2,6 +2,7 @@ import type { Lang } from './prefs.ts';
 import { LIQUIDITY_STRINGS } from './strings-liquidity.ts';
 import { RISK_STRINGS } from './strings-risk.ts';
 import { GUARD_STRINGS } from './strings-guard.ts';
+import { GUARD_ERROR_STRINGS } from './strings-guard-errors.ts';
 
 /**
  * UI strings. `en` keeps the existing English copy; `vi` must keep the same meaning (no stronger
@@ -13,6 +14,7 @@ export const STRINGS = {
   ...LIQUIDITY_STRINGS,
   ...RISK_STRINGS,
   ...GUARD_STRINGS,
+  ...GUARD_ERROR_STRINGS,
 
   // ---- copy-to-clipboard (long values: calldata, hashes)
   'copy.btn': { vi: 'Sao chép', en: 'Copy' },

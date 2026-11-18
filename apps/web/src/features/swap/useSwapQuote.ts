@@ -6,6 +6,7 @@ import type { PoolConfig } from '../../config/runtime.ts';
 import { QUOTE_SOURCE } from '../../app/riskSignals.ts';
 import { balanceOf, getQuote, isQuoteStale, parseSlippage, parseTokenAmount, planSwap, QUOTE_LIMITS } from '../../app/swap.ts';
 import { errorText, sdkErrorText } from '../../lib/errors.ts';
+import { findHookRevert, type HookRevert } from '../../lib/tradeguardErrors.ts';
 import type { Plans } from '../liquidity/types.ts';
 
 export type Head = { number: bigint; timestamp: bigint };
@@ -28,6 +29,7 @@ export function useSwapQuote({ s, pool, tokenIn, tokenOut, mode, amount, slip, r
   const { cfg, client } = s;
   const [quote, setQuote] = useState<QuoteResult | undefined>();
   const [quoteErr, setQuoteErr] = useState<string | undefined>();
+  const [quoteRevert, setQuoteRevert] = useState<HookRevert | undefined>();
   const [head, setHead] = useState<Head | undefined>();
   const [balances, setBalances] = useState<{ in: bigint; out: bigint } | undefined>();
   const [preview, setPreview] = useState<SwapPreview | undefined>();
@@ -36,6 +38,7 @@ export function useSwapQuote({ s, pool, tokenIn, tokenOut, mode, amount, slip, r
   useEffect(() => {
     setQuote(undefined);
     setQuoteErr(undefined);
+    setQuoteRevert(undefined);
   }, resetKey);
 
   useEffect(() => {
@@ -78,13 +81,15 @@ export function useSwapQuote({ s, pool, tokenIn, tokenOut, mode, amount, slip, r
 
   const fetchQuote = async () => {
     setQuoteErr(undefined);
+    setQuoteRevert(undefined);
     if (!amount.ok || !slip.ok) return;
     try {
       setQuote(await getQuote(client, cfg, { pool, tokenIn, mode, amount: amount.value, slippageBps: slip.value }));
     } catch (e) {
       setQuoteErr(sdkErrorText(e, 'quote failed'));
+      setQuoteRevert(findHookRevert(e));
     }
   };
 
-  return { quote, setQuote, quoteErr, head, balances, preview, stale, fetchQuote };
+  return { quote, setQuote, quoteErr, quoteRevert, head, balances, preview, stale, fetchQuote };
 }

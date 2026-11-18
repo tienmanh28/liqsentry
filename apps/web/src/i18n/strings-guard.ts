@@ -12,7 +12,6 @@ export const GUARD_STRINGS = {
   },
   'guard.loading': { vi: 'Đang đọc dữ liệu TradeGuard…', en: 'Reading TradeGuard data…' },
   'guard.waitDeployment': { vi: 'Chờ xác minh deployment trước khi đọc TradeGuard.', en: 'Waiting for the deployment check before reading TradeGuard.' },
-  'guard.err.unknownName': { vi: 'lỗi không nhận diện được (selector lạ)', en: 'unrecognised error (unknown selector)' },
   'guard.readError': { vi: 'Không đọc được dữ liệu TradeGuard: {error}', en: 'Could not read TradeGuard data: {error}' },
   'guard.atBlock': { vi: 'Tất cả số liệu đọc tại block {block}.', en: 'All values read at block {block}.' },
   'guard.oracle': { vi: 'Giá oracle (Oracle price)', en: 'Oracle price' },

@@ -14,6 +14,8 @@ import { RawDetails } from './RawDetails.tsx';
 import { PoolInfo } from './PoolInfo.tsx';
 import { GuardPanel } from './GuardPanel.tsx';
 import { useGuardPreview } from './useGuardPreview.ts';
+import { GuardRevert } from './GuardRevert.tsx';
+import { hookRevertOfData } from '../../lib/tradeguardErrors.ts';
 
 /**
  * Swap page (Master Spec §3.M). The display mode and language only change labels, explanations
@@ -41,7 +43,7 @@ export function SwapView({ s }: { s: Shared }) {
   const amount = parseTokenAmount(amountText, amountToken.decimals);
   const slip = parseSlippage(slipText);
 
-  const { quote, setQuote, quoteErr, head, balances, preview, stale, fetchQuote } = useSwapQuote({
+  const { quote, setQuote, quoteErr, quoteRevert, head, balances, preview, stale, fetchQuote } = useSwapQuote({
     s,
     pool,
     tokenIn,
@@ -177,6 +179,7 @@ export function SwapView({ s }: { s: Shared }) {
               {quoteErr}
             </div>
           )}
+          {pool.guard !== undefined && quoteRevert !== undefined && <GuardRevert revert={quoteRevert} testId="quote-revert" />}
           {quote !== undefined && (
             <div className="quote" data-testid="quote">
               {easy && (
@@ -263,6 +266,7 @@ export function SwapView({ s }: { s: Shared }) {
             </div>
           )}
           <TxStatus tx={s.tx} onReset={s.resetTx} />
+          {pool.guard !== undefined && s.tx.failure?.revertData !== undefined && <GuardRevert revert={hookRevertOfData(s.tx.failure.revertData)} testId="tx-revert" />}
         </Card>
       </div>
       <aside className="swap-side">
