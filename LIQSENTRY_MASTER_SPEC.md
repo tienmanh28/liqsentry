@@ -1,9 +1,9 @@
 # LIQSENTRY — MASTER SPECIFICATION
 
-**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.39-DRAFT** · **Ngày cập nhật: 18/11/2026**\
+**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.40-DRAFT** · **Ngày cập nhật: 18/11/2026**\
 **Tên file cố định:** `LIQSENTRY_MASTER_SPEC.md`  
 **Project workspace đã kiểm tra:** `/home/tienm/blockchain/liqsentry`  
-**Trạng thái:** **P4 TradeGuard PASS (Owner, 18/11/2026; Anvil local)** kèm 4 điều kiện trước P7 (§11.30); ADR-0002/0003 ACCEPTED (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 vẫn PROPOSED (§11.30, v2.37); bốn quyết định Owner 18/11 cho câu hỏi Prompt G ghi ở §11.30 (v2.38); P5 IN PROGRESS — gate UX phần 1 (§3.M, v2.39). Phase 3 hosted CI PASS on PR #2 (ac0a2cd; OPEN, not merged, not Owner-accepted, no independent review). WP-1 SDK + WP-2 read model/quoter/risk flags PASS_CANDIDATE locally (§11.26, §11.27): clean checkout of df93888 PASS (208/0/0 ×2, P2-03, P3-02, SDK 47 unit + 2 Anvil); SDK/WP-2 hosted CI NOT_RUN.
+**Trạng thái:** **P4 TradeGuard PASS (Owner, 18/11/2026; Anvil local)** kèm 4 điều kiện trước P7 (§11.30); ADR-0002/0003 ACCEPTED (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 vẫn PROPOSED (§11.30, v2.37); bốn quyết định Owner 18/11 cho câu hỏi Prompt G ghi ở §11.30 (v2.38); P5 IN PROGRESS — gate UX phần 1 (§3.M, v2.39); deadline swap mặc định 300 s (5 phút) do Owner quyết 18/11/2026 (v2.40). Phase 3 hosted CI PASS on PR #2 (ac0a2cd; OPEN, not merged, not Owner-accepted, no independent review). WP-1 SDK + WP-2 read model/quoter/risk flags PASS_CANDIDATE locally (§11.26, §11.27): clean checkout of df93888 PASS (208/0/0 ×2, P2-03, P3-02, SDK 47 unit + 2 Anvil); SDK/WP-2 hosted CI NOT_RUN.
 
 > **QUY TẮC QUẢN LÝ TÀI LIỆU:** LiqSentry chỉ duy trì **một file đặc tả này**. Mỗi nhiệm vụ thiết kế P0-02, P0-03… cập nhật **đúng phần tương ứng trong file** (theo diff, version/changelog). **Không tạo thêm** `PRODUCT_REQUIREMENTS.md`, `ARCHITECTURE.md`, `THREAT_MODEL.md`, các file ADR riêng, v.v. Tài liệu cũ All-in-One v2.0 và bản PRD riêng được thay thế bằng nội dung hợp nhất này, không cần giữ trong thư mục dự án sau khi đã kiểm tra bản mới. Mã nguồn, CI YAML, `README.md`, `.env.example`, test và bằng chứng chạy tự động là **artifact kỹ thuật**, không phải bản đặc tả song song.
 
@@ -224,6 +224,7 @@
 | 18/11/2026 | **v2.37-DRAFT** | docs-08: thu hẹp phạm vi ACCEPTED của ADR-0002/0003 theo quyết định Owner 18/11/2026 — ACCEPTED chỉ cho phạm vi P4/Anvil (Anvil local, MockOracle, TradeGuard beforeSwap, saturate, init+mint nguyên tử, fee Option B); phần P7 vẫn PROPOSED: ADR-0002 — nguồn oracle Chainlink trên Sepolia (source/decimals/orientation/provenance), giá trị `maxAge`/`maxDeviationBps` thật cho testnet, M tối ưu khi có oracle thật (đo chặn nhầm); ADR-0003 — hiệu chỉnh fee/tier cho môi trường thật (kinh tế TH-024 với oracle thật). Sửa header, checkpoint, §0.5, các câu trạng thái ADR-0003 hiện hành (§2.10, §4 ×2, §6.8.4, §6.13, §6.14, §8.9, §11.1 P0-D05), bảng ADR register, dòng Status §8.2/§8.3, §11.1 OWN-D18-02, §11.2 Phase 4, §11.30. Bản ghi lịch sử giữ nguyên. Chỉ tài liệu | **Owner quyết định qua chat 18/11/2026** |
 | 18/11/2026 | **v2.38-DRAFT** | docs-09: ghi bốn quyết định Owner 18/11/2026 trả lời câu hỏi của Prompt G — (1) guard chỉ `beforeSwap` và R2-L1/R2-L2 là giới hạn ĐÃ CHẤP NHẬN, phải xác nhận lại ở cổng P7 trước mọi tuyên bố công khai; `afterSwap` vẫn chỉ là ứng viên (DEC-02), chưa quyết; (2) init+mint nguyên tử ngoài script Anvil và RUNBOOK R2-L3 (phương án i/ii/iii) là phần P7 còn PROPOSED (giữ như docs-08); (3) tier 60 bps dự phòng khi M > 200 thuộc “hiệu chỉnh fee cho môi trường thật” của P7, code giữ nguyên; (4) đào salt hook (điều kiện d) KHÔNG gắn vào ADR nào, là mục trong checklist deploy P7 (bước vận hành, sau khi đóng băng source). Sửa header, §0.5, DEC-02 (§2.10), TH-049, dòng Status ADR-0003, ghi chú tier 60 (§8.3), §11.1 P0-D05/OWN-D18-02, §11.30. Chỉ tài liệu, không đổi code | **Owner quyết định qua chat 18/11/2026** |
 | 18/11/2026 | **v2.39-DRAFT** | docs-10: ghi quyết định giao diện Owner 18/11/2026 — §3.M mới “Chế độ hiển thị Dễ hiểu / Chuyên sâu” (nguyên tắc bất biến: chỉ đổi hiển thị, không đổi calldata/giới hạn slippage-deadline/kiểm tra an toàn/cảnh báo; bảng so sánh hai chế độ; Vietnamese-first + nút EN; bốn trạng thái ví; glossary 18 mục; khung “Bảo vệ” chừa chỗ, pool devstack chưa gắn hook; lệch đã biết deadline code 300 s vs 20 phút đề xuất); FE-AC-16..19 mới (calldata không đổi theo chế độ, glossary + tooltip bàn phím/cảm ứng, bốn trạng thái ví, không tràn ngang 360/768/1440 cả hai chế độ), FE-AC-01..15 giữ nguyên; DEC-07, P0-D02 (§4, §11.1), §0.3, roadmap, §11.1 OWN-D18-02, §11.2 Phase 5 = IN PROGRESS — gate UX phần 1, §11.30. Chỉ tài liệu | **Owner quyết định qua chat 18/11/2026** |
+| 18/11/2026 | **v2.40-DRAFT** | docs-11: ghi quyết định Owner 18/11/2026 — deadline swap mặc định GIỮ **300 s (5 phút)** như code (`DEFAULT_TTL_SECONDS`), thay đề xuất 20 phút. Sửa header, FR-007 “FE defaults”, DEC-07 (§2.10), §3.F (deadline/preset), FE-D02, bảng P0-06 FE-D02/P0-D03, §3.M (đoạn “Lệch đã biết” → “Deadline (đã quyết)”), P0-D03 (§4), bảng ARC-D09/FE-D02, §11.1 P0-D03. Ghi chú: đổi deadline là đổi calldata nên cần Owner duyệt. Slippage mặc định vẫn PROPOSED. Bản ghi lịch sử (dòng §0.4 cũ) giữ nguyên. Chỉ tài liệu, không đổi code | **Owner quyết định qua chat 18/11/2026** |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
@@ -802,7 +803,7 @@ Next permitted action:
 **AC:** Inputs và calldata bounds phải khớp review, khi vượt limit runtime giao dịch revert.  
 **NEG:** deadline quá hạn, tolerance ngoài phạm vi, nguồn quote cũ hoặc LP quote thay đổi giá → không âm thầm tự nới limit.  
 **Tests:** SW-03, LP-SLIP-001.  
-**PROPOSED FE defaults:** slippage 50 bps, deadline 20 phút; chưa final.
+**FE defaults:** slippage 50 bps (PROPOSED, chưa final); deadline **5 phút (300 s)** — Owner quyết định 18/11/2026 (v2.40), khớp code `DEFAULT_TTL_SECONDS`; đổi deadline là đổi calldata nên cần Owner duyệt.
 
 **FR-008 — Transaction lifecycle** · Persona: TRADER, LP · Phase: **P5**  
 **MUST:** Quản lý review → approval(s) → signing → broadcast → receipt → history refresh; bind với chain/account/tx hash.  
@@ -994,7 +995,7 @@ Next permitted action:
 | **DEC-04 Fees** | Tiers 10/30/60 bps áp cho swap worsening; swap improving trả 10 bps ở mọi độ lệch (ADR-0003 Option B, Owner quyết định 17/11/2026, p4-13 `b0bc8d3`; ADR-0003 ACCEPTED (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 (hiệu chỉnh fee/tier cho môi trường thật (kinh tế TH-024 với oracle thật)) vẫn PROPOSED); evaluate adverse arbitrage incentives (TH-024 OPEN) | P0-05 / P4 |
 | **DEC-05 Permit2** | Use official v4 flow with two on-chain allowance layers as needed; exact spender/caps/expiry from pinned contracts | P0-05 / P2 |
 | **DEC-06 Token order/price** | Canonical currency0/1 ordering by address; full-precision math and explicit oracle normalization | P0-05 / P4 |
-| **DEC-07 UI defaults** | Dark-first, Vietnamese, 50 bps slippage, 20 min deadline, stale quote policy proposed. *v2.39 (Owner 18/11/2026): Vietnamese-first + nút EN; một công tắc chế độ hiển thị Dễ hiểu (mặc định lần đầu) / Chuyên sâu, chỉ đổi hiển thị, không đổi calldata/kiểm tra/cảnh báo (§3.M). Slippage/deadline mặc định vẫn PROPOSED; code hiện deadline 300 s (§3.M “Lệch đã biết”)* | P0-06 / P5 |
+| **DEC-07 UI defaults** | Dark-first, Vietnamese, 50 bps slippage, deadline 5 phút (300 s; Owner 18/11/2026, v2.40 — đổi deadline là đổi calldata nên cần Owner duyệt), stale quote policy proposed. *v2.39 (Owner 18/11/2026): Vietnamese-first + nút EN; một công tắc chế độ hiển thị Dễ hiểu (mặc định lần đầu) / Chuyên sâu, chỉ đổi hiển thị, không đổi calldata/kiểm tra/cảnh báo (§3.M). Slippage mặc định vẫn PROPOSED; deadline 300 s đã được Owner quyết 18/11/2026 (v2.40, §3.M)* | P0-06 / P5 |
 | **DEC-08 Indexer** | Canonical chain checks + confirmation depth/reorg window to be specified | P0-07 / P6 |
 | **DEC-09 Testnet evidence** | Prefer truthful local negative receipts + `eth_call`; on-chain revert tx only by explicit approval | P0-05 / P7 |
 | **DEC-10 Git/CI** | Docs-only Git init early is reasonable but separate Owner approval; no remote operations implied | P0-09 / G0B |
@@ -1165,7 +1166,7 @@ Quy tắc: `raw bigint` chỉ serialize ở API boundary bằng decimal **string
 - Hai công thức trên là **UI limit policy dự thảo**, cần validate với SDK/router encoding, fee and rounding semantics của version pinned; không thay thế router/Quoter contract semantics.
 - Giá/fee/guard preview phải được lấy từ cùng cấu hình PoolKey và chain; không trộn block khác nhau mà không đánh dấu stale. Thời điểm quote/time và block number phải xuất hiện.
 - Default slippage: `0.5% (50 bps)`; presets `0.1% / 0.5% / 1%`; custom trong `[0.1%, 5%]`; > 1% hiển thị high-risk warning. Validate numeric input, không cho NaN/âm/0.
-- Default deadline `20 phút`; presets 5/20/60 phút. Ghi `deadline` trên review; contract/router deadline phải được thực thi.
+- Default deadline `5 phút (300 s)` (Owner 18/11/2026, v2.40; đổi deadline là đổi calldata nên cần Owner duyệt); preset khác chưa có trong code, mọi preset/giá trị khác cần Owner duyệt riêng. Ghi `deadline` trên review; contract/router deadline phải được thực thi.
 - Quote invalidation: account/chain/token/mode/amount/route/slippage change; new chain block or elapsed >= 20s thì đánh dấu `stale` và re-quote. Đây là **policy FE đề xuất**; execution vẫn có thể revert do biến động sau khi ký.
 - Không cố tính output v4 bằng công thức `x*y=k` của lab; sử dụng Quoter/tương đương đã test với hook và current pool state.
 - Giá trị `price impact` cần phân biệt **model-based estimate** và **realized execution price**. Nếu không định nghĩa/mô phỏng đáng tin ở Phase 2, ẩn price impact và ghi `Not available`, không hiển thị số ước lượng bịa đặt.
@@ -1267,7 +1268,7 @@ Gắn evidence `docs/evidence/P5/` và reference test file/commit; những case 
 ### K. Quyết định còn CHỜ Owner duyệt
 
 - FE-D01: giao diện dark-only ở v1; palette trong mục C.
-- FE-D02: default slippage 0.5%, custom max 5%, deadline default 20 phút.
+- FE-D02: default slippage 0.5%, custom max 5%, deadline default 5 phút (300 s; Owner 18/11/2026, v2.40 — đổi deadline là đổi calldata nên cần Owner duyệt).
 - FE-D03: Quote stale khi có block mới hoặc sau 20 giây (có thể quá bảo thủ ở mạng nhanh; điều chỉnh qua đo đạc, không tự nới lỏng khi không có test).
 - FE-D04: tiếng Việt mặc định, thuật ngữ kỹ thuật giữ tiếng Anh; internationalization ngoài phạm vi v1.
 - FE-D05: price-impact nếu chưa có thuật toán kiểm chứng thì ghi unavailable, không bịa estimate.
@@ -1720,7 +1721,7 @@ Không tự chuyển PROPOSED thành ACCEPTED. Bảng gom existing FE/ARC/SEC/P0
 | Decision ID / liên kết | Concrete recommendation để review | Trạng thái / closure trước |
 |---|---|---|
 | FE-D01/04, P0-D02 | Giữ palette/dark-only/VN/default routes và responsive/a11y §3.C; modern browser matrix P06-S07+build | PROPOSED / Owner trước P5 design freeze; browser compatibility cần SP01 |
-| FE-D02, P0-D03, ARC-D09 | Swap50bps default, presets10/50/100, custom10..500bps/warn>100; deadline20min presets5/20/60 giữ §3.F; absolute anchor không auto extend | OPEN / Owner approve numeric policy trước financial UI |
+| FE-D02, P0-D03, ARC-D09 | Swap50bps default, presets10/50/100, custom10..500bps/warn>100; deadline 5 phút (300 s, Owner 18/11/2026, v2.40; đổi deadline là đổi calldata nên cần Owner duyệt) giữ §3.F; absolute anchor không auto extend | Slippage: OPEN / Owner approve numeric policy trước financial UI; deadline: DECIDED (Owner 18/11/2026) |
 | FE-D03, ARC-D09, SEC-O08 | New block hoặc20s stale, pre-sign coherent revalidation; quote after approvals; debounce candidate300ms là UX cost option, không freshness authority | OPEN / Owner + SP01 measured request/UX behavior; không tự loosen TTL |
 | FE-D05, ARC-D09 | Fee-inclusive impact candidate §L.5; unverifiable→unavailable; no USD/APR fabricated | OPEN / SP02 method evidence trước display metric; no financial signing phụ thuộc optional impact |
 | FE-D06, ARC-D05, SEC-O05 | LP explicit L/principal max/min, sLP/default/presets **chưa chọn**, owner-only CTA proposal; tick presets phải đúng key/spacing, user review snapped range | OPEN / Owner trước P3/P5 policy; protocol operator tests vẫn required |
@@ -1812,7 +1813,7 @@ Owner có thể dùng P06-FE-014/017/028/029/035 làm walkthrough phỏng vấn:
 
 Có thể thêm mục (ví dụ quote, spender, calldata, receipt) khi UI dùng; mọi key dùng trong UI phải có trong glossary (kiểm bằng unit test, FE-AC-17).
 
-**Lệch đã biết (ghi nhận, chưa sửa — cần Owner):** deadline swap trong code hiện là **300 s (5 phút)** (`apps/web/src/app/swap.ts` `DEFAULT_TTL_SECONDS`), khác đề xuất 20 phút ở DEC-07/FE-D02/P0-D03 (vẫn PROPOSED). Câu tóm tắt hiển thị đúng giá trị code đang dùng; đổi giá trị là đổi calldata nên cần quyết định riêng của Owner, không làm trong gate UX.
+**Deadline (đã quyết — Owner 18/11/2026, v2.40):** deadline swap GIỮ **300 s (5 phút)** như code (`apps/web/src/app/swap.ts` `DEFAULT_TTL_SECONDS`); DEC-07/FE-D02/P0-D03 đã sửa theo (trước v2.40 ghi đề xuất 20 phút). Câu tóm tắt hiển thị đúng giá trị code đang dùng. Ghi chú: đổi deadline là đổi calldata nên mọi thay đổi cần Owner duyệt, không làm trong gate UX.
 
 **Tiêu chí nghiệm thu mới:** FE-AC-16..19 (§3.I). **Trạng thái:** IN PROGRESS — P5 gate UX phần 1 (trang Swap + hạ tầng). Phần 2 (Liquidity, Risk & Activity, mở rộng glossary) chưa làm.
 
@@ -1969,7 +1970,7 @@ Phases có thể được thực hiện song song **chỉ khi dependency đã đ
 
 1. **P0-D01 — App name:** LiqSentry; chưa coi tên miền/trademark đã được xác minh pháp lý.
 2. **P0-D02 — FE style:** dark palette, VN default, desktop+mobile wireframes theo FE spec. *(v2.39: ngôn ngữ và chế độ hiển thị đã có quyết định Owner 18/11/2026 — §3.M; palette/tokens vẫn PROPOSED.)*
-3. **P0-D03 — Slippage/Deadline:** default 50 bps / 20 min; max custom 500 bps; confirm UI.
+3. **P0-D03 — Slippage/Deadline:** default 50 bps (PROPOSED) / deadline 5 phút = 300 s (Owner 18/11/2026, v2.40; đổi deadline là đổi calldata nên cần Owner duyệt); max custom 500 bps; confirm UI.
 4. **P0-D04 — Oracle config:** mock feed, heartbeat/maxAge, threshold `maxDeviationBps`, decimals policy. **Chưa chốt giá trị maxAge, maxDeviation trong v1**.
 5. **P0-D05 — Fee policy:** exact 10/30/60 bps tiers cho swap worsening; swap improving = 10 bps ở mọi độ lệch (ADR-0003 Option B, Owner quyết định 17/11/2026, p4-13 `b0bc8d3`; ADR-0003 ACCEPTED (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 (hiệu chỉnh fee/tier cho môi trường thật (kinh tế TH-024 với oracle thật)) vẫn PROPOSED), validation on chain.
 6. **P0-D06 — Sepolia guard reject evidence:** không bắt buộc phí gas cho reverted tx chỉ để có hash; cho phép `eth_call` evidence kèm block context + local reverted tx; Owner phải sửa tiêu chí P7 baseline nếu chọn. Tuyệt đối không dùng kết quả eth_call như bằng chứng “confirmed transaction”.
@@ -3852,7 +3853,7 @@ Owner approval phải nêu option/config/residual risk/phase áp dụng; có th�
 | ADR-0003 / ARC-D07 / P0-D05 / SEC-O06 | B (Owner chọn 17/11/2026, p4-13 `b0bc8d3`): improving = 10 bps mọi độ lệch; worsening theo tier 10/30/60 bps, thresholds 50/200 trên exact pre-deviation; accept economic residual sau evidence. ADR-0003 ACCEPTED (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 (hiệu chỉnh fee/tier cho môi trường thật (kinh tế TH-024 với oracle thật)) vẫn PROPOSED | Fee implementation/acceptance |
 | ADR-0004 / ARC-D04 / SEC-O04 | Fixed-input explicit SETTLE fail-on-partial; actual-debt exact-out; finite max-reviewed caps, expiry=deadline, explicit revoke/review | P2 financial plan; P05-T09 proof không được miễn |
 | ARC-D05 / SEC-O05 | Giữ §6.7 principal/net-credit/collect; proposed owner-only UI CTA, approved operators vẫn protocol tests; sLP/range presets chưa chọn | P3/P5 |
-| ARC-D09 / SEC-O08 / FE-D02/03 | P0-06 chốt TTL/defaults/SDKs/confirmations/cancel/unknown copy; ADR không tự duyệt 50 bps/20 phút/20s | P5 |
+| ARC-D09 / SEC-O08 / FE-D02/03 | P0-06 chốt TTL/defaults/SDKs/confirmations/cancel/unknown copy; ADR không tự duyệt 50 bps/20s; deadline 5 phút (300 s) do Owner quyết 18/11/2026 (v2.40) | P5 |
 | ARC-D08 / SEC-O07 / P0-D07 | P0-07/P0-08 chốt data schemas/C/W/coverage và full test strategy | P6 |
 | ADR-0005 / ARC-D10 / P0-D06 / DEC-09/11 | Năm ADR cho G0A (baseline §1 nói ba); public negative contextual eth_call+local proof, không mandatory failed broadcast; preserve positive Sepolia receipts | G0A/P7 acceptance alignment; chưa sửa FR/phase baseline |
 | ADR-0005 / SEC-O09 / P0-D08 | Local Git docs-only đã được task P0-05 cấp và thực hiện; không cấp remote/CI/spike/code/deploy. Chọn WETH implementation, mock supply/allocations, feed/runtime graph/manifest/exact actions+gas sau evidence | Relevant implementation/deployment task riêng |
@@ -4201,7 +4202,7 @@ Invariant: 2 contract (hai thứ tự) × 5 invariant × 128 run × 32 depth, ha
 | DOC-01 | Dùng **duy nhất `LIQSENTRY_MASTER_SPEC.md`** làm đặc tả xuyên suốt | Owner yêu cầu; quy tắc quản lý tài liệu có hiệu lực |
 | P0-D01 | Tên thương hiệu LiqSentry, tên miền/trademark | PROPOSED |
 | P0-D02 | Phong cách FE, ngôn ngữ, tokens | Ngôn ngữ + chế độ hiển thị: **Owner quyết định 18/11/2026** (Vietnamese-first + nút EN; công tắc Dễ hiểu/Chuyên sâu, mặc định Dễ hiểu; §3.M, v2.39). Palette/tokens: PROPOSED |
-| P0-D03 | Default slippage, deadline, quote expiry | PROPOSED |
+| P0-D03 | Default slippage, deadline, quote expiry | Slippage/quote expiry: PROPOSED; deadline 300 s: DECIDED (Owner 18/11/2026, v2.40) |
 | P0-D04 | Oracle mock/Chainlink, age/deviation, access policy | PENDING |
 | P0-D05 / DEC-04 | Dynamic fees; trước/sau swap; permission flags. DEC-04 (§2.10, “direction policy OPEN”) được giải quyết cùng mục này | **Owner quyết định qua chat 17/11/2026:** fee theo ADR-0003 Option B (improving 10 bps mọi độ lệch, worsening theo tier 10/30/60, worsening > M bị chặn), triển khai p4-13 `b0bc8d3`; tier 60 bps giữ làm dự phòng khi M > 200 (v2.38: thuộc hiệu chỉnh fee môi trường thật của P7; code giữ nguyên); chưa đổi M (200). Permission flags giữ beforeSwap-only. Kinh tế TH-024 vẫn OPEN; ADR-0003 ACCEPTED (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 (hiệu chỉnh fee/tier cho môi trường thật (kinh tế TH-024 với oracle thật)) vẫn PROPOSED; P4 PASS (Owner 18/11/2026, điều kiện trước P7 §11.30) |
 | P0-D06 | Local `eth_call` vs Sepolia revert tx evidence | PENDING |
