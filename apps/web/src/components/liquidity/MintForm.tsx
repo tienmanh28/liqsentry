@@ -158,7 +158,7 @@ export function MintForm({ s, act }: { s: Shared; act: Act }) {
                 <span>{t('lp.raw.tick')}</span>
                 <span className="mono">{ok.info.tick}</span>
                 <span>
-                  <Term k="liquidity">liquidity</Term>
+                  <Term k="liquidity">{t('lp.raw.liquidity')}</Term>
                 </span>
                 <span className="mono" data-testid="mint-raw-liquidity">
                   {ok.info.liquidity.toString()}

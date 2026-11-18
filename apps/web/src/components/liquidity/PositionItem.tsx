@@ -109,9 +109,9 @@ export function PositionItem({ s, card, account, act }: { s: Shared; card: Posit
           <span className="mono">{p.pool.tick}</span>
           <span>{t('lp.raw.poolId')}</span>
           <span className="mono">{p.pool.poolId}</span>
-          <span>owner</span>
+          <span>{t('lp.raw.owner')}</span>
           <span className="mono">{p.owner}</span>
-          <span>approved</span>
+          <span>{t('lp.raw.approved')}</span>
           <span className="mono">{p.approved}</span>
         </div>
       )}

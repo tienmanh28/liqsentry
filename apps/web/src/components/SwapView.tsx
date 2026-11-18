@@ -8,12 +8,10 @@ import { usePrefs } from '../i18n/PrefsContext.tsx';
 import { translateParseError } from '../i18n/strings.ts';
 import { Badge, Card, Row, TxStatus, fmt, fmtCeil, short } from './ui.tsx';
 import { Term } from './Term.tsx';
+import { CopyValue } from './CopyValue.tsx';
 
 type Plans = { approvals: TransactionPlan[]; main: TransactionPlan };
 type Preview = { readonly plans: Plans; readonly head: { number: bigint; timestamp: bigint } } | { readonly error: string };
-
-/** First and last bytes of long hex, for the Expert raw view. */
-const clip = (hex: string, keep = 26) => (hex.length <= keep * 2 + 3 ? hex : `${hex.slice(0, keep)}…${hex.slice(-keep)}`);
 
 /**
  * Swap page (Master Spec §3.M). The display mode and language only change labels, explanations
@@ -153,7 +151,7 @@ export function SwapView({ s }: { s: Shared }) {
           <div className="swap-pair">
             <div className="token-box">
               <span className="muted" data-testid="label-in">
-                {t(easy ? 'swap.sell.easy' : 'swap.sell.expert')}
+                {t('swap.sell')}
               </span>
               <strong data-testid="token-in">{tin.symbol}</strong>
               <span className="muted" data-testid="balance-in">
@@ -199,7 +197,7 @@ export function SwapView({ s }: { s: Shared }) {
             </div>
           )}
           <label className="field">
-            {t(easy ? 'swap.slippage.easy' : 'swap.slippage.expert')}
+            {t('swap.slippage')}
             <input inputMode="decimal" value={slipText} onChange={(e) => setSlipText(e.target.value)} data-testid="slippage" />
           </label>
           <p className="fine terms">
@@ -361,13 +359,9 @@ function RawDetails(props: { cfg: RuntimeConfig; quote: QuoteResult; preview: Pr
             <span>
               <Term k="calldata">{t('swap.raw.calldata')}</Term>
             </span>
-            <span className="mono" data-testid="raw-calldata" title={main.data}>
-              {clip(main.data)}
-            </span>
+            <CopyValue value={main.data} what="calldata" testId="raw-calldata" />
             <span>{t('swap.raw.hash')}</span>
-            <span className="mono" data-testid="raw-calldata-hash">
-              {keccak256(main.data)}
-            </span>
+            <CopyValue value={keccak256(main.data)} what="keccak256" testId="raw-calldata-hash" head={12} tail={10} />
           </>
         )}
       </div>

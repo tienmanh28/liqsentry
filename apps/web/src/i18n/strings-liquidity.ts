@@ -42,8 +42,11 @@ export const LIQUIDITY_STRINGS = {
     en: 'Read at block {block}. Amounts are what an immediate transaction would see, not a promise; the context is re-read from chain before every action.',
   },
   'lp.pos.flagsNote': { vi: 'Giải thích các tín hiệu này ở trang Rủi ro & Hoạt động.', en: 'These signals are explained on the Risk & Activity page.' },
-  'lp.raw.tickLower': { vi: 'tickLower', en: 'tickLower' },
-  'lp.raw.tickUpper': { vi: 'tickUpper', en: 'tickUpper' },
+  'lp.raw.tickLower': { vi: 'Tick dưới (tickLower)', en: 'tickLower' },
+  'lp.raw.tickUpper': { vi: 'Tick trên (tickUpper)', en: 'tickUpper' },
+  'lp.raw.owner': { vi: 'Chủ sở hữu (owner)', en: 'owner' },
+  'lp.raw.approved': { vi: 'Địa chỉ được approve (approved)', en: 'approved' },
+  'lp.raw.liquidity': { vi: 'Thanh khoản (liquidity)', en: 'liquidity' },
   'lp.raw.tick': { vi: 'tick hiện tại (current tick)', en: 'current tick' },
   'lp.raw.poolId': { vi: 'poolId', en: 'poolId' },
 
@@ -123,7 +126,7 @@ export const LIQUIDITY_STRINGS = {
   'mint.preview.hint': { vi: 'Nhập ít nhất một số lượng hợp lệ để xem trước.', en: 'Enter at least one valid amount to see a preview.' },
   'mint.preview.loading': { vi: 'Đang dựng bản xem trước…', en: 'Building the preview…' },
   'mint.raw.spender': { vi: 'spender (PositionManager, qua Permit2)', en: 'spender (PositionManager, via Permit2)' },
-  'mint.raw.max': { vi: 'amount{n}Max ({symbol}, base units)', en: 'amount{n}Max ({symbol}, base units)' },
+  'mint.raw.max': { vi: 'Lượng {symbol} tối đa (amount{n}Max, base units)', en: 'amount{n}Max ({symbol}, base units)' },
   'mint.raw.note': {
     vi: 'Bản xem trước dựng bằng đúng hàm planMint; khi bấm, giao dịch được dựng lại theo block mới nhất (deadline và lượng token có thể khác nếu đã có block mới).',
     en: 'Preview built with the same planMint; on submit the plan is rebuilt at the latest block (deadline and amounts differ if new blocks were mined).',

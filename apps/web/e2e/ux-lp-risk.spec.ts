@@ -381,3 +381,62 @@ for (const width of [360, 768, 1440]) {
     await ctx.close();
   });
 }
+
+// ------------------------------------------------------------------ FE-AC-19 readability (Owner addendum 18/11)
+
+/**
+ * At 360 px in Expert mode every value of a label–value table must be readable: each value element
+ * is at least 60 % of its table's width (no 3–4 character columns), and the "Raw details" block is
+ * shorter than two viewport heights (long values are clipped head…tail with a copy button).
+ */
+async function readability(page: Page, table: string) {
+  return page.getByTestId(table).evaluate((root) => {
+    const kv = root.matches('.kv') ? root : root.querySelector('.kv');
+    if (kv === null) return { ok: false, worst: 0, count: 0, height: 0 };
+    const w = kv.getBoundingClientRect().width;
+    const values = Array.from(kv.children).filter((_, i) => i % 2 === 1);
+    const ratios = values.map((v) => v.getBoundingClientRect().width / w);
+    const fonts = Array.from(kv.querySelectorAll('.mono')).map((m) => Number.parseFloat(getComputedStyle(m).fontSize));
+    return { ok: true, worst: Math.min(...ratios), count: values.length, height: root.getBoundingClientRect().height, minFont: Math.min(...fonts) };
+  });
+}
+
+test('FE-AC-19 readability: at 360px Expert, every raw value is >= 60% of its table and Raw details < 2 viewports', async ({ browser }) => {
+  const vh = 780;
+  const ctx = await browser.newContext({ viewport: { width: 360, height: vh } });
+  const page = await ctx.newPage();
+  await load(page, {});
+  await connect(page);
+  await setView(page, 'expert');
+  await page.getByTestId('amount').fill('0.25');
+  await page.getByTestId('get-quote').click();
+  await expect(page.getByTestId('raw-calldata-hash')).toBeVisible();
+  const report: Record<string, unknown> = {};
+  for (const table of ['raw-details', 'pool-raw']) {
+    const r = await readability(page, table);
+    report[table] = r;
+    expect(r.ok && r.count >= 3, `${table} has values`).toBe(true);
+    expect(r.worst, `${table}: narrowest value / table width`).toBeGreaterThanOrEqual(0.6);
+    expect(r.minFont ?? 0, `${table}: mono font px`).toBeGreaterThanOrEqual(12);
+  }
+  const raw = (report['raw-details'] as { height: number }).height;
+  expect(raw, 'Raw details height').toBeLessThan(2 * vh);
+  // Clipped display, full value behind the copy button.
+  const cd = page.getByTestId('raw-calldata');
+  expect(((await cd.locator('.copyval-text').textContent()) ?? '').length).toBeLessThan(((await cd.getAttribute('data-value')) ?? '').length);
+  if (SHOTS !== undefined) await page.getByTestId('raw-details').screenshot({ path: join(SHOTS, 'swap-360-expert-raw.png') });
+
+  const id = await firstPosition(page);
+  await fillMint(page);
+  await expect(page.getByTestId('mint-raw-hash')).toBeVisible();
+  for (const table of ['mint-raw', `position-raw-${id}`]) {
+    const r = await readability(page, table);
+    report[table] = r;
+    expect(r.worst, `${table}: narrowest value / table width`).toBeGreaterThanOrEqual(0.6);
+    expect(r.minFont ?? 0, `${table}: mono font px`).toBeGreaterThanOrEqual(12);
+  }
+  expect((report['mint-raw'] as { height: number }).height, 'mint Raw details height').toBeLessThan(2 * vh);
+  if (SHOTS !== undefined) await page.getByTestId('mint-raw').screenshot({ path: join(SHOTS, 'liquidity-360-expert-raw.png') });
+  console.log(JSON.stringify({ FE_AC_19_READABILITY_360: report }));
+  await ctx.close();
+});

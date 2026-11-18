@@ -49,12 +49,12 @@ test('first visit is Easy + Vietnamese; the choice survives a reload; blocked st
   await setView(page, 'expert');
   await page.getByTestId('lang-toggle').click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(page.getByTestId('label-in')).toHaveText('You pay');
+  await expect(page.getByTestId('label-in')).toHaveText('You sell'); // same label in both modes (Owner 18/11)
   await expect(page.getByTestId('mode-in')).toHaveText('Exact WETH in');
   await expect(page.getByTestId('disclaimer')).toContainText('Local Anvil only · not audited · not production');
   await page.reload();
   await expect(page.getByTestId('display-mode')).toHaveAttribute('data-mode', 'expert');
-  await expect(page.getByTestId('label-in')).toHaveText('You pay');
+  await expect(page.getByTestId('mode-in')).toHaveText('Exact WETH in');
 
   // A browser that throws on any localStorage access: the page still renders and the switch works.
   const ctx = await browser.newContext();
@@ -73,7 +73,7 @@ test('first visit is Easy + Vietnamese; the choice survives a reload; blocked st
   await expect(p2.getByTestId('display-mode')).toHaveAttribute('data-mode', 'easy');
   await setView(p2, 'expert');
   await expect(p2.getByTestId('display-mode')).toHaveAttribute('data-mode', 'expert');
-  await expect(p2.getByTestId('label-in')).toHaveText('Bạn trả');
+  await expect(p2.getByTestId('mode-in')).toHaveText('Bán đúng số WETH (Exact in)');
   expect(errors).toEqual([]);
   await ctx.close();
 });
@@ -129,7 +129,8 @@ test('FE-AC-16: same input in Easy and Expert (and VI/EN) sends the identical tr
   // The Expert raw view shows the hash of exactly that calldata.
   await setView(page, 'expert');
   await page.getByTestId('get-quote').click();
-  await expect(page.getByTestId('raw-calldata-hash')).toHaveText(keccak256(data(easyVi)));
+  await expect(page.getByTestId('raw-calldata-hash')).toHaveAttribute('data-value', keccak256(data(easyVi)));
+  await expect(page.getByTestId('raw-calldata')).toHaveAttribute('data-value', data(easyVi));
   await expect(page.getByTestId('raw-approvals')).toHaveText('0');
 });
 
