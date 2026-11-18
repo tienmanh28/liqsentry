@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Shared } from '../../App.tsx';
 import type { PoolConfig } from '../../config/runtime.ts';
-import { planMint, type RangePreset } from '../../app/positions.ts';
+import { planMint, type CustomTicks, type RangePreset } from '../../app/positions.ts';
 import type { parseTokenAmount } from '../../app/swap.ts';
 import { errorText } from '../../lib/errors.ts';
 import { asIndexClient } from '../../lib/indexClient.ts';
@@ -14,7 +14,7 @@ type Parsed = ReturnType<typeof parseTokenAmount> | undefined;
 type Inputs = {
   s: Shared;
   pool: PoolConfig;
-  preset: RangePreset;
+  preset: RangePreset | CustomTicks;
   p0: Parsed;
   p1: Parsed;
   inputsOk: boolean;

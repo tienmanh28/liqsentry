@@ -4,7 +4,7 @@ import { LiqSentryError } from '../../../../../packages/sdk/src/index.ts';
 import type { Shared } from '../../App.tsx';
 import { tokenOf, type PoolConfig } from '../../config/runtime.ts';
 import { fmtApprox, tickToPrice } from '../../app/lpView.ts';
-import { planMint, type RangePreset } from '../../app/positions.ts';
+import { planMint, type CustomTicks, type RangePreset } from '../../app/positions.ts';
 import { DEFAULT_TTL_SECONDS, parseTokenAmount } from '../../app/swap.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
 import { translateParseError } from '../../i18n/strings.ts';
@@ -15,6 +15,8 @@ import { RangeBar } from './RangeBar.tsx';
 import { parseOrThrow } from '../../lib/amounts.ts';
 import { asIndexClient } from '../../lib/indexClient.ts';
 import { useMintPreview } from './useMintPreview.ts';
+import { useCustomRange } from './useCustomRange.ts';
+import { CustomRangeFields } from './CustomRangeFields.tsx';
 import type { Act } from './types.ts';
 
 const PRESETS = [
@@ -34,17 +36,21 @@ export function MintForm({ s, act }: { s: Shared; act: Act }) {
   const client = asIndexClient(s.client);
   const [poolIdx, setPoolIdx] = useState(0);
   const pool = (cfg.pools[poolIdx] ?? cfg.pools[0]) as PoolConfig;
-  const [preset, setPreset] = useState<RangePreset>('MEDIUM');
+  const [preset, setPreset] = useState<RangePreset | 'CUSTOM'>('MEDIUM');
   const [b0, setB0] = useState('');
   const [b1, setB1] = useState('');
   const t0 = tokenOf(cfg, pool.key.currency0);
   const t1 = tokenOf(cfg, pool.key.currency1);
   const account = s.account;
+  const custom = useCustomRange(easy, pool.key.tickSpacing, t0.decimals, t1.decimals);
+  const customTicks: CustomTicks | undefined = custom.result.ok ? { tickLower: custom.result.tickLower, tickUpper: custom.result.tickUpper } : undefined;
+  // `range` is what planMint receives (preview AND submit); undefined = custom range not valid yet.
+  const range: RangePreset | CustomTicks | undefined = preset === 'CUSTOM' ? customTicks : preset;
   const p0 = b0.trim() === '' ? undefined : parseTokenAmount(b0, t0.decimals);
   const p1 = b1.trim() === '' ? undefined : parseTokenAmount(b1, t1.decimals);
-  const inputsOk = (p0 !== undefined || p1 !== undefined) && p0?.ok !== false && p1?.ok !== false;
+  const inputsOk = range !== undefined && (p0 !== undefined || p1 !== undefined) && p0?.ok !== false && p1?.ok !== false;
 
-  const preview = useMintPreview({ s, pool, preset, p0, p1, inputsOk, deps: [poolIdx, preset, b0, b1] });
+  const preview = useMintPreview({ s, pool, preset: range ?? 'MEDIUM', p0, p1, inputsOk, deps: [poolIdx, preset, customTicks?.tickLower, customTicks?.tickUpper, b0, b1] });
 
   const ok = preview !== undefined && preview !== 'loading' && 'plans' in preview ? preview : undefined;
   const price = (tick: number) => fmtApprox(tickToPrice(tick, t0.decimals, t1.decimals));
@@ -74,9 +80,13 @@ export function MintForm({ s, act }: { s: Shared; act: Act }) {
               {label}
             </button>
           ))}
+          <button type="button" role="radio" aria-checked={preset === 'CUSTOM'} className={preset === 'CUSTOM' ? 'seg-on' : ''} onClick={() => setPreset('CUSTOM')} data-testid="preset-CUSTOM">
+            {t('range.custom')}
+          </button>
         </div>
       </div>
-      {easy && <p className="fine">{t('mint.rangeHelp')}</p>}
+      {preset === 'CUSTOM' && <CustomRangeFields range={custom} spacing={pool.key.tickSpacing} d0={t0.decimals} d1={t1.decimals} unit={unit} currentTick={ok?.info.tick} />}
+      {easy && preset !== 'CUSTOM' && <p className="fine">{t('mint.rangeHelp')}</p>}
       <label className="field">
         {t('mint.max', { symbol: t0.symbol })}
         <input inputMode="decimal" value={b0} onChange={(e) => setB0(e.target.value)} data-testid="mint-amount0" aria-invalid={p0?.ok === false} />
@@ -200,13 +210,14 @@ export function MintForm({ s, act }: { s: Shared; act: Act }) {
       )}
       <button
         className="btn btn-primary"
-        disabled={!s.ready || s.busy || account === undefined}
+        disabled={!s.ready || s.busy || account === undefined || range === undefined}
         onClick={() =>
-          void act(t('lp.op.mint', { pool: pool.name, preset: preset.toLowerCase() }), async () => {
+          void act(t('lp.op.mint', { pool: pool.name, preset: preset === 'CUSTOM' ? `${customTicks?.tickLower ?? '?'}…${customTicks?.tickUpper ?? '?'}` : preset.toLowerCase() }), async () => {
             if (account === undefined) throw new LiqSentryError('MISSING_REQUIRED_DATA', 'connect a wallet');
+            if (range === undefined) throw new LiqSentryError('INVALID_INPUT', 'custom range is not valid');
             const a0 = b0.trim() === '' ? 0n : parseOrThrow(b0, t0.decimals);
             const a1 = b1.trim() === '' ? 0n : parseOrThrow(b1, t1.decimals);
-            const r = await planMint(client, cfg, account, { pool, preset, budget0: a0, budget1: a1, slippageBps: 50n });
+            const r = await planMint(client, cfg, account, { pool, preset: range, budget0: a0, budget1: a1, slippageBps: 50n });
             return { approvals: r.approvals, main: r.main };
           })
         }

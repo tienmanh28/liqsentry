@@ -61,6 +61,8 @@ export async function loadPortfolio(client: IndexClient, cfg: RuntimeConfig, ind
   };
 }
 
+/** Explicit ticks chosen by the user; validated by the SDK (validateTickRange) when the plan is built. */
+export type CustomTicks = { readonly tickLower: number; readonly tickUpper: number };
 export type RangePreset = 'NARROW' | 'MEDIUM' | 'WIDE';
 /** Price width each side: ±1 %, ±5 %, ±20 %. Tick math only (not money). */
 const PRESET_PCT: Readonly<Record<RangePreset, number>> = { NARROW: 0.01, MEDIUM: 0.05, WIDE: 0.2 };
@@ -90,11 +92,11 @@ export async function planMint(
   client: IndexClient,
   cfg: RuntimeConfig,
   owner: Address,
-  p: { pool: PoolConfig; preset: RangePreset; budget0: bigint; budget1: bigint; slippageBps: bigint },
+  p: { pool: PoolConfig; preset: RangePreset | CustomTicks; budget0: bigint; budget1: bigint; slippageBps: bigint },
 ) {
   const st = await readPoolState(client, cfg.deployment, p.pool.key, { allowedHookedPools: cfg.allowedHookedPools });
   const head = await client.getBlock({ blockTag: 'latest' });
-  const { tickLower, tickUpper } = presetTicks(st.tick, p.pool.key.tickSpacing, p.preset);
+  const { tickLower, tickUpper } = typeof p.preset === 'string' ? presetTicks(st.tick, p.pool.key.tickSpacing, p.preset) : p.preset;
   const liquidity = liquidityForAmounts({ sqrtPriceX96: st.sqrtPriceX96, tickLower, tickUpper, amount0: p.budget0, amount1: p.budget1 });
   if (liquidity === 0n) throw new LiqSentryError('INVALID_INPUT', 'budget too small for this range');
   const need = amountsForLiquidity({ liquidity, sqrtPriceX96: st.sqrtPriceX96, tickLower, tickUpper, roundUp: true });
