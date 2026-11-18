@@ -48,6 +48,18 @@ test('Risk & Activity: Easy/Expert × VI/EN keep provenance and caveats; activit
       await expect(page.getByTestId('flag-severity-FEE_ESTIMATE_ONLY').first()).toHaveText('INFO');
       await expect(page.getByTestId('flag-easy-FEE_ESTIMATE_ONLY')).toHaveCount(0);
       await expect(fee).toContainText('fee growth'); // raw SDK condition
+      // L4: VI shows the Vietnamese meaning of the code PLUS the verbatim SDK data; EN shows the SDK text only.
+      const cond = page.getByTestId('flag-cond-FEE_ESTIMATE_ONLY').first();
+      const act = page.getByTestId('flag-act-FEE_ESTIMATE_ONLY').first();
+      if (vi) {
+        await expect(cond).toContainText('Phí chưa thu được tính từ fee growth tại block này');
+        await expect(act).toContainText('Số phí thực nhận phụ thuộc trạng thái pool');
+        await expect(page.getByTestId('flag-raw-FEE_ESTIMATE_ONLY').first()).toHaveText('uncollected fees are derived from fee growth at this block');
+      } else {
+        await expect(cond).toHaveText('uncollected fees are derived from fee growth at this block');
+        await expect(act).toHaveText('the amount actually paid depends on the state when the collect is mined');
+        await expect(page.getByTestId('flag-raw-FEE_ESTIMATE_ONLY')).toHaveCount(0);
+      }
       await expect(row).toContainText('CONFIRMED');
       await expect(page.getByTestId('activity-table').locator('th')).toHaveCount(5); // + Gas
     }

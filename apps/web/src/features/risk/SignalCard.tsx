@@ -4,6 +4,7 @@ import { Term } from '../../components/Term.tsx';
 import { Badge } from '../../components/ui.tsx';
 import { signalScope } from '../../app/riskSignals.ts';
 import { confidenceKey, riskKey, severityKey } from './riskText.ts';
+import { riskCondAction } from './riskVi.ts';
 
 const TONE = { HIGH: 'bad', WARNING: 'warn', INFO: 'info' } as const;
 
@@ -13,9 +14,10 @@ const TONE = { HIGH: 'bad', WARNING: 'warn', INFO: 'info' } as const;
  * condition / action text. No score, no "safe" colour.
  */
 export function SignalCard({ source, f }: { source: string; f: RiskFlag }) {
-  const { mode, t } = usePrefs();
+  const { mode, lang, t } = usePrefs();
   const easy = mode === 'easy';
   const scope = signalScope(source);
+  const txt = riskCondAction(lang, f);
   return (
     <article className="flag" data-testid={`flag-${f.code}`} data-severity={f.severity}>
       <div className="pos-head">
@@ -51,9 +53,17 @@ export function SignalCard({ source, f }: { source: string; f: RiskFlag }) {
         {!easy && (
           <>
             <span>{t('risk.kv.condition')}</span>
-            <span className="mono">{f.condition}</span>
+            <span data-testid={`flag-cond-${f.code}`}>{txt.cond}</span>
+            {txt.translated && (
+              <>
+                <span>{t('risk.kv.raw')}</span>
+                <span className="mono" data-testid={`flag-raw-${f.code}`}>
+                  {f.condition}
+                </span>
+              </>
+            )}
             <span>{t('risk.kv.action')}</span>
-            <span>{f.action}</span>
+            <span data-testid={`flag-act-${f.code}`}>{txt.action}</span>
             <span>{t('risk.kv.reporter')}</span>
             <span>{source}</span>
             <span>code</span>
