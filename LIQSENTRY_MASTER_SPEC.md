@@ -1,9 +1,9 @@
 # LIQSENTRY — MASTER SPECIFICATION
 
-**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.38-DRAFT** · **Ngày cập nhật: 18/11/2026**\
+**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.39-DRAFT** · **Ngày cập nhật: 18/11/2026**\
 **Tên file cố định:** `LIQSENTRY_MASTER_SPEC.md`  
 **Project workspace đã kiểm tra:** `/home/tienm/blockchain/liqsentry`  
-**Trạng thái:** **P4 TradeGuard PASS (Owner, 18/11/2026; Anvil local)** kèm 4 điều kiện trước P7 (§11.30); ADR-0002/0003 ACCEPTED (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 vẫn PROPOSED (§11.30, v2.37); bốn quyết định Owner 18/11 cho câu hỏi Prompt G ghi ở §11.30 (v2.38); P5 NOT STARTED. Phase 3 hosted CI PASS on PR #2 (ac0a2cd; OPEN, not merged, not Owner-accepted, no independent review). WP-1 SDK + WP-2 read model/quoter/risk flags PASS_CANDIDATE locally (§11.26, §11.27): clean checkout of df93888 PASS (208/0/0 ×2, P2-03, P3-02, SDK 47 unit + 2 Anvil); SDK/WP-2 hosted CI NOT_RUN.
+**Trạng thái:** **P4 TradeGuard PASS (Owner, 18/11/2026; Anvil local)** kèm 4 điều kiện trước P7 (§11.30); ADR-0002/0003 ACCEPTED (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 vẫn PROPOSED (§11.30, v2.37); bốn quyết định Owner 18/11 cho câu hỏi Prompt G ghi ở §11.30 (v2.38); P5 IN PROGRESS — gate UX phần 1 (§3.M, v2.39). Phase 3 hosted CI PASS on PR #2 (ac0a2cd; OPEN, not merged, not Owner-accepted, no independent review). WP-1 SDK + WP-2 read model/quoter/risk flags PASS_CANDIDATE locally (§11.26, §11.27): clean checkout of df93888 PASS (208/0/0 ×2, P2-03, P3-02, SDK 47 unit + 2 Anvil); SDK/WP-2 hosted CI NOT_RUN.
 
 > **QUY TẮC QUẢN LÝ TÀI LIỆU:** LiqSentry chỉ duy trì **một file đặc tả này**. Mỗi nhiệm vụ thiết kế P0-02, P0-03… cập nhật **đúng phần tương ứng trong file** (theo diff, version/changelog). **Không tạo thêm** `PRODUCT_REQUIREMENTS.md`, `ARCHITECTURE.md`, `THREAT_MODEL.md`, các file ADR riêng, v.v. Tài liệu cũ All-in-One v2.0 và bản PRD riêng được thay thế bằng nội dung hợp nhất này, không cần giữ trong thư mục dự án sau khi đã kiểm tra bản mới. Mã nguồn, CI YAML, `README.md`, `.env.example`, test và bằng chứng chạy tự động là **artifact kỹ thuật**, không phải bản đặc tả song song.
 
@@ -84,7 +84,7 @@
 | P2 | P2-00..P2-03 PASS_CANDIDATE: initialization, liquidity/settlement, official Router+Permit2 exact-in/out, local Anvil receipts | Task-scoped authorizations only; full Phase2 acceptance = Owner decision |
 | P3 | P3-00 lifecycle + P3-01/P3-01R hardening (Foundry) + P3-02 local Anvil LP receipts PASS_CANDIDATE | Scoped tasks only; Owner review, Codex review of P3-01, full Phase3 acceptance and P3-02 assignment pending |
 | P4 | TradeGuard/oracle/fee — **PASS (Owner 18/11/2026, Anvil local; §11.30)** | P3 + policy decisions và hook proof; 4 điều kiện còn mở phải xong trước P7 (§11.30) |
-| P5 | Frontend implementation — **NOT STARTED** (Owner 18/11/2026; bước kế: gate UX P5) | P4 + approved FE policy/real local receipts |
+| P5 | Frontend implementation — **IN PROGRESS — gate UX phần 1** (v2.39; §3.M, FE-AC-16..19; trước đó NOT STARTED 18/11/2026) | P4 + approved FE policy/real local receipts |
 | P6 | Indexer/analytics/Security Lab | P5 + canonical/replay/API/Lab evidence |
 | P7 | Hardening + approved Sepolia evidence | Prior phase/review gates + exact public actions/gas approval + 4 điều kiện của P4 (§11.30) |
 
@@ -170,7 +170,7 @@
 |---|---|---|
 | **§1** | Tầm nhìn, phạm vi, kiến trúc baseline và 8 phase | Baseline DRAFT từ Blueprint v1.0 |
 | **§2** | Product Requirements P0-02: personas, FR-001..022, NFR, journeys, acceptance | **Đã hợp nhất — DRAFT, chờ Owner duyệt** |
-| **§3** | Frontend & UX; P0-06 engineering/transaction handoff tại §3.L; FE-AC-01..15 | **PASS_CANDIDATE design / Owner review pending; 44 scenarios NOT RUN; chưa code UI** |
+| **§3** | Frontend & UX; P0-06 engineering/transaction handoff tại §3.L; chế độ hiển thị Dễ hiểu/Chuyên sâu §3.M (v2.39); FE-AC-01..19 | **PASS_CANDIDATE design / Owner review pending; 44 scenarios NOT RUN; chưa code UI** |
 | **§4** | Phase 0 Work Package: P0-01..P0-10, G0A/G0B | DRAFT; các đường dẫn tài liệu gốc chỉ là tên lịch sử |
 | **§5** | Team workflow, engineering guardrails | Đề xuất làm quy tắc vận hành |
 | **§6** | P0-03 — System Architecture and Trust Boundaries | **PASS_CANDIDATE ở mức thiết kế — chờ Owner review; decisions còn OPEN** |
@@ -223,6 +223,7 @@
 | 18/11/2026 | **v2.36-DRAFT** | docs-06: ghi quyết định Owner 18/11 (OWN-D18-02) — P4 TradeGuard **PASS** (Anvil local) kèm 4 điều kiện trước P7 (§11.30: review khác họ model cho p4-08..p4-15; RUNBOOK R2-L3/OWN-D18-01; TH-024 OPEN, M=200, đo chặn nhầm với oracle thật ở P7; đào salt hook sau khi đóng băng source); ADR-0002 (§8.2, gồm §8.2.2) và ADR-0003 (Option B) → **ACCEPTED**; R2-I1 ghi ở §8.2.2 (giữ code, không test ghim); kết quả mutation đầy đủ (R1, R2, R3, R4, R6, B3 killed; R5 tương đương) ở §11.30; P5 = NOT STARTED; cập nhật header, roadmap, §0.5, các câu trạng thái ADR-0003 hiện hành (§2.10, §4, §6.8.4, §6.13, §6.14, §8.9), bảng ADR register, §11.1, §11.2. Bản ghi lịch sử (dòng §0.4 cũ, §8.2.4/§8.2.5, §8.3.4/§8.3.5, §11.29) giữ nguyên. Chỉ tài liệu, không đổi code. Không có bản v2.35 trong repo | **Owner quyết định qua chat 18/11/2026** |
 | 18/11/2026 | **v2.37-DRAFT** | docs-08: thu hẹp phạm vi ACCEPTED của ADR-0002/0003 theo quyết định Owner 18/11/2026 — ACCEPTED chỉ cho phạm vi P4/Anvil (Anvil local, MockOracle, TradeGuard beforeSwap, saturate, init+mint nguyên tử, fee Option B); phần P7 vẫn PROPOSED: ADR-0002 — nguồn oracle Chainlink trên Sepolia (source/decimals/orientation/provenance), giá trị `maxAge`/`maxDeviationBps` thật cho testnet, M tối ưu khi có oracle thật (đo chặn nhầm); ADR-0003 — hiệu chỉnh fee/tier cho môi trường thật (kinh tế TH-024 với oracle thật). Sửa header, checkpoint, §0.5, các câu trạng thái ADR-0003 hiện hành (§2.10, §4 ×2, §6.8.4, §6.13, §6.14, §8.9, §11.1 P0-D05), bảng ADR register, dòng Status §8.2/§8.3, §11.1 OWN-D18-02, §11.2 Phase 4, §11.30. Bản ghi lịch sử giữ nguyên. Chỉ tài liệu | **Owner quyết định qua chat 18/11/2026** |
 | 18/11/2026 | **v2.38-DRAFT** | docs-09: ghi bốn quyết định Owner 18/11/2026 trả lời câu hỏi của Prompt G — (1) guard chỉ `beforeSwap` và R2-L1/R2-L2 là giới hạn ĐÃ CHẤP NHẬN, phải xác nhận lại ở cổng P7 trước mọi tuyên bố công khai; `afterSwap` vẫn chỉ là ứng viên (DEC-02), chưa quyết; (2) init+mint nguyên tử ngoài script Anvil và RUNBOOK R2-L3 (phương án i/ii/iii) là phần P7 còn PROPOSED (giữ như docs-08); (3) tier 60 bps dự phòng khi M > 200 thuộc “hiệu chỉnh fee cho môi trường thật” của P7, code giữ nguyên; (4) đào salt hook (điều kiện d) KHÔNG gắn vào ADR nào, là mục trong checklist deploy P7 (bước vận hành, sau khi đóng băng source). Sửa header, §0.5, DEC-02 (§2.10), TH-049, dòng Status ADR-0003, ghi chú tier 60 (§8.3), §11.1 P0-D05/OWN-D18-02, §11.30. Chỉ tài liệu, không đổi code | **Owner quyết định qua chat 18/11/2026** |
+| 18/11/2026 | **v2.39-DRAFT** | docs-10: ghi quyết định giao diện Owner 18/11/2026 — §3.M mới “Chế độ hiển thị Dễ hiểu / Chuyên sâu” (nguyên tắc bất biến: chỉ đổi hiển thị, không đổi calldata/giới hạn slippage-deadline/kiểm tra an toàn/cảnh báo; bảng so sánh hai chế độ; Vietnamese-first + nút EN; bốn trạng thái ví; glossary 18 mục; khung “Bảo vệ” chừa chỗ, pool devstack chưa gắn hook; lệch đã biết deadline code 300 s vs 20 phút đề xuất); FE-AC-16..19 mới (calldata không đổi theo chế độ, glossary + tooltip bàn phím/cảm ứng, bốn trạng thái ví, không tràn ngang 360/768/1440 cả hai chế độ), FE-AC-01..15 giữ nguyên; DEC-07, P0-D02 (§4, §11.1), §0.3, roadmap, §11.1 OWN-D18-02, §11.2 Phase 5 = IN PROGRESS — gate UX phần 1, §11.30. Chỉ tài liệu | **Owner quyết định qua chat 18/11/2026** |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
@@ -993,7 +994,7 @@ Next permitted action:
 | **DEC-04 Fees** | Tiers 10/30/60 bps áp cho swap worsening; swap improving trả 10 bps ở mọi độ lệch (ADR-0003 Option B, Owner quyết định 17/11/2026, p4-13 `b0bc8d3`; ADR-0003 ACCEPTED (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 (hiệu chỉnh fee/tier cho môi trường thật (kinh tế TH-024 với oracle thật)) vẫn PROPOSED); evaluate adverse arbitrage incentives (TH-024 OPEN) | P0-05 / P4 |
 | **DEC-05 Permit2** | Use official v4 flow with two on-chain allowance layers as needed; exact spender/caps/expiry from pinned contracts | P0-05 / P2 |
 | **DEC-06 Token order/price** | Canonical currency0/1 ordering by address; full-precision math and explicit oracle normalization | P0-05 / P4 |
-| **DEC-07 UI defaults** | Dark-first, Vietnamese, 50 bps slippage, 20 min deadline, stale quote policy proposed | P0-06 / P5 |
+| **DEC-07 UI defaults** | Dark-first, Vietnamese, 50 bps slippage, 20 min deadline, stale quote policy proposed. *v2.39 (Owner 18/11/2026): Vietnamese-first + nút EN; một công tắc chế độ hiển thị Dễ hiểu (mặc định lần đầu) / Chuyên sâu, chỉ đổi hiển thị, không đổi calldata/kiểm tra/cảnh báo (§3.M). Slippage/deadline mặc định vẫn PROPOSED; code hiện deadline 300 s (§3.M “Lệch đã biết”)* | P0-06 / P5 |
 | **DEC-08 Indexer** | Canonical chain checks + confirmation depth/reorg window to be specified | P0-07 / P6 |
 | **DEC-09 Testnet evidence** | Prefer truthful local negative receipts + `eth_call`; on-chain revert tx only by explicit approval | P0-05 / P7 |
 | **DEC-10 Git/CI** | Docs-only Git init early is reasonable but separate Owner approval; no remote operations implied | P0-09 / G0B |
@@ -1250,6 +1251,10 @@ UI không hiển thị `Safe`, `MEV-proof`, `Protected 100%`. “Predicted allow
 | FE-AC-13 | Lab không có signing/custody | source audit + E2E no-sign guard |
 | FE-AC-14 | Keyboard/focus/labels/error announcement đáp ứng tiêu chí | accessibility review + automated checks |
 | FE-AC-15 | Cấu hình chain mismatch làm giao dịch bị disable | integration test changing chain/account |
+| FE-AC-16 | Chế độ hiển thị (Dễ hiểu/Chuyên sâu) và ngôn ngữ không đổi calldata: cùng input → cùng giao dịch (from/to/data/value, cùng calldata hash) ở cả hai chế độ (§3.M) | Playwright trên Anvil local (giao dịch thật gửi tới ví test) + unit test mã dựng giao dịch không phụ thuộc chế độ |
+| FE-AC-17 | Glossary đầy đủ (mọi key dùng trong UI có trong glossary, mỗi mục có tên EN và giải thích VI ≤ 2 câu); tooltip mở/đóng được bằng bàn phím (focus, Escape) và cảm ứng (chạm, chạm ra ngoài) | unit test glossary + Playwright bàn phím/chạm |
+| FE-AC-18 | Bốn trạng thái ví (chưa có ví / đang kết nối / đã kết nối / sai chain) hiển thị chữ và hành động rõ; đang kết nối có thể hủy, không kẹt | Playwright với ví test (kể cả ví không trả lời) |
+| FE-AC-19 | Không tràn ngang ở 360/768/1440 px cho cả hai chế độ (trang Swap ở phần 1) | Playwright viewport test + ảnh chụp ngoài repo |
 
 Gắn evidence `docs/evidence/P5/` và reference test file/commit; những case integration cần contract chưa xây phải để `BLOCKED_BY_P2/P3/P4`, không tự đánh PASS nhờ mock.
 
@@ -1747,6 +1752,70 @@ Không cần Owner cho từng chỉnh tài liệu trong task đã giao; các l�
 
 Owner có thể dùng P06-FE-014/017/028/029/035 làm walkthrough phỏng vấn: giải thích approval xong phải quote lại, unused allowance khác refund, vì sao send timeout chưa biết tx đã mined, reorg phải rút success, và LP exit vẫn hoạt động khi feed hỏng. Đến P5/P6 phải mở provider timeline/decoded calldata/real receipt/trace đúng fixture để chứng minh, không chỉ đọc diagram hoặc screenshot mock. P0-06 chưa có demonstration/application evidence; design candidate không là frontend implementation acceptance, security review hoặc Owner PASS. Dừng tại P0-06 sau report/local commit.
 
+### M. Chế độ hiển thị Dễ hiểu / Chuyên sâu (P5 UX phần 1 — Owner 18/11/2026)
+
+**Quyết định (Owner, qua chat 18/11/2026; OWN-D18-02 + Prompt UX P5):** đầu trang có **một** công tắc hai chế độ hiển thị — **Dễ hiểu** (giải thích rõ cho người mới) và **Chuyên sâu** (cho người đã biết DeFi). Lần đầu mở trang: **Dễ hiểu**. Giao diện **Vietnamese-first**, có nút chuyển **EN** (nội dung EN = nội dung tiếng Anh hiện có). Chế độ và ngôn ngữ được ghi nhớ trong `localStorage` của trình duyệt (mọi đọc/ghi bọc `try/catch`; khi trình duyệt chặn storage, trang vẫn chạy với mặc định). Không đổi route.
+
+**Nguyên tắc bất biến (vi phạm = dừng):**
+1. Chế độ và ngôn ngữ **chỉ đổi cách hiển thị** (nhãn, giải thích, mức chi tiết). **Không đổi:** calldata, giới hạn slippage/deadline (minOut/maxIn, deadline, hạn Permit2), mọi kiểm tra an toàn (chain, account, deployment, quote stale, số dư, mô phỏng), thông báo lỗi/cảnh báo. Mã dựng giao dịch (`apps/web/src/app/**`, `packages/sdk`) không được phụ thuộc vào trạng thái chế độ/ngôn ngữ.
+2. Cảnh báo rủi ro hiện **đầy đủ ở cả hai chế độ**. "Dễ hiểu" chỉ được **thêm** giải thích; không được bớt, ẩn hay làm nhẹ rủi ro. "Chuyên sâu" chỉ được **thêm** số liệu thô.
+3. Không claim quá mức: giữ ý các dòng hiện có ("Local Anvil only · not audited · not production", "a passing simulation is not a guarantee of success", "no aggregate score"); bản tiếng Việt dịch đúng ý, không viết "an toàn", "chống MEV", "đã audit" (cùng nguyên tắc §3.H).
+4. Thuật ngữ chuyên ngành giữ tiếng Anh, kèm giải thích tiếng Việt qua glossary.
+5. Khung "Bảo vệ" (TradeGuard) ở trang Swap chỉ là chỗ chừa sẵn: pool của devstack local **chưa gắn hook**, nên UI ghi trung thực "Môi trường này chưa có pool gắn TradeGuard" và không hiển thị verdict/độ lệch giả. Nối dữ liệu TradeGuard thuộc gate sau.
+
+**So sánh hai chế độ (trang Swap, phần 1):**
+
+| Thành phần | Dễ hiểu | Chuyên sâu |
+|---|---|---|
+| Nhãn hai token | "Bạn bán / Bạn nhận" | "Bạn trả / Bạn nhận" (EN: "You pay / You receive") |
+| Kiểu nhập | "Tôi nhập số lượng muốn BÁN" / "Tôi nhập số lượng muốn NHẬN" | `Exact in` / `Exact out` (kèm ký hiệu token) |
+| Slippage | "Mức trượt giá tối đa (Slippage)" + giải thích | "Max slippage (%)" |
+| Tóm tắt | Một câu: "Bạn bán tối đa X …, nhận tối thiểu Y …; giao dịch hết hạn sau N phút" — X/Y/N lấy từ đúng giới hạn sẽ ghi vào giao dịch | Bảng số: quoted, minOut/maxIn |
+| Các bước | 1 Duyệt token (Approval, 0–2 giao dịch) → 2 Xác nhận swap, kèm giải thích vì sao có 2 bước (Permit2) | Danh sách bước như nhau, không giải thích |
+| Số liệu thô | Không bắt buộc | raw amounts (base units), minOut/maxIn raw, deadline (unix timestamp), spender (Universal Router qua Permit2), calldata thu gọn + hash |
+| Cảnh báo/lỗi | Đầy đủ + giải thích | Đầy đủ |
+| Tooltip thuật ngữ | Có (component `Term`) | Có |
+
+**Ngôn ngữ:** mặc định `vi`; nút EN đổi toàn bộ chuỗi đã i18n; thuộc tính `lang` của trang đổi theo. i18n tối giản tự viết (không thêm thư viện). Chuỗi chưa dịch phải hiện bản EN, không để trống.
+
+**Trạng thái ví (4 trạng thái bắt buộc, cả hai chế độ):**
+
+| Trạng thái | Chữ hiển thị (VI) | Hành động |
+|---|---|---|
+| Chưa có ví | "Chưa kết nối ví" — biến thể: không phát hiện tiện ích ví / có tiện ích nhưng chưa kết nối | Nút "Kết nối ví" (nếu có tiện ích) hoặc hướng dẫn cài ví; nút giao dịch disable kèm lý do |
+| Đang kết nối | "Đang chờ ví xác nhận…" | Nút "Hủy" để quay lại; có giới hạn thời gian chờ, hết hạn thì báo rõ |
+| Đã kết nối | Địa chỉ rút gọn + chain | "Ngắt kết nối" |
+| Sai chain | "Ví đang ở chain N, cần chain 31337" | "Chuyển mạng" (chỉ khi người dùng bấm); giao dịch bị chặn |
+
+**Glossary (từ điển thuật ngữ) — nguồn: `apps/web/src/i18n/glossary.ts`, giải thích VI tối đa 2 câu; tooltip mở bằng hover, focus bàn phím và chạm (chạm ra ngoài hoặc Escape để đóng), có `aria-describedby`:**
+
+| Key | Tên (EN) | Giải thích (VI) |
+|---|---|---|
+| slippage | Slippage | Mức chênh lệch giá tối đa bạn chấp nhận giữa lúc báo giá và lúc giao dịch được khớp. Nếu giá đi xa hơn mức này, hợp đồng từ chối giao dịch. |
+| exact-in | Exact input | Bạn cố định số lượng token BÁN ra. Số token nhận về là ước tính, có mức tối thiểu (minOut). |
+| exact-out | Exact output | Bạn cố định số lượng token muốn NHẬN. Số token phải trả là ước tính, có mức tối đa (maxIn). |
+| min-max | minOut / maxIn | Giới hạn được ghi vào giao dịch: nhận ít nhất minOut hoặc trả nhiều nhất maxIn. Hợp đồng kiểm tra giới hạn này và từ chối (revert) nếu bị vượt. |
+| deadline | Deadline | Thời điểm sau đó giao dịch hết hiệu lực. Nếu được khớp trễ hơn, hợp đồng từ chối giao dịch. |
+| permit2 | Permit2 | Hợp đồng chuẩn của Uniswap để quản lý quyền dùng token. Bạn duyệt token cho Permit2, rồi Permit2 cấp cho router một hạn mức có số lượng và thời hạn cụ thể. |
+| allowance | Allowance / approval | Quyền bạn cho một địa chỉ khác (spender) dùng token của bạn tới một hạn mức. Ứng dụng này chỉ xin đúng số lượng cần, không xin vô hạn. |
+| pool | Pool | Kho thanh khoản chứa hai token để đổi qua lại. Giá trong pool thay đổi sau mỗi giao dịch. |
+| tick-range | Tick / range | Tick là các mốc giá rời rạc của Uniswap v4; range là khoảng giá giữa hai tick. Thanh khoản của LP chỉ được dùng khi giá nằm trong range. |
+| liquidity | Liquidity | Lượng token mà nhà cung cấp thanh khoản (LP) gửi vào pool để người khác swap. LP nhận phí giao dịch và chịu rủi ro khi giá biến động. |
+| lp-nft | LP NFT | NFT đại diện cho một vị thế thanh khoản. Ai giữ NFT thì có quyền quản lý vị thế đó. |
+| fee-tier | Fee tier | Mức phí người swap trả cho LP, tính theo bps hoặc %. Với pool gắn TradeGuard, phí có thể đổi theo độ lệch giá. |
+| oracle | Oracle | Nguồn giá tham chiếu bên ngoài pool. Ở môi trường local này oracle là bản mô phỏng (mock), không phải giá thị trường thật. |
+| tradeguard | TradeGuard | Hook của LiqSentry so giá pool với oracle TRƯỚC mỗi swap, có thể chặn swap hoặc đổi phí. Nó không kiểm tra giá sau swap và không bảo đảm giao dịch có lợi. |
+| deviation | Deviation (bps) | Độ lệch giữa giá pool và giá oracle, tính bằng basis point (1 bps = 0,01%). Độ lệch càng lớn thì phí càng cao, và swap làm lệch thêm quá ngưỡng sẽ bị chặn. |
+| gas | Gas | Phí mạng trả để xử lý giao dịch, tính bằng ETH. Trên Anvil local, ETH chỉ là tiền thử nghiệm. |
+| simulation | Simulation | Chạy thử giao dịch (không gửi) để phát hiện lỗi trước khi ký. Mô phỏng thành công không bảo đảm giao dịch thật sẽ thành công. |
+| anvil | Anvil / chain 31337 | Anvil là blockchain thử nghiệm chạy trên máy của bạn; 31337 là mã chain của nó. Token và giao dịch ở đây không có giá trị thật. |
+
+Có thể thêm mục (ví dụ quote, spender, calldata, receipt) khi UI dùng; mọi key dùng trong UI phải có trong glossary (kiểm bằng unit test, FE-AC-17).
+
+**Lệch đã biết (ghi nhận, chưa sửa — cần Owner):** deadline swap trong code hiện là **300 s (5 phút)** (`apps/web/src/app/swap.ts` `DEFAULT_TTL_SECONDS`), khác đề xuất 20 phút ở DEC-07/FE-D02/P0-D03 (vẫn PROPOSED). Câu tóm tắt hiển thị đúng giá trị code đang dùng; đổi giá trị là đổi calldata nên cần quyết định riêng của Owner, không làm trong gate UX.
+
+**Tiêu chí nghiệm thu mới:** FE-AC-16..19 (§3.I). **Trạng thái:** IN PROGRESS — P5 gate UX phần 1 (trang Swap + hạ tầng). Phần 2 (Liquidity, Risk & Activity, mở rộng glossary) chưa làm.
+
 ---
 
 ## 4. Phase 0 Work Package
@@ -1899,7 +1968,7 @@ Phases có thể được thực hiện song song **chỉ khi dependency đã đ
 ### 5. Các thay đổi cần quyết định (Owner queue)
 
 1. **P0-D01 — App name:** LiqSentry; chưa coi tên miền/trademark đã được xác minh pháp lý.
-2. **P0-D02 — FE style:** dark palette, VN default, desktop+mobile wireframes theo FE spec.
+2. **P0-D02 — FE style:** dark palette, VN default, desktop+mobile wireframes theo FE spec. *(v2.39: ngôn ngữ và chế độ hiển thị đã có quyết định Owner 18/11/2026 — §3.M; palette/tokens vẫn PROPOSED.)*
 3. **P0-D03 — Slippage/Deadline:** default 50 bps / 20 min; max custom 500 bps; confirm UI.
 4. **P0-D04 — Oracle config:** mock feed, heartbeat/maxAge, threshold `maxDeviationBps`, decimals policy. **Chưa chốt giá trị maxAge, maxDeviation trong v1**.
 5. **P0-D05 — Fee policy:** exact 10/30/60 bps tiers cho swap worsening; swap improving = 10 bps ở mọi độ lệch (ADR-0003 Option B, Owner quyết định 17/11/2026, p4-13 `b0bc8d3`; ADR-0003 ACCEPTED (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 (hiệu chỉnh fee/tier cho môi trường thật (kinh tế TH-024 với oracle thật)) vẫn PROPOSED), validation on chain.
@@ -4131,7 +4200,7 @@ Invariant: 2 contract (hai thứ tự) × 5 invariant × 128 run × 32 depth, ha
 |---|---|---|
 | DOC-01 | Dùng **duy nhất `LIQSENTRY_MASTER_SPEC.md`** làm đặc tả xuyên suốt | Owner yêu cầu; quy tắc quản lý tài liệu có hiệu lực |
 | P0-D01 | Tên thương hiệu LiqSentry, tên miền/trademark | PROPOSED |
-| P0-D02 | Phong cách FE, ngôn ngữ, tokens | PROPOSED |
+| P0-D02 | Phong cách FE, ngôn ngữ, tokens | Ngôn ngữ + chế độ hiển thị: **Owner quyết định 18/11/2026** (Vietnamese-first + nút EN; công tắc Dễ hiểu/Chuyên sâu, mặc định Dễ hiểu; §3.M, v2.39). Palette/tokens: PROPOSED |
 | P0-D03 | Default slippage, deadline, quote expiry | PROPOSED |
 | P0-D04 | Oracle mock/Chainlink, age/deviation, access policy | PENDING |
 | P0-D05 / DEC-04 | Dynamic fees; trước/sau swap; permission flags. DEC-04 (§2.10, “direction policy OPEN”) được giải quyết cùng mục này | **Owner quyết định qua chat 17/11/2026:** fee theo ADR-0003 Option B (improving 10 bps mọi độ lệch, worsening theo tier 10/30/60, worsening > M bị chặn), triển khai p4-13 `b0bc8d3`; tier 60 bps giữ làm dự phòng khi M > 200 (v2.38: thuộc hiệu chỉnh fee môi trường thật của P7; code giữ nguyên); chưa đổi M (200). Permission flags giữ beforeSwap-only. Kinh tế TH-024 vẫn OPEN; ADR-0003 ACCEPTED (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 (hiệu chỉnh fee/tier cho môi trường thật (kinh tế TH-024 với oracle thật)) vẫn PROPOSED; P4 PASS (Owner 18/11/2026, điều kiện trước P7 §11.30) |
@@ -4160,7 +4229,7 @@ Invariant: 2 contract (hai thứ tự) × 5 invariant × 128 run × 32 depth, ha
 | OWN-D16-04 | Stack FE thực tế không dùng Tailwind/wagmi như §1.6 Phase 5 (quyết định của agent ở WP-3) | NEEDS_OWNER_DECISION |
 | OWN-D16-05 | WP-4 draft (6 file, chưa compile) giữ trong `stash@{0}` "wp4-draft-2026-11-16"; không drop | Owner quyết định dùng lại / bỏ |
 | OWN-D18-01 | R2-L3: phục hồi PoolKey bị front-run `initialize` ở giá xấu — chọn (i) PoolKey/hook instance mới, (ii) seed thanh khoản ở giá xấu rồi để arbitrage kéo về, hoặc (iii) ứng viên ADR `beforeInitialize` kiểm giá với oracle (§8.2.2 mục 3) | **Điều kiện bắt buộc trước P7** (Owner 18/11/2026): cần RUNBOOK phục hồi; chưa viết, chưa code; phương án CHƯA quyết; = điều kiện (b) của P4 PASS (§11.30) |
-| OWN-D18-02 | Đóng P4; ADR-0002/0003; R2-I1; nguyên tắc chế độ hiển thị UI | **Owner quyết định qua chat 18/11/2026:** P4 = PASS (Anvil local) kèm 4 điều kiện trước P7 (§11.30); ADR-0002 (§8.2, gồm §8.2.2) và ADR-0003 (Option B) ACCEPTED (Owner 18/11/2026: chỉ phạm vi P4/Anvil, phần P7 vẫn PROPOSED — §11.30, v2.37); R2-I1 ghi ở §8.2.2 (giữ code, không test ghim); P5 = NOT STARTED. UI: chế độ hiển thị (Dễ hiểu/Chuyên sâu) không được đổi calldata, kiểm tra an toàn hay làm nhẹ cảnh báo — sẽ ghi vào §3 ở gate UX P5 (**chưa** ghi vào §3). v2.38: bốn quyết định cho câu hỏi Prompt G (beforeSwap-only/R2-L1/R2-L2, init+mint + RUNBOOK R2-L3, tier 60, salt hook) ghi ở §11.30 |
+| OWN-D18-02 | Đóng P4; ADR-0002/0003; R2-I1; nguyên tắc chế độ hiển thị UI | **Owner quyết định qua chat 18/11/2026:** P4 = PASS (Anvil local) kèm 4 điều kiện trước P7 (§11.30); ADR-0002 (§8.2, gồm §8.2.2) và ADR-0003 (Option B) ACCEPTED (Owner 18/11/2026: chỉ phạm vi P4/Anvil, phần P7 vẫn PROPOSED — §11.30, v2.37); R2-I1 ghi ở §8.2.2 (giữ code, không test ghim); P5 = NOT STARTED. UI: chế độ hiển thị (Dễ hiểu/Chuyên sâu) không được đổi calldata, kiểm tra an toàn hay làm nhẹ cảnh báo — sẽ ghi vào §3 ở gate UX P5 (v2.39: **đã** ghi vào §3.M + FE-AC-16..19). v2.38: bốn quyết định cho câu hỏi Prompt G (beforeSwap-only/R2-L1/R2-L2, init+mint + RUNBOOK R2-L3, tier 60, salt hook) ghi ở §11.30 |
 
 ### 11.2 Checkpoint thực tế (cập nhật 18/11/2026 — v2.36: P4 PASS, P5 NOT STARTED; trước đó 16/11/2026 theo audit read-only; trước đó P3-03 15/11/2026)
 
@@ -4187,7 +4256,7 @@ Workspace/Git đã được Codex kiểm tra trực tiếp trong P2-00 và khớ
 | Phase 2 | Engineering PASS_CANDIDATE — NOT OWNER_ACCEPTED | Matrix §11.17; baseline hosted CI43532361749 PASS, no public deployment |
 | Phase 3 | PASS_CANDIDATE (engineering) — NOT OWNER_ACCEPTED; PR #2 OPEN | 208 Foundry tests local (clean checkout 56a4852); hosted CI 43695183365 SUCCESS on ac0a2cd (§11.25); Codex review NOT_STARTED; hooked-pool LP re-run thuộc Phase 4 |
 | Phase 4 | **PASS (Owner, 18/11/2026; Anvil local)** — 4 điều kiện trước P7 (§11.30); trước đó PASS_CANDIDATE (16/11) | P4-00..P4-05 + clean checkout cf0d300 (288/0/0 ×2, P4 Anvil PASS) §11.29; ADR-0002/0003 PROPOSED (tới 18/11); push/hosted CI NOT_RUN; chưa review độc lập (Codex); SDK/quoter/UI hỗ trợ hooked pool: xem §11.29. **v2.34:** review lần 1 (17/11, Claude, `~/liqsentry-clean-checks/review-p4-20261117-0438.md`) và review lần 2 cho p4-08..p4-14 (17/11, Claude **cùng họ model** với tác giả — không phải review khác họ model; `~/liqsentry-clean-checks/review2-20261117-2307.md`: Critical 0, High 0, Medium 0, Low 3, Info 5); **chưa có review khác họ model**. P4 lúc đó vẫn PASS_CANDIDATE. **v2.36 (18/11/2026):** mutation đầy đủ trong repo chính (R1, R2, R3, R4, R6, B3 killed; R5 tương đương mức hệ thống, `~/liqsentry-clean-checks/p4-e/`); Owner cấp **PASS** (Anvil local) kèm 4 điều kiện trước P7 và ADR-0002/0003 ACCEPTED (§11.30, OWN-D18-02; chỉ phạm vi P4/Anvil, phần P7 PROPOSED — v2.37); vẫn **chưa có review khác họ model** (điều kiện (a)) |
-| Phase 5 | **NOT STARTED** (Owner 18/11/2026; bước kế = gate UX P5). Tiền đề đã có: WP-1..3 local, NOT OWNER_ACCEPTED | §11.26–§11.28: swap/LP UI chạy giao dịch thật trên Anvil với E2E test-wallet (mocked signer boundary); thiếu Guard Panel (cần P4), price impact, History persistence, ví extension thật (NOT_RUN), increase browser E2E, hosted CI |
+| Phase 5 | **IN PROGRESS — gate UX phần 1** (v2.39, 18/11/2026: chế độ hiển thị Dễ hiểu/Chuyên sâu, VI/EN, glossary, trang Swap; branch `feat/p5-ux-modes` xếp chồng trên `feat/p4-tradeguard`; §3.M). Trước đó NOT STARTED (Owner 18/11/2026). Tiền đề đã có: WP-1..3 local, NOT OWNER_ACCEPTED | §11.26–§11.28: swap/LP UI chạy giao dịch thật trên Anvil với E2E test-wallet (mocked signer boundary); thiếu Guard Panel (cần P4), price impact, History persistence, ví extension thật (NOT_RUN), increase browser E2E, hosted CI |
 | Phase 6 | PARTIAL (thấp) | Chỉ có ERC-721 `PositionEventIndex` in-memory trong SDK (§11.27); PostgreSQL indexer, Data API, analytics, Security Lab NOT_STARTED; scope gốc không bị Owner thu hẹp |
 | Phase 7 | PARTIAL | CI + staged build + clean checkouts local (§11.28); hosted CI chỉ tới ac0a2cd; Slither/lint/coverage/license/Sepolia/independent review NOT_STARTED |
 
@@ -4666,7 +4735,7 @@ forge test -vv
   | B3 | `FeePolicy.sol:37` biên tier `<= 200` → `< 200` | 8 | killed |
 
   R5 tương đương vì `canonicalPrice18Saturating` chỉ được gọi từ hook (S đọc từ slot0, luôn ≥ MIN theo v4-core, xem R2-I1) và từ `canonicalPrice18` (revert `PriceDomainUnsupported` cho mọi kết quả khác Inside, nên Below hay Above cho cùng revert).
-- **Nguyên tắc UI (OWN-D18-02):** chế độ hiển thị (Dễ hiểu/Chuyên sâu) không được đổi calldata, kiểm tra an toàn hay làm nhẹ cảnh báo; sẽ ghi vào §3 ở gate UX P5.
+- **Nguyên tắc UI (OWN-D18-02):** chế độ hiển thị (Dễ hiểu/Chuyên sâu) không được đổi calldata, kiểm tra an toàn hay làm nhẹ cảnh báo; đã ghi vào §3.M (v2.39, docs-10).
 - **Giới hạn:** mọi bằng chứng là Foundry EVM/Anvil local do Claude tạo; hosted CI cho P4 NOT_RUN; giới hạn đã công bố R2-L1/R2-L2 (TH-049) và TH-024 vẫn áp dụng.
 
 ## 12. P0-01 Audit Context & References
