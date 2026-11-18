@@ -94,3 +94,38 @@ export function expectIdentical(rs: SendRequest[]) {
   }
   expect(first.to.toLowerCase()).toBe(posm().toLowerCase());
 }
+
+/**
+ * F1 (FE-AC-19): on the current page, (a) every glossary tooltip, when opened, lies fully inside the
+ * viewport horizontally, and (b) a label that is only a glossary Term in a label–value table is
+ * left-aligned like the other labels (every text line starts at the label's left edge).
+ * Returns human-readable problems (empty = OK).
+ */
+export async function termLayoutIssues(page: Page): Promise<string[]> {
+  const align = await page.evaluate(() => {
+    const out: string[] = [];
+    document.querySelectorAll('.kv > span:nth-child(odd)').forEach((label) => {
+      // a label that is just one Term (its hidden tooltip text is inside the same span)
+      const btn = label.children.length === 1 && label.firstElementChild?.classList.contains('term') ? label.querySelector(':scope > .term > .term-btn') : null;
+      if (btn === null) return;
+      const l = label.getBoundingClientRect().left;
+      const r = document.createRange();
+      r.selectNodeContents(btn);
+      for (const q of Array.from(r.getClientRects())) if (q.width > 0 && Math.abs(q.left - l) > 1.5) out.push(`label "${(btn.textContent ?? '').trim()}" line starts ${q.left.toFixed(1)} vs label left ${l.toFixed(1)}`);
+    });
+    return out;
+  });
+  const keys = await page.locator('.term').evaluateAll((els) => els.map((e) => (e.getAttribute('data-testid') ?? '').replace('term-', '')));
+  const tips: string[] = [];
+  for (const [i, k] of keys.entries()) {
+    const term = page.locator('.term').nth(i);
+    if (!(await term.isVisible())) continue;
+    await term.locator('button').focus();
+    const box = await term.locator('.tip').boundingBox();
+    const vw = await page.evaluate(() => document.documentElement.clientWidth);
+    if (box === null) tips.push(`tip ${k} not shown`);
+    else if (box.x < -0.5 || box.x + box.width > vw + 0.5) tips.push(`tip ${k} x=${box.x.toFixed(1)} w=${box.width.toFixed(1)} vw=${vw}`);
+    await page.keyboard.press('Escape');
+  }
+  return [...align, ...tips];
+}

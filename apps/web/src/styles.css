@@ -132,7 +132,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* glossary term + tooltip */
 .term { position: relative; display: inline; }
-.term-btn { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+.term-btn { text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
 .tip { display: none; position: absolute; z-index: 20; left: 0; top: calc(100% + 6px); width: max-content; max-width: min(320px, calc(100vw - 32px)); background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 0.82rem; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
 .tip-open { display: block; }
 

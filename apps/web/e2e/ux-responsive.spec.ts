@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { startDevStack, type DevStack } from '../scripts/devstack.ts';
-import { collectOnce, connect, data, fillMint, firstPosition, load, noHorizontalOverflow, setView, useStack } from './ux-lp-risk-helpers.ts';
+import { collectOnce, connect, data, fillMint, firstPosition, load, noHorizontalOverflow, setView, termLayoutIssues, useStack } from './ux-lp-risk-helpers.ts';
 
 /** P5 UX part 2 (Master Spec §3.M, FE-AC-17/19): glossary tooltips and 360/768/1440 responsive readability on all three pages. Screenshots are written OUTSIDE the repo only when P5UX_SHOTS is set. */
 const DIST = join(import.meta.dirname, '..', 'dist');
@@ -121,6 +121,7 @@ for (const width of [360, 768, 1440]) {
         }
         expect(await noHorizontalOverflow(page), `${tab} ${v} ${width}`).toBe(true);
         if (SHOTS !== undefined) await page.screenshot({ path: join(SHOTS, `${tab === 'positions' ? 'liquidity' : tab}-${width}-${v}.png`), fullPage: true });
+        expect(await termLayoutIssues(page), `${tab} ${v} ${width}: tooltips inside the viewport, Term labels left-aligned`).toEqual([]);
       }
     }
     await ctx.close();
