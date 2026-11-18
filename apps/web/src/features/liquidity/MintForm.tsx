@@ -9,6 +9,7 @@ import { DEFAULT_TTL_SECONDS, parseTokenAmount } from '../../app/swap.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
 import { translateParseError } from '../../i18n/strings.ts';
 import { CopyValue } from '../../components/CopyValue.tsx';
+import { Fold } from '../../components/Fold.tsx';
 import { Term } from '../../components/Term.tsx';
 import { Card, fmtCeil } from '../../components/ui.tsx';
 import { RangeBar } from './RangeBar.tsx';
@@ -87,7 +88,12 @@ export function MintForm({ s, act, slip }: { s: Shared; act: Act; slip: LpSlippa
         </div>
       </div>
       {preset === 'CUSTOM' && <CustomRangeFields range={custom} spacing={pool.key.tickSpacing} d0={t0.decimals} d1={t1.decimals} unit={unit} currentTick={ok?.info.tick} />}
-      {easy && preset !== 'CUSTOM' && <p className="fine">{t('mint.rangeHelp')}</p>}
+      {easy && preset !== 'CUSTOM' && (
+        <Fold title={t('fold.mintHelp')} testId="mint-help-fold">
+          <p className="fine">{t('mint.rangeHelp')}</p>
+          <p className="fine">{t('mint.note', { slip: slip.ok ? slip.pct : '—' })}</p>
+        </Fold>
+      )}
       <label className="field">
         {t('mint.max', { symbol: t0.symbol })}
         <input inputMode="decimal" value={b0} onChange={(e) => setB0(e.target.value)} data-testid="mint-amount0" aria-invalid={p0?.ok === false} />
@@ -106,7 +112,7 @@ export function MintForm({ s, act, slip }: { s: Shared; act: Act; slip: LpSlippa
           {translateParseError(lang, p1.error)}
         </div>
       )}
-      <p className="fine">{t('mint.note', { slip: slip.ok ? slip.pct : '—' })}</p>
+      {!(easy && preset !== 'CUSTOM') && <p className="fine">{t('mint.note', { slip: slip.ok ? slip.pct : '—' })}</p>}
 
       {!inputsOk && <p className="hint">{t('mint.preview.hint')}</p>}
       {inputsOk && account === undefined && <p className="fine">{t('swap.raw.unavailable', { reason: t('swap.raw.needWallet') })}</p>}
@@ -192,6 +198,7 @@ export function MintForm({ s, act, slip }: { s: Shared; act: Act; slip: LpSlippa
         </div>
       )}
       {easy && (
+        <Fold title={t('fold.mintSteps')} testId="mint-steps-fold">
         <div className="steps" data-testid="mint-steps">
           <strong>{t('swap.steps.title')}</strong>
           <ol>
@@ -209,6 +216,7 @@ export function MintForm({ s, act, slip }: { s: Shared; act: Act; slip: LpSlippa
             <Term k="permit2" /> · <Term k="lp-nft" /> — {t('mint.steps.why')}
           </p>
         </div>
+        </Fold>
       )}
       <button
         className="btn btn-primary"

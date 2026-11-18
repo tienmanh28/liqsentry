@@ -48,6 +48,9 @@ test('Liquidity: Easy/Expert × VI/EN show the same positions, actions and exit 
     await expect(page.getByTestId('mint-preview')).toBeVisible();
     await expect(page.getByTestId('mint-rangebar')).toBeVisible();
     if (v === 'easy') {
+      // L5: the explanation is folded (keyboard-operable <details>); it opens on demand.
+      await expect(page.getByTestId(`actions-help-${id}`)).toBeHidden();
+      await page.getByTestId(`actions-help-fold-${id}`).locator('summary').click();
       await expect(page.getByTestId(`actions-help-${id}`)).toBeVisible();
       await expect(page.getByTestId(`position-raw-${id}`)).toBeHidden();
       await expect(page.getByTestId('mint-raw')).toBeHidden();
@@ -59,6 +62,7 @@ test('Liquidity: Easy/Expert × VI/EN show the same positions, actions and exit 
       await expect(page.getByTestId('mint-steps')).toContainText(vi ? 'Mint: tạo vị thế và nhận LP NFT' : 'Mint: create the position');
     } else {
       await expect(page.getByTestId(`actions-help-${id}`)).toBeHidden();
+      await expect(page.getByTestId(`actions-help-fold-${id}`)).toHaveCount(0);
       await expect(page.getByTestId('mint-steps')).toBeHidden();
       await expect(page.getByTestId(`position-raw-${id}`)).toContainText('tickLower');
       await expect(page.getByTestId('mint-raw')).toContainText(posm());

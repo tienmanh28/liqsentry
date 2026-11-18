@@ -12,6 +12,7 @@ import { parseTokenAmount } from '../../app/swap.ts';
 import type { LpSlippage } from '../../lib/slippage.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
 import type { StringKey } from '../../i18n/strings.ts';
+import { Fold } from '../../components/Fold.tsx';
 import { Term } from '../../components/Term.tsx';
 import { Badge, Row, fmt, short } from '../../components/ui.tsx';
 import { RangeBar } from './RangeBar.tsx';
@@ -74,6 +75,25 @@ export function PositionItem({ s, card, account, act, slip }: { s: Shared; card:
   const q0 = inc0.trim() === '' ? undefined : parseTokenAmount(inc0, t0.decimals);
   const q1 = inc1.trim() === '' ? undefined : parseTokenAmount(inc1, t1.decimals);
   const incOk = slip.ok && (q0 !== undefined || q1 !== undefined) && q0?.ok !== false && q1?.ok !== false;
+  // Secondary facts: folded in Easy, plain rows in Expert (same information, same values).
+  const detailRows = (
+    <>
+      <Row label={t('lp.pos.approved')}>{p.approved === zeroAddress ? t('lp.pos.none') : short(p.approved)}</Row>
+      <Row label={t('lp.pos.owner')}>{p.owner === account ? t('lp.pos.you') : short(p.owner)}</Row>
+      <Row label={t(easy ? 'lp.pos.liquidity.easy' : 'lp.pos.liquidity.expert')} testId={`liquidity-${id}`}>
+        {p.liquidity.toString()}
+      </Row>
+      <Row label={t('lp.pos.price', { quote: t1.symbol, base: t0.symbol })}>{price}</Row>
+      <p className="fine">{t('lp.pos.readAt', { block: p.blockNumber })}</p>
+    </>
+  );
+  const details = easy ? (
+    <Fold title={t('fold.posDetails')} testId={`position-details-${id}`}>
+      {detailRows}
+    </Fold>
+  ) : (
+    detailRows
+  );
   const highFlags = card.risk.flags.filter((f) => f.severity !== 'INFO');
   return (
     <article className="pos" data-testid={`position-${id}`} data-range={p.rangeStatus}>
@@ -98,18 +118,13 @@ export function PositionItem({ s, card, account, act, slip }: { s: Shared; card:
           testId={`rangebar-${id}`}
         />
       )}
-      <Row label={t('lp.pos.owner')}>{p.owner === account ? t('lp.pos.you') : short(p.owner)}</Row>
-      <Row label={t(easy ? 'lp.pos.liquidity.easy' : 'lp.pos.liquidity.expert')} testId={`liquidity-${id}`}>
-        {p.liquidity.toString()}
-      </Row>
-      <Row label={t('lp.pos.price', { quote: t1.symbol, base: t0.symbol })}>{price}</Row>
       <Row label={t('lp.pos.principal')}>
         {fmt(p.principal.amount0, t0.decimals)} {t0.symbol} + {fmt(p.principal.amount1, t1.decimals)} {t1.symbol}
       </Row>
       <Row label={t('lp.pos.fees')} testId={`fees-${id}`}>
         {fmt(p.uncollectedFees.amount0, t0.decimals, 8)} {t0.symbol} + {fmt(p.uncollectedFees.amount1, t1.decimals)} {t1.symbol}
       </Row>
-      <Row label={t('lp.pos.approved')}>{p.approved === zeroAddress ? t('lp.pos.none') : short(p.approved)}</Row>
+      {details}
       {easy ? (
         <p className="fine terms">
           <Term k="lp-nft" /> · <Term k="tick-range" /> · <Term k="liquidity" />
@@ -144,7 +159,6 @@ export function PositionItem({ s, card, account, act, slip }: { s: Shared; card:
           <p className="fine">{t('lp.pos.flagsNote')}</p>
         </>
       )}
-      <p className="fine">{t('lp.pos.readAt', { block: p.blockNumber })}</p>
       <div className="actions">
         <button className="btn" disabled={!can.collect} onClick={() => void act(t('lp.op.collect', { id }), buildCollect)} data-testid={`collect-${id}`}>
           {t('lp.act.collect')}
@@ -181,9 +195,11 @@ export function PositionItem({ s, card, account, act, slip }: { s: Shared; card:
       <ActionPreview s={s} kind="increase" id={id} t0={t0} t1={t1} build={buildIncrease} inputsOk={incOk} deps={[inc0, inc1, bps]} slipPct={slip.ok ? slip.pct : '—'} />
       <ActionPreview s={s} kind="burn" id={id} t0={t0} t1={t1} build={buildBurn} inputsOk={slip.ok} deps={[bps]} slipPct={slip.ok ? slip.pct : '—'} />
       {easy && (
-        <p className="fine" data-testid={`actions-help-${id}`}>
-          <Term k="collect" /> · <Term k="decrease" /> · <Term k="burn" /> — {t('lp.act.help')}
-        </p>
+        <Fold title={t('fold.actionsHelp')} testId={`actions-help-fold-${id}`}>
+          <p className="fine" data-testid={`actions-help-${id}`}>
+            <Term k="collect" /> · <Term k="decrease" /> · <Term k="burn" /> — {t('lp.act.help')}
+          </p>
+        </Fold>
       )}
     </article>
   );

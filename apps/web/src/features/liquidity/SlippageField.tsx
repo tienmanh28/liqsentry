@@ -1,4 +1,5 @@
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
+import { Fold } from '../../components/Fold.tsx';
 import { Term } from '../../components/Term.tsx';
 import { LP_SLIPPAGE_DEFAULT, type LpSlippage } from '../../lib/slippage.ts';
 
@@ -11,7 +12,11 @@ export function SlippageField({ text, onText, slip }: { text: string; onText: (v
         <Term k="slippage">{t('lp.slip.label')}</Term>
         <input inputMode="decimal" value={text} onChange={(e) => onText(e.target.value)} aria-invalid={!slip.ok} data-testid="lp-slippage" />
       </label>
-      {mode === 'easy' && <p className="fine">{t('lp.slip.help')}</p>}
+      {mode === 'easy' && (
+        <Fold title={t('fold.slipHelp')} testId="lp-slippage-help">
+          <p className="fine">{t('lp.slip.help')}</p>
+        </Fold>
+      )}
       {!slip.ok && (
         <div className="err" role="alert" data-testid="lp-slippage-error">
           {t(`lp.slip.err.${slip.error}` as 'lp.slip.err.FORMAT')} {t('lp.slip.blocked')}{' '}

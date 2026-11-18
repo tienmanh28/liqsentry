@@ -22,6 +22,8 @@ test('FE-AC-17: new glossary tooltips (Liquidity, Risk & Activity) open with key
   await load(page, {});
   await connect(page);
   await firstPosition(page);
+  // L5: some glossary terms live in folded help; open every fold first (as a keyboard user would).
+  for (const sum of await page.locator('details.fold > summary').all()) await sum.click();
   for (const [k, text] of [
     ['collect', 'Chuyển phí swap'],
     ['lp-nft', 'NFT đại diện'],

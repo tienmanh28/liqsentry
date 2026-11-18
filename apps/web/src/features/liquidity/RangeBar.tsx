@@ -1,4 +1,5 @@
 import { fmtApprox, rangeBarModel, tickToPrice } from '../../app/lpView.ts';
+import { Fold } from '../../components/Fold.tsx';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
 
 /**
@@ -38,7 +39,11 @@ export function RangeBar(props: {
           ≈ {upper} {unit}
         </span>
       </div>
-      {mode === 'easy' && <p className="fine">{t('range.bar.easy')}</p>}
+      {mode === 'easy' && (
+        <Fold title={t('fold.rangeHelp')} testId={props.testId === undefined ? undefined : `${props.testId}-help`}>
+          <p className="fine">{t('range.bar.easy')}</p>
+        </Fold>
+      )}
     </div>
   );
 }

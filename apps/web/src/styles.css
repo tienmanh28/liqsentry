@@ -177,3 +177,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   .row { flex-direction: column; gap: 2px; }
   .row-value { text-align: left; }
 }
+
+/* P5 L5: collapsed secondary sections (native <details>, keyboard operable). */
+details.fold { margin: 6px 0; }
+details.fold > summary { cursor: pointer; font-size: 13px; color: var(--muted, inherit); padding: 6px 0; min-height: 32px; }
+details.fold > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
