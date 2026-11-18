@@ -4,7 +4,7 @@ import { assertChain, type Deployment, type ReadClient } from './config.ts';
 import { classifyRevert, decodeRevert, extractRevertData, LiqSentryError } from './errors.ts';
 import { decodePositionInfo } from './liquidity.ts';
 import { amountsForLiquidity } from './math.ts';
-import { poolId as computePoolId, validatePoolKey, type PoolKey } from './pool.ts';
+import { hookedPoolOptions, poolId as computePoolId, validatePoolKey, type PoolKey } from './pool.ts';
 
 /**
  * Provenance of a read-model value:
@@ -46,11 +46,12 @@ export async function readPoolState(
   client: ReadClient,
   d: Deployment,
   key: PoolKey,
-  options: { blockNumber?: bigint } = {},
+  options: { blockNumber?: bigint; allowedHookedPools?: readonly PoolKey[] } = {},
 ): Promise<PoolState> {
   assertChain(d.chainId, await client.getChainId());
-  const poolKey = validatePoolKey(key);
-  const id = computePoolId(poolKey);
+  const hooked = hookedPoolOptions(options);
+  const poolKey = validatePoolKey(key, hooked);
+  const id = computePoolId(poolKey, hooked);
   const blockNumber = await pinBlock(client, options.blockNumber);
   const at = { address: d.stateView, abi: stateViewAbi, blockNumber } as const;
   try {
@@ -190,8 +191,9 @@ export async function readPosition(
   client: ReadClient,
   d: Deployment,
   tokenId: bigint,
-  options: { blockNumber?: bigint } = {},
+  options: { blockNumber?: bigint; allowedHookedPools?: readonly PoolKey[] } = {},
 ): Promise<PositionView> {
+  const hooked = hookedPoolOptions(options);
   assertChain(d.chainId, await client.getChainId());
   const blockNumber = await pinBlock(client, options.blockNumber);
   const posm = { address: d.positionManager, abi: positionManagerAbi, blockNumber } as const;
@@ -214,9 +216,9 @@ export async function readPosition(
       fee: k.fee,
       tickSpacing: k.tickSpacing,
       hooks: getAddress(k.hooks),
-    });
+    }, hooked);
     const { tickLower, tickUpper, hasSubscriber } = decodePositionInfo(info);
-    const pool = await readPoolState(client, d, poolKey, { blockNumber });
+    const pool = await readPoolState(client, d, poolKey, { blockNumber, ...hooked });
     const salt = numberToHex(tokenId, { size: 32 });
     const sv = { address: d.stateView, abi: stateViewAbi, blockNumber } as const;
     const [core, inside] = await Promise.all([

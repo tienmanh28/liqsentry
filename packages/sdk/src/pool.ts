@@ -65,6 +65,18 @@ function ownAllowlist(opts: object): unknown {
     : undefined;
 }
 
+/**
+ * Forwards `allowedHookedPools` from a caller's params/options object to validatePoolKey (P5 Phase 2,
+ * Owner decision A, 19/11/2026). Same own-property rule as validatePoolKey: an inherited value is
+ * ignored, and the value is passed through unchanged so validatePoolKey alone normalizes or rejects
+ * it. Absent => {} => hooked keys stay rejected exactly as before (additive, backward compatible).
+ */
+export function hookedPoolOptions(p: object): PoolKeyOptions {
+  return Object.hasOwn(p, 'allowedHookedPools')
+    ? ({ allowedHookedPools: ownAllowlist(p) } as PoolKeyOptions)
+    : {};
+}
+
 /** Normalizes the allowlist; every entry must itself be a well-formed TradeGuard key. */
 function normalizeAllowlist(list: unknown): readonly PoolKey[] {
   if (list === undefined) return [];

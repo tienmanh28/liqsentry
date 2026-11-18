@@ -5,7 +5,7 @@ import { Actions } from './constants.ts';
 import { classifyRevert, decodeRevert, extractRevertData, fail, LiqSentryError } from './errors.ts';
 import { assertDeadline, assertUint128 } from './math.ts';
 import type { TransactionPlan } from './plan.ts';
-import { poolKeyTuple, validatePoolKey, validateTickRange, type PoolKey } from './pool.ts';
+import { hookedPoolOptions, poolKeyTuple, validatePoolKey, validateTickRange, type PoolKey } from './pool.ts';
 import { resolveRecipient, type RecipientCheck } from './recipient.ts';
 import { actionBytes } from './swap.ts';
 
@@ -125,11 +125,14 @@ type RecipientOptions = {
 
 type Timing = { readonly deadline: bigint; readonly now: bigint };
 
+/** Optional verified TradeGuard PoolKeys (5 fields); absent => hooked keys rejected as before. */
+type HookedPools = { readonly allowedHookedPools?: readonly PoolKey[] };
+
 /** Common guard for every builder that acts on an existing position. */
-function authorize(d: Deployment, ctx: PositionContext, t: Timing): string[] {
+function authorize(d: Deployment, ctx: PositionContext, t: Timing & HookedPools): string[] {
   assertChain(d.chainId, ctx.chainId);
   assertDeadline(t.deadline, t.now);
-  validatePoolKey(ctx.poolKey);
+  validatePoolKey(ctx.poolKey, hookedPoolOptions(t));
   if (ctx.role === 'none') {
     fail('UNAUTHORIZED_POSITION', `${ctx.caller} is not owner, approved or operator of #${ctx.tokenId}`, {
       tokenId: ctx.tokenId,
@@ -183,9 +186,10 @@ export function buildMintPosition(
     readonly amount1Max: bigint;
     readonly caller: string;
   } & Timing &
+    HookedPools &
     RecipientOptions,
 ): TransactionPlan {
-  const key = validatePoolKey(p.poolKey);
+  const key = validatePoolKey(p.poolKey, hookedPoolOptions(p));
   validateTickRange(p.tickLower, p.tickUpper, key.tickSpacing);
   assertDeadline(p.deadline, p.now);
   assertUint128(p.liquidity, 'liquidity');
@@ -238,7 +242,8 @@ export function buildIncreaseLiquidity(
     readonly amount0Max: bigint;
     readonly amount1Max: bigint;
     readonly acknowledgeFeesToCaller?: boolean | undefined;
-  } & Timing,
+  } & Timing &
+    HookedPools,
 ): TransactionPlan {
   const ctx = p.context;
   const warnings = authorize(p.deployment, ctx, p);
@@ -294,6 +299,7 @@ export function buildDecreaseLiquidity(
     readonly amount1Min: bigint;
     readonly allowZeroMinimums?: boolean | undefined;
   } & Timing &
+    HookedPools &
     RecipientOptions,
 ): TransactionPlan {
   const ctx = p.context;
@@ -328,7 +334,7 @@ export function buildDecreaseLiquidity(
  * (CannotUpdateEmptyPosition upstream; its fees were already paid by the full decrease).
  */
 export function buildCollectFees(
-  p: { readonly deployment: Deployment; readonly context: PositionContext } & Timing & RecipientOptions,
+  p: { readonly deployment: Deployment; readonly context: PositionContext } & Timing & HookedPools & RecipientOptions,
 ): TransactionPlan {
   const ctx = p.context;
   const warnings = authorize(p.deployment, ctx, p);
@@ -363,6 +369,7 @@ export function buildBurnPosition(
     readonly amount1Min: bigint;
     readonly allowZeroMinimums?: boolean | undefined;
   } & Timing &
+    HookedPools &
     RecipientOptions,
 ): TransactionPlan {
   const ctx = p.context;
