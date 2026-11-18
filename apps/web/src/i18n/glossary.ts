@@ -1,0 +1,123 @@
+/**
+ * Glossary (Master Spec §3.M). Technical terms stay in English (`name`); `vi` explains them in
+ * Vietnamese in at most two sentences; `en` is the English explanation shown when the UI is in EN.
+ * Wording rule: no "an toàn" / "chống MEV" / "đã audit" claims; never promise success.
+ */
+export type GlossaryEntry = { readonly name: string; readonly vi: string; readonly en: string };
+
+export const GLOSSARY = {
+  slippage: {
+    name: 'Slippage',
+    vi: 'Mức chênh lệch giá tối đa bạn chấp nhận giữa lúc báo giá và lúc giao dịch được khớp. Nếu giá đi xa hơn mức này, hợp đồng từ chối giao dịch.',
+    en: 'The largest price move you accept between the quote and execution. If the price moves further, the contract rejects the transaction.',
+  },
+  'exact-in': {
+    name: 'Exact input',
+    vi: 'Bạn cố định số lượng token BÁN ra. Số token nhận về là ước tính, có mức tối thiểu (minOut).',
+    en: 'You fix the amount you SELL. The amount you receive is an estimate with a minimum (minOut).',
+  },
+  'exact-out': {
+    name: 'Exact output',
+    vi: 'Bạn cố định số lượng token muốn NHẬN. Số token phải trả là ước tính, có mức tối đa (maxIn).',
+    en: 'You fix the amount you want to RECEIVE. The amount you pay is an estimate with a maximum (maxIn).',
+  },
+  'min-max': {
+    name: 'minOut / maxIn',
+    vi: 'Giới hạn được ghi vào giao dịch: nhận ít nhất minOut hoặc trả nhiều nhất maxIn. Hợp đồng kiểm tra giới hạn này và từ chối (revert) nếu bị vượt.',
+    en: 'Limits written into the transaction: receive at least minOut or pay at most maxIn. The contract enforces them and reverts if they are crossed.',
+  },
+  deadline: {
+    name: 'Deadline',
+    vi: 'Thời điểm sau đó giao dịch hết hiệu lực. Nếu được khớp trễ hơn, hợp đồng từ chối giao dịch.',
+    en: 'The time after which the transaction is no longer valid. If it is mined later, the contract rejects it.',
+  },
+  permit2: {
+    name: 'Permit2',
+    vi: 'Hợp đồng chuẩn của Uniswap để quản lý quyền dùng token. Bạn duyệt token cho Permit2, rồi Permit2 cấp cho router một hạn mức có số lượng và thời hạn cụ thể.',
+    en: "Uniswap's standard contract for token permissions. You approve the token to Permit2, then Permit2 grants the router an allowance with a set amount and expiry.",
+  },
+  allowance: {
+    name: 'Allowance / approval',
+    vi: 'Quyền bạn cho một địa chỉ khác (spender) dùng token của bạn tới một hạn mức. Ứng dụng này chỉ xin đúng số lượng cần, không xin vô hạn.',
+    en: 'Permission for another address (the spender) to use your tokens up to a limit. This app asks only for the exact amount needed, never unlimited.',
+  },
+  pool: {
+    name: 'Pool',
+    vi: 'Kho thanh khoản chứa hai token để đổi qua lại. Giá trong pool thay đổi sau mỗi giao dịch.',
+    en: 'A liquidity reserve holding two tokens that can be swapped. Its price changes with every trade.',
+  },
+  'tick-range': {
+    name: 'Tick / range',
+    vi: 'Tick là các mốc giá rời rạc của Uniswap v4; range là khoảng giá giữa hai tick. Thanh khoản của LP chỉ được dùng khi giá nằm trong range.',
+    en: "Ticks are Uniswap v4's discrete price steps; a range is the price interval between two ticks. LP liquidity is only used while the price is inside the range.",
+  },
+  liquidity: {
+    name: 'Liquidity',
+    vi: 'Lượng token mà nhà cung cấp thanh khoản (LP) gửi vào pool để người khác swap. LP nhận phí giao dịch và chịu rủi ro khi giá biến động.',
+    en: 'Tokens that liquidity providers (LPs) deposit into a pool so others can swap. LPs earn trading fees and bear price-movement risk.',
+  },
+  'lp-nft': {
+    name: 'LP NFT',
+    vi: 'NFT đại diện cho một vị thế thanh khoản. Ai giữ NFT thì có quyền quản lý vị thế đó.',
+    en: 'An NFT that represents one liquidity position. Whoever holds the NFT controls the position.',
+  },
+  'fee-tier': {
+    name: 'Fee tier',
+    vi: 'Mức phí người swap trả cho LP, tính theo bps hoặc %. Với pool gắn TradeGuard, phí có thể đổi theo độ lệch giá.',
+    en: 'The fee a swapper pays to LPs, in bps or %. On a TradeGuard pool the fee can change with the price deviation.',
+  },
+  oracle: {
+    name: 'Oracle',
+    vi: 'Nguồn giá tham chiếu bên ngoài pool. Ở môi trường local này oracle là bản mô phỏng (mock), không phải giá thị trường thật.',
+    en: 'A reference price source outside the pool. In this local environment the oracle is a mock, not a real market price.',
+  },
+  tradeguard: {
+    name: 'TradeGuard',
+    vi: 'Hook của LiqSentry so giá pool với oracle TRƯỚC mỗi swap, có thể chặn swap hoặc đổi phí. Nó không kiểm tra giá sau swap và không bảo đảm giao dịch có lợi.',
+    en: "LiqSentry's hook compares the pool price with the oracle BEFORE each swap and may block it or change the fee. It does not check the price after the swap and does not guarantee a good trade.",
+  },
+  deviation: {
+    name: 'Deviation (bps)',
+    vi: 'Độ lệch giữa giá pool và giá oracle, tính bằng basis point (1 bps = 0,01%). Độ lệch càng lớn thì phí càng cao, và swap làm lệch thêm quá ngưỡng sẽ bị chặn.',
+    en: 'The gap between pool price and oracle price in basis points (1 bps = 0.01%). Larger gaps mean higher fees, and swaps that widen it past the limit are blocked.',
+  },
+  gas: {
+    name: 'Gas',
+    vi: 'Phí mạng trả để xử lý giao dịch, tính bằng ETH. Trên Anvil local, ETH chỉ là tiền thử nghiệm.',
+    en: 'The network fee paid to process a transaction, in ETH. On local Anvil the ETH is test money only.',
+  },
+  simulation: {
+    name: 'Simulation',
+    vi: 'Chạy thử giao dịch (không gửi) để phát hiện lỗi trước khi ký. Mô phỏng thành công không bảo đảm giao dịch thật sẽ thành công.',
+    en: 'A dry run of the transaction (nothing is sent) to catch errors before signing. A passing simulation is not a guarantee of success.',
+  },
+  anvil: {
+    name: 'Anvil / chain 31337',
+    vi: 'Anvil là blockchain thử nghiệm chạy trên máy của bạn; 31337 là mã chain của nó. Token và giao dịch ở đây không có giá trị thật.',
+    en: 'Anvil is a test blockchain running on your machine; 31337 is its chain id. Tokens and transactions here have no real value.',
+  },
+  quote: {
+    name: 'Quote',
+    vi: 'Giá ước tính đọc từ hợp đồng V4Quoter của Uniswap tại một block. Giá có thể đổi trước khi giao dịch được khớp.',
+    en: "An estimate read from Uniswap's V4Quoter contract at one block. The price can change before the transaction is mined.",
+  },
+  spender: {
+    name: 'Spender',
+    vi: 'Địa chỉ được phép dùng token của bạn theo allowance. Ở đây spender là Universal Router của Uniswap, thông qua Permit2.',
+    en: "The address allowed to use your tokens under an allowance. Here it is Uniswap's Universal Router, via Permit2.",
+  },
+  calldata: {
+    name: 'Calldata',
+    vi: 'Dữ liệu mã hóa của giao dịch gửi tới hợp đồng. Chế độ hiển thị không làm thay đổi calldata.',
+    en: 'The encoded data a transaction sends to a contract. The display mode never changes it.',
+  },
+  receipt: {
+    name: 'Receipt',
+    vi: 'Kết quả chính thức sau khi giao dịch được đưa vào block. Chỉ receipt có status success mới là thành công.',
+    en: 'The official result once a transaction is in a block. Only a receipt with status success means success.',
+  },
+} as const satisfies Readonly<Record<string, GlossaryEntry>>;
+
+export type GlossaryKey = keyof typeof GLOSSARY;
+
+export const isGlossaryKey = (k: string): k is GlossaryKey => Object.prototype.hasOwnProperty.call(GLOSSARY, k);
