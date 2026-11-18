@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { keccak256 } from 'viem';
 import { LiqSentryError } from '../../../../../packages/sdk/src/index.ts';
 import type { Shared } from '../../App.tsx';
@@ -12,20 +12,16 @@ import { CopyValue } from '../CopyValue.tsx';
 import { Term } from '../Term.tsx';
 import { Card, fmtCeil } from '../ui.tsx';
 import { RangeBar } from './RangeBar.tsx';
+import { parseOrThrow } from '../../lib/amounts.ts';
 import { asIndexClient } from '../../lib/indexClient.ts';
-import { errorText } from '../../lib/errors.ts';
-import { parseOrThrow } from './PositionItem.tsx';
-import type { Act, Plans } from './types.ts';
-
-type MintResult = Awaited<ReturnType<typeof planMint>>;
-type Preview = { readonly plans: Plans; readonly info: MintResult['preview'] } | { readonly error: string } | 'loading';
+import { useMintPreview } from './useMintPreview.ts';
+import type { Act } from './types.ts';
 
 const PRESETS = [
   ['NARROW', '±1%'],
   ['MEDIUM', '±5%'],
   ['WIDE', '±20%'],
 ] as const;
-
 
 /**
  * Mint form (FR-009). The read-only preview is built by the SAME planMint used on submit; submit
@@ -41,7 +37,6 @@ export function MintForm({ s, act }: { s: Shared; act: Act }) {
   const [preset, setPreset] = useState<RangePreset>('MEDIUM');
   const [b0, setB0] = useState('');
   const [b1, setB1] = useState('');
-  const [preview, setPreview] = useState<Preview | undefined>();
   const t0 = tokenOf(cfg, pool.key.currency0);
   const t1 = tokenOf(cfg, pool.key.currency1);
   const account = s.account;
@@ -49,23 +44,7 @@ export function MintForm({ s, act }: { s: Shared; act: Act }) {
   const p1 = b1.trim() === '' ? undefined : parseTokenAmount(b1, t1.decimals);
   const inputsOk = (p0 !== undefined || p1 !== undefined) && p0?.ok !== false && p1?.ok !== false;
 
-  useEffect(() => {
-    setPreview(undefined);
-    if (account === undefined || !inputsOk) return;
-    let live = true;
-    const timer = setTimeout(() => {
-      setPreview('loading');
-      const budget0 = p0?.ok === true ? p0.value : 0n;
-      const budget1 = p1?.ok === true ? p1.value : 0n;
-      planMint(client, cfg, account, { pool, preset, budget0, budget1, slippageBps: 50n })
-        .then((r) => live && setPreview({ plans: { approvals: r.approvals, main: r.main }, info: r.preview }))
-        .catch((e: unknown) => live && setPreview({ error: errorText(e, 'preview failed') }));
-    }, 250);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [client, cfg, account, poolIdx, preset, b0, b1, s.refreshKey]);
+  const preview = useMintPreview({ s, pool, preset, p0, p1, inputsOk, deps: [poolIdx, preset, b0, b1] });
 
   const ok = preview !== undefined && preview !== 'loading' && 'plans' in preview ? preview : undefined;
   const price = (tick: number) => fmtApprox(tickToPrice(tick, t0.decimals, t1.decimals));

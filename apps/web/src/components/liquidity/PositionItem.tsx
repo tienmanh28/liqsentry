@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { zeroAddress } from 'viem';
+import { parseOrThrow } from '../../lib/amounts.ts';
 import { asIndexClient } from '../../lib/indexClient.ts';
-import { LiqSentryError, formatRatio, priceOf, type RangeStatus } from '../../../../../packages/sdk/src/index.ts';
+import { formatRatio, priceOf, type RangeStatus } from '../../../../../packages/sdk/src/index.ts';
 import type { Shared } from '../../App.tsx';
 import { tokenOf } from '../../config/runtime.ts';
 import { planBurn, planCollect, planDecrease, planIncrease, type PositionCard } from '../../app/positions.ts';
@@ -30,12 +31,6 @@ const RANGE_BODY: Readonly<Record<RangeStatus, StringKey>> = {
   CLOSED: 'range.body.CLOSED',
   UNKNOWN: 'range.body.UNKNOWN',
 };
-
-export function parseOrThrow(text: string, decimals: number): bigint {
-  const a = parseTokenAmount(text, decimals);
-  if (!a.ok) throw new LiqSentryError('INVALID_INPUT', a.error);
-  return a.value;
-}
 
 /**
  * One LP NFT. Both modes show the same status, warnings and buttons; Easy adds explanations and
