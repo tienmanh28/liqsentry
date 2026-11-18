@@ -188,3 +188,32 @@ test('FE-AC-19 readability: at 360px Expert, every raw value is >= 60% of its ta
   console.log(JSON.stringify({ FE_AC_19_READABILITY_360: report }));
   await ctx.close();
 });
+
+// ------------------------------------------------------------------ FE-AC-19 with the L2 previews open (3b)
+
+for (const width of [360, 768, 1440]) {
+  test(`FE-AC-19: no horizontal overflow at ${width}px with the increase/decrease/collect/burn previews open, both modes`, async ({ browser }) => {
+    test.setTimeout(180_000);
+    const { ctx, page, id } = await prepareAllPages(browser, width);
+    await page.getByTestId('nav-positions').click();
+    const pos = page.getByTestId(`position-${id}`);
+    await expect(pos).toBeVisible();
+    await pos.locator('input.small').nth(1).fill('0.001');
+    await pos.locator('input.small').nth(2).fill('1');
+    await pos.getByTestId(`decrease-pct-${id}`).fill('25');
+    for (const v of ['easy', 'expert'] as const) {
+      await setView(page, v);
+      for (const kind of ['collect', 'decrease', 'increase', 'burn'] as const) {
+        const box = page.getByTestId(`lp-prev-${kind}-${id}`);
+        if ((await box.getAttribute('open')) === null) await box.locator('summary').click();
+        await expect(box).toHaveAttribute('open', '');
+        // the body is really built (hash in Expert, plain summary in Easy), not an empty shell
+        await expect(page.getByTestId(`lp-prev-${kind}-${id}-${v === 'expert' ? 'hash' : 'summary'}`)).toBeVisible();
+      }
+      expect(await noHorizontalOverflow(page), `previews open ${v} ${width}`).toBe(true);
+      expect(await termLayoutIssues(page), `previews open ${v} ${width}: tooltips inside the viewport`).toEqual([]);
+      if (SHOTS !== undefined) await page.screenshot({ path: join(SHOTS, `liquidity-previews-${width}-${v}.png`), fullPage: true });
+    }
+    await ctx.close();
+  });
+}
