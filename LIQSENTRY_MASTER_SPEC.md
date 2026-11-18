@@ -1,6 +1,6 @@
 # LIQSENTRY — MASTER SPECIFICATION
 
-**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.42-DRAFT** · **Ngày cập nhật: 19/11/2026**\
+**Tài liệu nguồn duy nhất (Single Source of Truth)** · **Phiên bản nội dung: 2.43-DRAFT** · **Ngày cập nhật: 19/11/2026**\
 **Tên file cố định:** `LIQSENTRY_MASTER_SPEC.md`  
 **Project workspace đã kiểm tra:** `/home/tienm/blockchain/liqsentry`  
 **Trạng thái:** **P4 TradeGuard PASS (Owner, 18/11/2026; Anvil local)** kèm 4 điều kiện trước P7 (§11.30); ADR-0002/0003 ACCEPTED (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 vẫn PROPOSED (§11.30, v2.37); bốn quyết định Owner 18/11 cho câu hỏi Prompt G ghi ở §11.30 (v2.38); P5 IN PROGRESS — gate UX phần 1 (§3.M, v2.39); deadline swap mặc định 300 s (5 phút) do Owner quyết 18/11/2026 (v2.40); Owner PASS “P5 UX Phần 1+2” 18/11/2026 — chỉ lớp hiển thị trên Anvil local, kèm 7 việc tồn đọng (§11.31, v2.41); Owner chọn phương án A cho P5 Phase 2 (TradeGuard trong UI) 19/11/2026 — SDK thêm allowlist pool có hook TÙY CHỌN, cộng thêm, tương thích ngược; thêm điều kiện (e) trước P7 (§11.32, v2.42). Phase 3 hosted CI PASS on PR #2 (ac0a2cd; OPEN, not merged, not Owner-accepted, no independent review). WP-1 SDK + WP-2 read model/quoter/risk flags PASS_CANDIDATE locally (§11.26, §11.27): clean checkout of df93888 PASS (208/0/0 ×2, P2-03, P3-02, SDK 47 unit + 2 Anvil); SDK/WP-2 hosted CI NOT_RUN.
@@ -227,6 +227,7 @@
 | 18/11/2026 | **v2.40-DRAFT** | docs-11: ghi quyết định Owner 18/11/2026 — deadline swap mặc định GIỮ **300 s (5 phút)** như code (`DEFAULT_TTL_SECONDS`), thay đề xuất 20 phút. Sửa header, FR-007 “FE defaults”, DEC-07 (§2.10), §3.F (deadline/preset), FE-D02, bảng P0-06 FE-D02/P0-D03, §3.M (đoạn “Lệch đã biết” → “Deadline (đã quyết)”), P0-D03 (§4), bảng ARC-D09/FE-D02, §11.1 P0-D03. Ghi chú: đổi deadline là đổi calldata nên cần Owner duyệt. Slippage mặc định vẫn PROPOSED. Bản ghi lịch sử (dòng §0.4 cũ) giữ nguyên. Chỉ tài liệu, không đổi code | **Owner quyết định qua chat 18/11/2026** |
 | 18/11/2026 | **v2.41-DRAFT** | docs-12: ghi Owner PASS “P5 UX Phần 1+2” 18/11/2026. PHẠM VI: lớp hiển thị hai chế độ Dễ hiểu/Chuyên sâu + VI/EN trên Anvil local (Swap, Liquidity, Risk & Activity). KHÔNG gồm: ví thật, axe/screen reader, review độc lập, dữ liệu TradeGuard thật. Thêm §11.31 (7 việc tồn đọng), sửa header, dòng P5 §1 roadmap. Chỉ tài liệu, không đổi code | **Owner quyết định qua chat 18/11/2026** |
 | 19/11/2026 | **v2.42-DRAFT** | docs-13: ghi quyết định Owner 19/11/2026 cho P5 Phase 2 — chọn **phương án A** (không B, không C): SDK thêm tham số TÙY CHỌN `allowedHookedPools` cho các hàm đọc pool/vị thế, quote, swap, mint, increase/decrease/collect/burn và truyền vào `validatePoolKey` (commit sdk-01). Thêm §11.32, thêm điều kiện (e) “review độc lập cho thay đổi allowlist SDK” vào danh sách trước P7 ở §11.30, sửa header. Chỉ tài liệu | **Owner quyết định qua chat 19/11/2026** |
+| 19/11/2026 | **v2.43-DRAFT** | docs-14: ghi Owner PASS P5 Phase 2 (TradeGuard trong UI, 19/11/2026); P5 = PASS_CANDIDATE sau Phase 3a/3b (§11.33); việc còn lại cho Owner; ghi chú hai file SDK > 300 dòng cho P7. Chỉ sửa file này. |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
@@ -4764,6 +4765,16 @@ forge test -vv
 - **Test:** `packages/sdk/test/hooked-allowlist.test.ts` — với mỗi hàm trong 13 hàm: (a) không allowlist → từ chối; (b) đúng khóa → nhận; (c) bảng khóa lệch MỘT trong 5 trường → từ chối; (d) allowlist rỗng/undefined/kế thừa/sai dạng → từ chối; (e) pool không hook không đổi. Kết quả local: SDK 78 unit + 2 Anvil PASS (trước đó 52 unit).
 - **Điều kiện trước P7:** thêm (e) “review độc lập cho thay đổi allowlist SDK” vào §11.30.
 - **Giới hạn:** bằng chứng là test local do Claude tạo; chưa review độc lập; hosted CI NOT_RUN.
+
+### 11.33 P5 Phase 2 PASS (Owner) và Phase 3a/3b — P5 = PASS_CANDIDATE (19/11/2026)
+
+- **Owner PASS P5 Phase 2 (TradeGuard trong UI), 19/11/2026.** Phạm vi: hiển thị + mô phỏng trên Anvil local; chưa gồm review độc lập thay đổi allowlist SDK (§11.32), ví thật, axe.
+- **Phase 3a/3b (Claude, Anvil local, commit cục bộ p5lp-01..12):** tick range tùy chỉnh; xem trước calldata cho increase/decrease/collect/burn; hash chuẩn hóa (hash vàng lưu dạng dấu vân tay 16 byte vì hygiene coi chuỗi 64-hex là khóa tiềm năng — quyết định Owner 19/11/2026); slippage LP cấu hình được (mặc định 0,5%; 0,05–5%; > 1% cảnh báo; > 5% từ chối); Việt hóa risk flag theo mã; gập giải thích phụ ở trang Liquidity; bảng Guard dễ hiểu; giữ input từng hàng vị thế sau khi giao dịch bị từ chối; kiểm tra tràn ngang khi preview L2 mở.
+- **Trạng thái: P5 = PASS_CANDIDATE** (chỉ Owner cấp PASS). Bằng chứng: typecheck, unit 75/75, `npm run e2e` 48/48, `script/ci/verify.sh` PASS (log `~/liqsentry-clean-checks/p5master/p3-verify2.log`); `git diff fbc3bd4..HEAD --stat -- packages/sdk src test script` rỗng.
+- **Chiều cao trang Liquidity ở 360 px, Dễ hiểu (VI):** 2.810 px với 1 vị thế và 3.892 px với 2 vị thế (khoảng +1.080 px mỗi vị thế); mục tiêu < 3.000 px chỉ đạt với 1 vị thế. Owner chấp nhận cho PASS_CANDIDATE. Việc tùy chọn sau này: gập các vị thế thứ hai trở đi.
+- **Việc còn lại cho Owner trước khi PASS P5:** thử MetaMask thật; axe/trình đọc màn hình (NFR-04); review độc lập trong phiên mới (gồm thay đổi allowlist SDK sdk-01 và điều kiện (e) §11.30).
+- **Ghi chú cho P7:** hai file SDK vượt 300 dòng — `packages/sdk/src/liquidity.ts` (393) và `packages/sdk/src/indexer.ts` (317); chưa tách, không sửa trong P5.
+- **Giới hạn:** bằng chứng là test local do Claude tạo; self-review không phải review độc lập; hosted CI NOT_RUN.
 
 ## 12. P0-01 Audit Context & References
 
