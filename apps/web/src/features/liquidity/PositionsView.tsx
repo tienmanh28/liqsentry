@@ -58,7 +58,9 @@ export function PositionsView({ s }: { s: Shared }) {
   const act: Act = async (label, build) => {
     setError(undefined);
     try {
-      const final = await s.run(label, await build());
+      const plans = await build();
+      if (plans === undefined) return false;
+      const final = await s.run(label, plans);
       return final.state === 'CONFIRMED';
     } catch (e) {
       setError(errorText(e, 'failed'));
