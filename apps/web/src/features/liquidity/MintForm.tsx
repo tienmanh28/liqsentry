@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { keccak256 } from 'viem';
 import { LiqSentryError } from '../../../../../packages/sdk/src/index.ts';
 import type { Shared } from '../../App.tsx';
@@ -8,6 +8,7 @@ import { planMint, type CustomTicks, type RangePreset } from '../../app/position
 import { DEFAULT_TTL_SECONDS, parseTokenAmount } from '../../app/swap.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
 import { explainError } from '../../lib/errors.ts';
+import { assessMaxDrift, type MaxPair } from '../../lib/planDrift.ts';
 import { useQuoteOutdated, isQuoteOutdated } from '../../lib/quoteClock.ts';
 import { translateParseError } from '../../i18n/strings.ts';
 import { CopyValue } from '../../components/CopyValue.tsx';
@@ -57,6 +58,12 @@ export function MintForm({ s, act, slip }: { s: Shared; act: Act; slip: LpSlippa
   const inputsOk = range !== undefined && slip.ok && (p0 !== undefined || p1 !== undefined) && p0?.ok !== false && p1?.ok !== false;
 
   const preview = useMintPreview({ s, pool, preset: range ?? 'MEDIUM', p0, p1, inputsOk, slippageBps: slip.ok ? slip.bps : 50n, deps: [poolIdx, preset, customTicks?.tickLower, customTicks?.tickUpper, b0, b1, slip.ok ? slip.bps : 0n, requoteNonce] });
+
+  /** Set when the mint rebuilt at click time had other maxima than the preview: the new maxima, awaiting a second click (B-I5). */
+  const [drift, setDrift] = useState<{ readonly shown: MaxPair; readonly rebuilt: MaxPair } | undefined>();
+  const driftDeps = [poolIdx, preset, customTicks?.tickLower, customTicks?.tickUpper, b0, b1, slip.ok ? slip.bps : 0n];
+  // Any change of the inputs (or the pool) invalidates a pending notice: it described a different mint.
+  useEffect(() => setDrift(undefined), driftDeps); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ok = preview !== undefined && preview !== 'loading' && 'plans' in preview ? preview : undefined;
   const outdated = useQuoteOutdated(ok?.builtAt);
@@ -230,6 +237,32 @@ export function MintForm({ s, act, slip }: { s: Shared; act: Act; slip: LpSlippa
         </div>
         </Fold>
       )}
+      {drift !== undefined && (
+        <div className="banner banner-warn" role="alert" data-testid="mint-drift">
+          <strong>{t('mint.drift.title')}</strong>
+          <p className="fine" data-testid="mint-drift-body">
+            {t('mint.drift.body', {
+              old0: fmtCeil(drift.shown.max0, t0.decimals),
+              old1: fmtCeil(drift.shown.max1, t1.decimals),
+              new0: fmtCeil(drift.rebuilt.max0, t0.decimals),
+              new1: fmtCeil(drift.rebuilt.max1, t1.decimals),
+              t0: t0.symbol,
+              t1: t1.symbol,
+            })}
+          </p>
+          {!easy && (
+            <p className="fine mono" data-testid="mint-drift-raw">
+              {t('mint.drift.raw', {
+                raw_old0: drift.shown.max0.toString(),
+                raw_old1: drift.shown.max1.toString(),
+                raw_new0: drift.rebuilt.max0.toString(),
+                raw_new1: drift.rebuilt.max1.toString(),
+                slip: slip.ok ? slip.pct : '—',
+              })}
+            </p>
+          )}
+        </div>
+      )}
       <button
         className="btn btn-primary"
         disabled={!s.ready || s.busy || account === undefined || range === undefined || !slip.ok}
@@ -244,12 +277,24 @@ export function MintForm({ s, act, slip }: { s: Shared; act: Act; slip: LpSlippa
             const a0 = b0.trim() === '' ? 0n : parseOrThrow(b0, t0.decimals);
             const a1 = b1.trim() === '' ? 0n : parseOrThrow(b1, t1.decimals);
             const r = await planMint(client, cfg, account, { pool, preset: range, budget0: a0, budget1: a1, slippageBps: slip.bps });
+            // B-I5: compare with what the user last saw (the preview, or the maxima of the notice they are accepting).
+            // A change above the slippage stops here: the new maxima are shown and a second click is required.
+            const seen: MaxPair | undefined = drift?.rebuilt ?? (ok === undefined ? undefined : { max0: ok.info.max0, max1: ok.info.max1 });
+            if (seen !== undefined) {
+              const d = assessMaxDrift(seen, { max0: r.preview.max0, max1: r.preview.max1 }, slip.bps);
+              if (d.drifted) {
+                setDrift({ shown: d.shown, rebuilt: d.rebuilt });
+                setRequoteNonce((n) => n + 1);
+                return undefined;
+              }
+            }
+            setDrift(undefined);
             return { approvals: r.approvals, main: r.main };
           });
         }}
         data-testid="mint-submit"
       >
-        {outdated ? t('quote.btn.requote') : t('mint.submit')}
+        {outdated ? t('quote.btn.requote') : drift !== undefined ? t('mint.submit.confirmDrift') : t('mint.submit')}
       </button>
     </Card>
   );

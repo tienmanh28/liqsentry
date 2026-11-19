@@ -102,7 +102,7 @@ export async function planMint(
   const need = amountsForLiquidity({ liquidity, sqrtPriceX96: st.sqrtPriceX96, tickLower, tickUpper, roundUp: true });
   const max0 = need.amount0 === 0n ? 0n : maxWithSlippage(need.amount0, p.slippageBps);
   const max1 = need.amount1 === 0n ? 0n : maxWithSlippage(need.amount1, p.slippageBps);
-  const { now, deadline } = planTiming(head.timestamp);
+  const { now, deadline } = planTiming(head.timestamp, cfg.chainId);
   const approvals = await posmApprovals(client, cfg, owner, p.pool.key, max0, max1, now);
   const main = buildMintPosition({
     deployment: cfg.deployment,
@@ -130,7 +130,7 @@ async function context(client: IndexClient, cfg: RuntimeConfig, tokenId: bigint,
   const ctx = await readPositionContext(client, cfg.deployment, tokenId, caller);
   const st = await readPoolState(client, cfg.deployment, ctx.poolKey, { allowedHookedPools: cfg.allowedHookedPools });
   const head = await client.getBlock({ blockTag: 'latest' });
-  const { now, deadline } = planTiming(head.timestamp);
+  const { now, deadline } = planTiming(head.timestamp, cfg.chainId);
   return { ctx, st, now, deadline, blockNumber: head.number, allowedHookedPools: cfg.allowedHookedPools };
 }
 

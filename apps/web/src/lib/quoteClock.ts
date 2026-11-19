@@ -9,11 +9,14 @@ import { useEffect, useState } from 'react';
 export const QUOTE_MAX_AGE_MS = 60_000;
 
 export function isQuoteOutdated(quotedAtMs: number | undefined, nowMs: number = Date.now()): boolean {
-  return quotedAtMs !== undefined && nowMs - quotedAtMs >= QUOTE_MAX_AGE_MS;
+  if (quotedAtMs === undefined) return false;
+  // A quote stamped in the future means the browser clock went back since it was fetched: its age is unknown (B-I6).
+  return nowMs < quotedAtMs || nowMs - quotedAtMs >= QUOTE_MAX_AGE_MS;
 }
 
 /** Milliseconds left before the quote becomes outdated (0 when it already is). */
 export function msUntilOutdated(quotedAtMs: number, nowMs: number = Date.now()): number {
+  if (nowMs < quotedAtMs) return 0;
   return Math.max(0, quotedAtMs + QUOTE_MAX_AGE_MS - nowMs);
 }
 

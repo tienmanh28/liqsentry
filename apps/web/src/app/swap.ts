@@ -78,7 +78,7 @@ export async function planSwap(
   if (isQuoteStale(q, head)) throw new LiqSentryError('SLIPPAGE_CONSTRAINT', 'quote is stale: refresh it before swapping');
   const required = q.mode === 'EXACT_INPUT' ? q.specifiedAmount : 'maxAmountIn' in q.limit ? q.limit.maxAmountIn : 0n;
   const state = await readPermit2State(client, cfg.deployment, { token: q.currencyIn, owner: account, spender: cfg.deployment.universalRouter });
-  const { now, deadline } = planTiming(head.timestamp);
+  const { now, deadline } = planTiming(head.timestamp, cfg.chainId);
   const approvals = planPermit2Approvals({ deployment: cfg.deployment, state, required, now });
   const common = {
     deployment: cfg.deployment,

@@ -1,6 +1,7 @@
 import type { Address, Hex, PublicClient } from 'viem';
 import { assertChain, simulatePlan, type ReadClient, type TransactionPlan } from '../../../../packages/sdk/src/index.ts';
 import { classifyWalletError, walletErrorInfo } from '../wallet/eip1193.ts';
+import type { DeploymentCheck } from '../config/runtime.ts';
 import { idle, txReducer, type TxEvent, type TxSnapshot } from './txMachine.ts';
 
 export type ExecClient = ReadClient & Pick<PublicClient, 'waitForTransactionReceipt'>;
@@ -13,6 +14,11 @@ export type ExecutorDeps = {
   readonly walletAccount: () => Address | undefined;
   readonly expectedChainId: number;
   readonly receiptTimeoutMs: number;
+  /**
+   * Deployment identity (chain, code, links, deployment block hash) read NOW. Required: the 15 s page poll can be
+   * stale after a node restart, so every operation re-checks right before anything is simulated or sent (B-I4).
+   */
+  readonly checkDeployment: () => Promise<DeploymentCheck>;
 };
 
 export type ActivityEntry = {
@@ -31,7 +37,7 @@ export type ActivityEntry = {
 let nextId = 1;
 
 /**
- * Runs one user operation: validation (wallet account + wallet chain + RPC chain), optional
+ * Runs one user operation: validation (wallet account + wallet chain + RPC chain + fresh deployment identity), optional
  * approval transactions, simulation of the main plan AS its signer, wallet prompt, receipt.
  * Never resends; never treats a hash or a passing simulation as success.
  */
@@ -66,6 +72,18 @@ export async function executeOperation(
     assertChain(deps.expectedChainId, await deps.client.getChainId());
   } catch (e) {
     return fail('WRONG_CHAIN', e instanceof Error ? e.message : 'chain check failed');
+  }
+
+  // --- deployment identity, read fresh (not the page's 15 s poll): a restarted node must not receive a send
+  const DEPLOYMENT_CODE = { STALE_DEPLOYMENT: 'STALE_DEPLOYMENT', WRONG_CHAIN: 'WRONG_CHAIN', INVALID: 'DEPLOYMENT_INVALID', UNREACHABLE: 'DEPLOYMENT_UNREACHABLE' } as const;
+  let deployment: DeploymentCheck;
+  try {
+    deployment = await deps.checkDeployment();
+  } catch (e) {
+    deployment = { ok: false, reason: 'UNREACHABLE', detail: e instanceof Error ? (e.message.split('\n')[0] ?? 'check failed') : 'check failed' };
+  }
+  if (!deployment.ok) {
+    return fail(DEPLOYMENT_CODE[deployment.reason], `deployment check failed before sending: ${deployment.detail} (nothing was sent)`, deployment.reason === 'UNREACHABLE' ? 'RPC' : 'VALIDATION');
   }
 
   // --- one transaction (approval or main): simulate -> wallet -> receipt
