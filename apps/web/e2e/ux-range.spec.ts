@@ -83,6 +83,29 @@ for (const kind of ['plain', 'guard'] as const) {
   });
 }
 
+test('mode flip never commits a tick under a price label (value sampled right after the click handler)', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await load(page, {}, 'bob');
+  await connect(page);
+  await page.getByTestId('nav-positions').click();
+  await selectPool(page, 'plain');
+  const { lower, upper } = await baseRange(page);
+  await typeTicks(page, lower, upper);
+  await page.evaluate(() => {
+    const w = window as unknown as { __seen: string[] };
+    w.__seen = [];
+    const el = document.querySelector('[data-testid="custom-lower"]') as HTMLInputElement;
+    document.addEventListener('click', () => { queueMicrotask(() => w.__seen.push(el.value)); setTimeout(() => w.__seen.push(el.value), 0); });
+  });
+  await setView(page, 'easy');
+  await expect.poll(async () => Number(await page.getByTestId('custom-lower').inputValue())).toBeGreaterThan(0);
+  const seen = await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen);
+  expect(seen.length).toBeGreaterThanOrEqual(2);
+  expect(seen).not.toContain(String(lower)); // a tick (e.g. -196800) must never be visible in the price field
+  for (const v of seen) expect(Number(v)).toBeGreaterThan(0);
+});
+
 test('errors block submit and read correctly in VI/EN × Easy/Expert; warnings do not block; no overflow at 360 px', async ({ page }) => {
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 360, height: 800 });
@@ -126,6 +149,7 @@ test('errors block submit and read correctly in VI/EN × Easy/Expert; warnings d
   await setView(page, 'expert');
   await typeTicks(page, lower, upper);
   await setView(page, 'easy'); // converts the ticks to prices (same range)
+  await expect.poll(async () => Number(await page.getByTestId('custom-lower').inputValue())).toBeGreaterThan(0);
   const lowText = await page.getByTestId('custom-lower').inputValue();
   const highText = await page.getByTestId('custom-upper').inputValue();
   expect(Number(lowText)).toBeGreaterThan(0);
