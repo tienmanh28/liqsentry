@@ -32,5 +32,5 @@ jobs:
           cache: false
       - name: Bootstrap pinned dependencies, toolchain check and checksum-verified compilers
         run: script/ci/bootstrap.sh
-      - name: Verify hygiene, fmt, Permit2/main build, tests, fuzz 1024, invariants, Anvil E2E
+      - name: Verify hygiene, fmt, Permit2/main build, tests, fuzz 1024, invariants, P2-03 + P3-02 Anvil E2E
         run: script/ci/verify.sh

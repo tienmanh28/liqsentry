@@ -12,3 +12,5 @@
 /cache-permit2/
 /out-p203/
 /out-ci/
+/out-p302/
+__pycache__/
