@@ -76,6 +76,7 @@ function deps(provider: { request: (a: { method: string }) => Promise<unknown> }
     walletAccount: () => ME,
     expectedChainId: 31337,
     receiptTimeoutMs: 1000,
+    checkDeployment: async () => ({ ok: true, head: 5n }),
   };
 }
 const tick = () => new Promise((r) => setTimeout(r, 30));

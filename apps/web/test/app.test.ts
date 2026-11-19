@@ -187,6 +187,7 @@ function deps(o: { sim?: 'ok' | Hex; send?: 'ok' | 'reject' | 'rpc'; receipt?: '
     walletAccount: () => ('account' in o ? (o.account as never) : user),
     expectedChainId: 31337,
     receiptTimeoutMs: 1_000,
+    checkDeployment: async () => ({ ok: true, head: 5n }),
   };
   return { d, calls };
 }

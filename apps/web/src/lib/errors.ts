@@ -70,6 +70,20 @@ const KNOWN_ERRORS: readonly KnownError[] = [
     },
   },
   {
+    test: /\b(?:STALE_DEPLOYMENT|DEPLOYMENT_INVALID)\b/,
+    sentence: {
+      vi: 'Mạng thử nghiệm (Anvil) có vẻ đã khởi động lại hoặc không còn khớp với bản triển khai mà trang này biết, nên chưa gửi gì cả. Nạp lại trang sau khi triển khai lại, rồi thử lại.',
+      en: 'The test network (Anvil) seems to have restarted or no longer matches the deployment this page knows, so nothing was sent. Reload the page after redeploying, then try again.',
+    },
+  },
+  {
+    test: /\bDEPLOYMENT_UNREACHABLE\b/,
+    sentence: {
+      vi: 'Không kết nối được tới RPC để kiểm tra lại bản triển khai, nên chưa gửi gì cả. Kiểm tra node đang chạy rồi thử lại.',
+      en: 'Could not reach the RPC to re-check the deployment, so nothing was sent. Check that the node is running, then try again.',
+    },
+  },
+  {
     test: /\bINVALID_INPUT\b.*\bbudget too small for this range\b/s,
     sentence: {
       vi: 'Giá hiện tại đang nằm trong khoảng bạn chọn nên cần gửi cả hai token. Hãy nhập số lượng cho cả hai ô.',

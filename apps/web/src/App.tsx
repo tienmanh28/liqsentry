@@ -100,6 +100,7 @@ export function App() {
           walletAccount: () => wallet.account,
           expectedChainId: cfg.chainId,
           receiptTimeoutMs: 60_000,
+          checkDeployment: () => checkDeployment(client, cfg),
         };
         const final = await executeOperation(deps, label, plans, setTx, (e) => setActivity((a) => [e, ...a]));
         setRefreshKey((k) => k + 1);
