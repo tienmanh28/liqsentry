@@ -62,10 +62,13 @@ export function assertChain(expected: number, actual: number): void {
 }
 
 const linkAbi = parseAbi(['function poolManager() view returns (address)']);
+/** PositionManager inherits Permit2Forwarder, whose public immutable getter is the only on-chain Permit2 handle. */
+const permit2LinkAbi = parseAbi(['function permit2() view returns (address)']);
 
 /**
  * Deployment identity check (SDK-B5): connected chain id, code at every address, and the
- * constructor links that bind PositionManager / UniversalRouter to this PoolManager.
+ * constructor links that bind PositionManager / UniversalRouter to this PoolManager, and the
+ * PositionManager's Permit2 link (must equal `d.permit2`, ADR-0005).
  * Does not prove the bytecode is the official one (that is the deployment pipeline's job).
  */
 export async function verifyDeployment(client: ReadClient, d: Deployment): Promise<void> {
@@ -91,5 +94,9 @@ export async function verifyDeployment(client: ReadClient, d: Deployment): Promi
     if (getAddress(linked) !== d.poolManager) {
       fail('INVALID_INPUT', `${name} is linked to a different PoolManager`, { name, linked });
     }
+  }
+  const permit2 = await client.readContract({ address: d.positionManager, abi: permit2LinkAbi, functionName: 'permit2' });
+  if (getAddress(permit2) !== d.permit2) {
+    fail('INVALID_INPUT', 'positionManager is linked to a different Permit2', { expected: d.permit2, linked: permit2 });
   }
 }
