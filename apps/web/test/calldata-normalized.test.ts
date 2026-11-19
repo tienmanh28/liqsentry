@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { decodeFunctionData } from 'viem';
 import { parseRuntimeConfig } from '../src/config/runtime.ts';
@@ -7,6 +7,10 @@ import { planBurn, planCollect, planDecrease, planIncrease, planMint } from '../
 import { buildExactInputSingle, type IndexClient } from '../../../packages/sdk/src/index.ts';
 import { positionManagerAbi, universalRouterAbi } from '../../../packages/sdk/src/abis.ts';
 import { NORMALIZED_DEADLINE, normalizeCalldata, normalizedHash } from './normalize.ts';
+
+// Plans anchor deadlines on max(block time, wall clock) (src/lib/chainTime.ts). These fixtures use a tiny
+// block time (1_000 s), so the wall clock is frozen at the epoch to keep the base = block time.
+mock.timers.enable({ apis: ['Date'], now: 0 });
 
 /**
  * P5 L2 (p5lp-05): normalised calldata hash per flow (swap, mint, increase, decrease, collect, burn).

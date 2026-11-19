@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { keccak256, type Address, type Hex } from 'viem';
 import { startDevStack, type DevStack } from '../scripts/devstack.ts';
-import { installTestWallet, type TestWalletInit } from './wallet.ts';
+import { freezeWallClock, installTestWallet, type TestWalletInit } from './wallet.ts';
 
 /**
  * P5 UX gate part 1 (Master Spec §3.M, FE-AC-16..19): display modes (Easy / Expert), VI/EN,
@@ -26,6 +26,7 @@ const router = () => (stack.config['deployment'] as { universalRouter: Address }
 
 async function load(page: Page, wallet: Partial<TestWalletInit> | 'none', role: Role = 'trader') {
   if (wallet !== 'none') await page.addInitScript(installTestWallet, { rpc: stack.node.rpc, account: acct(role), chainId: '0x7a69', ...wallet });
+  await freezeWallClock(page);
   await page.goto('/');
   await expect(page.getByTestId('deployment-status')).toHaveAttribute('data-ok', 'true');
 }

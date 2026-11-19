@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getAddress, keccak256, type Address } from 'viem';
 import { parseRuntimeConfig } from '../src/config/runtime.ts';
@@ -15,6 +15,10 @@ import {
   type WalletState,
 } from '../src/wallet/eip1193.ts';
 import type { QuoteResult, ReadClient } from '../../../packages/sdk/src/index.ts';
+
+// Plans anchor deadlines on max(block time, wall clock) (src/lib/chainTime.ts). These fixtures use a tiny
+// block time (1_000 s), so the wall clock is frozen at the epoch to keep the base = block time.
+mock.timers.enable({ apis: ['Date'], now: 0 });
 
 const A = '0x1111111111111111111111111111111111111111';
 const B = '0x2222222222222222222222222222222222222222';

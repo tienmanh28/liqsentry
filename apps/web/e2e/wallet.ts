@@ -77,3 +77,13 @@ export function installTestWallet(init: TestWalletInit): void {
   };
   (window as unknown as { ethereum: typeof provider }).ethereum = provider;
 }
+
+/**
+ * Plans anchor their deadline on max(latest block time, wall clock) (src/lib/chainTime.ts), so two
+ * submissions a second apart carry different deadlines. Specs that compare calldata byte for byte
+ * (FE-AC-16 etc.) freeze the page's wall clock at ONE value shared by every page of the run: with no
+ * new block between the compared submissions the deadline is then identical, as it was when it was
+ * anchored on the latest block alone.
+ */
+export const FROZEN_WALL_CLOCK_MS = Date.now();
+export const freezeWallClock = (page: import('@playwright/test').Page) => page.clock.setFixedTime(FROZEN_WALL_CLOCK_MS);

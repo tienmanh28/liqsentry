@@ -1,7 +1,6 @@
 import { keccak256, type Address } from 'viem';
 import type { QuoteResult } from '../../../../../packages/sdk/src/index.ts';
 import type { RuntimeConfig } from '../../config/runtime.ts';
-import { DEFAULT_TTL_SECONDS } from '../../app/swap.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
 import { Term } from '../../components/Term.tsx';
 import { CopyValue } from '../../components/CopyValue.tsx';
@@ -38,7 +37,7 @@ export function RawDetails(props: { cfg: RuntimeConfig; quote: QuoteResult; prev
               <Term k="deadline">{t('swap.raw.deadline', { block: preview.head.number })}</Term>
             </span>
             <span className="mono" data-testid="raw-deadline">
-              {(preview.head.timestamp + DEFAULT_TTL_SECONDS).toString()}
+              {preview.deadline.toString()}
             </span>
             <span>{t('swap.raw.approvals')}</span>
             <span className="mono" data-testid="raw-approvals">

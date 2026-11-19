@@ -25,7 +25,7 @@ import {
   type TransactionPlan,
 } from '../../../../packages/sdk/src/index.ts';
 import type { PoolConfig, RuntimeConfig } from '../config/runtime.ts';
-import { DEFAULT_TTL_SECONDS } from './swap.ts';
+import { planTiming } from '../lib/chainTime.ts';
 
 export type PositionCard = { readonly position: PositionView; readonly risk: PositionRisk };
 
@@ -102,7 +102,8 @@ export async function planMint(
   const need = amountsForLiquidity({ liquidity, sqrtPriceX96: st.sqrtPriceX96, tickLower, tickUpper, roundUp: true });
   const max0 = need.amount0 === 0n ? 0n : maxWithSlippage(need.amount0, p.slippageBps);
   const max1 = need.amount1 === 0n ? 0n : maxWithSlippage(need.amount1, p.slippageBps);
-  const approvals = await posmApprovals(client, cfg, owner, p.pool.key, max0, max1, head.timestamp);
+  const { now, deadline } = planTiming(head.timestamp);
+  const approvals = await posmApprovals(client, cfg, owner, p.pool.key, max0, max1, now);
   const main = buildMintPosition({
     deployment: cfg.deployment,
     poolKey: p.pool.key,
@@ -112,15 +113,15 @@ export async function planMint(
     amount0Max: max0,
     amount1Max: max1,
     caller: owner,
-    deadline: head.timestamp + DEFAULT_TTL_SECONDS,
-    now: head.timestamp,
+    deadline,
+    now,
     allowedHookedPools: cfg.allowedHookedPools,
   });
   // `preview` is display-only (same values the plan was built from); it never feeds back into a plan.
   return {
     approvals,
     main,
-    preview: { tickLower, tickUpper, tick: st.tick, liquidity, deposit: need, max0, max1, blockNumber: head.number, deadline: head.timestamp + DEFAULT_TTL_SECONDS },
+    preview: { tickLower, tickUpper, tick: st.tick, liquidity, deposit: need, max0, max1, blockNumber: head.number, deadline },
   };
 }
 
@@ -129,7 +130,8 @@ async function context(client: IndexClient, cfg: RuntimeConfig, tokenId: bigint,
   const ctx = await readPositionContext(client, cfg.deployment, tokenId, caller);
   const st = await readPoolState(client, cfg.deployment, ctx.poolKey, { allowedHookedPools: cfg.allowedHookedPools });
   const head = await client.getBlock({ blockTag: 'latest' });
-  return { ctx, st, now: head.timestamp, deadline: head.timestamp + DEFAULT_TTL_SECONDS, blockNumber: head.number, allowedHookedPools: cfg.allowedHookedPools };
+  const { now, deadline } = planTiming(head.timestamp);
+  return { ctx, st, now, deadline, blockNumber: head.number, allowedHookedPools: cfg.allowedHookedPools };
 }
 
 /** Display-only facts about an LP plan (same values it was built from); never feeds back into a plan. */

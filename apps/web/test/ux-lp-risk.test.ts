@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,6 +14,10 @@ import { STRINGS } from '../src/i18n/strings.ts';
 import { browserStore, loadPrefs, savePrefs, type KeyValueStore, type Prefs } from '../src/i18n/prefs.ts';
 import type { IndexClient, PlanKind, RiskFlag, RiskFlagCode } from '../../../packages/sdk/src/index.ts';
 import type { TxSnapshot } from '../src/app/txMachine.ts';
+
+// Plans anchor deadlines on max(block time, wall clock) (src/lib/chainTime.ts). These fixtures use a tiny
+// block time (1_000 s), so the wall clock is frozen at the epoch to keep the base = block time.
+mock.timers.enable({ apis: ['Date'], now: 0 });
 
 /**
  * P5 UX part 2 (Master Spec §3.M): Liquidity and Risk & Activity pages — pure display helpers, the

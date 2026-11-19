@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { keccak256, type Address, type Hex } from 'viem';
 import type { DevStack } from '../scripts/devstack.ts';
-import { installTestWallet, type TestWalletInit } from './wallet.ts';
+import { freezeWallClock, installTestWallet, type TestWalletInit } from './wallet.ts';
 
 /** Shared helpers of the three P5 UX LP/Risk specs. Each spec calls `useStack` once its devstack is up. */
 let stack: DevStack;
@@ -22,6 +22,7 @@ export const wethIs0 = () => {
 
 export async function load(page: Page, wallet: Partial<TestWalletInit> | 'none', role: Role = 'bob') {
   if (wallet !== 'none') await page.addInitScript(installTestWallet, { rpc: stack.node.rpc, account: acct(role), chainId: '0x7a69', ...wallet });
+  await freezeWallClock(page);
   await page.goto('/');
   await expect(page.getByTestId('deployment-status')).toHaveAttribute('data-ok', 'true');
 }

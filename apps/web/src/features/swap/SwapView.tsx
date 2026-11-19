@@ -65,8 +65,8 @@ export function SwapView({ s }: { s: Shared }) {
     if (quote === undefined || s.account === undefined) return;
     try {
       const b = await client.getBlock({ blockTag: 'latest' });
-      const plans = await planSwap(client, cfg, s.account, quote, { number: b.number, timestamp: b.timestamp });
-      await s.run(`Swap ${tin.symbol} → ${tout.symbol}`, plans);
+      const { approvals, main } = await planSwap(client, cfg, s.account, quote, { number: b.number, timestamp: b.timestamp });
+      await s.run(`Swap ${tin.symbol} → ${tout.symbol}`, { approvals, main });
       setQuote(undefined);
     } catch (e) {
       setError(errorText(e, 'swap failed'));

@@ -10,7 +10,7 @@ import { findHookRevert, type HookRevert } from '../../lib/tradeguardErrors.ts';
 import type { Plans } from '../liquidity/types.ts';
 
 export type Head = { number: bigint; timestamp: bigint };
-export type SwapPreview = { readonly plans: Plans; readonly head: Head } | { readonly error: string };
+export type SwapPreview = { readonly plans: Plans; readonly head: Head; readonly deadline: bigint } | { readonly error: string };
 
 type Inputs = {
   s: Shared;
@@ -72,7 +72,7 @@ export function useSwapQuote({ s, pool, tokenIn, tokenOut, mode, amount, slip, r
     let live = true;
     const h = head;
     planSwap(client, cfg, s.account, quote, h)
-      .then((plans) => live && setPreview({ plans, head: h }))
+      .then((plans) => live && setPreview({ plans, head: h, deadline: plans.deadline }))
       .catch((e: unknown) => live && setPreview({ error: errorText(e, 'preview failed') }));
     return () => {
       live = false;
