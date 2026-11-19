@@ -5,6 +5,7 @@ import type { TokenInfo } from '../../config/runtime.ts';
 import type { LpPreview } from '../../app/positions.ts';
 import { DEFAULT_TTL_SECONDS } from '../../app/swap.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
+import { explainError } from '../../lib/errors.ts';
 import { CopyValue } from '../../components/CopyValue.tsx';
 import { Term } from '../../components/Term.tsx';
 import { fmt, fmtCeil } from '../../components/ui.tsx';
@@ -30,7 +31,7 @@ type Props = {
 
 /** Collapsible calldata preview for increase / decrease / collect / burn (FR-009..011). */
 export function ActionPreview({ s, kind, id, t0, t1, build, inputsOk, deps, slipPct }: Props) {
-  const { mode, t } = usePrefs();
+  const { mode, lang, t } = usePrefs();
   const easy = mode === 'easy';
   const [open, setOpen] = useState(false);
   const state = useLpPreview(build, open && inputsOk, [...deps, s.refreshKey]);
@@ -53,7 +54,7 @@ export function ActionPreview({ s, kind, id, t0, t1, build, inputsOk, deps, slip
       {state === 'loading' && <p className="fine">{t('mint.preview.loading')}</p>}
       {state !== undefined && state !== 'loading' && 'error' in state && (
         <p className="err" data-testid={tid('error')}>
-          {t('swap.raw.unavailable', { reason: state.error })}
+          {t('swap.raw.unavailable', { reason: explainError(state.error, lang, mode) })}
         </p>
       )}
       {ok !== undefined && (

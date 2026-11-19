@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { asIndexClient } from '../../lib/indexClient.ts';
-import { sdkErrorText, errorText } from '../../lib/errors.ts';
+import { sdkErrorText, errorText, explainError } from '../../lib/errors.ts';
 import type { Shared } from '../../App.tsx';
 import { createIndex, loadPortfolio, type PortfolioView } from '../../app/positions.ts';
 import { positionSource } from '../../app/riskSignals.ts';
@@ -20,7 +20,7 @@ import type { Act } from './types.ts';
  */
 export function PositionsView({ s }: { s: Shared }) {
   const { cfg } = s;
-  const { mode, t } = usePrefs();
+  const { mode, lang, t } = usePrefs();
   const client = asIndexClient(s.client);
   const index = useMemo(() => createIndex(cfg), [cfg]);
   const [view, setView] = useState<PortfolioView | undefined>();
@@ -138,7 +138,7 @@ export function PositionsView({ s }: { s: Shared }) {
           {exitNote}
           {error !== undefined && (
             <div className="err" data-testid="position-error" role="alert">
-              {error}
+              {explainError(error, lang, mode)}
             </div>
           )}
         </Card>

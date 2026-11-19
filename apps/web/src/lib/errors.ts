@@ -43,3 +43,41 @@ export function walletErrorText(f: { code?: number | undefined; message: string 
   const sentence = walletErrorSentence(f.code, lang);
   return mode === 'easy' ? sentence : `${sentence} [${lang === 'vi' ? 'mã ví' : 'wallet code'} ${f.code ?? '?'}] ${f.message}`;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Known SDK / contract errors in plain language (p5fix-06). Matching is on the decoded error name or SDK
+// code that already appears in the error text ("EXPIRED_DEADLINE: ...", "DeadlinePassed", ...), never on
+// raw hex. Display only. Easy mode shows the sentence alone; Expert mode appends the original text.
+
+interface KnownError {
+  readonly test: RegExp;
+  readonly sentence: Readonly<Record<WalletErrorLang, string>>;
+}
+
+const KNOWN_ERRORS: readonly KnownError[] = [
+  {
+    test: /\b(?:TransactionDeadlinePassed|DeadlinePassed|EXPIRED_DEADLINE)\b/,
+    sentence: {
+      vi: 'Báo giá đã hết hạn. Hãy lấy báo giá lại rồi thử lại.',
+      en: 'The quote has expired. Get a new quote and try again.',
+    },
+  },
+  {
+    test: /\bINVALID_INPUT\b.*\bbudget too small for this range\b/s,
+    sentence: {
+      vi: 'Giá hiện tại đang nằm trong khoảng bạn chọn nên cần gửi cả hai token. Hãy nhập số lượng cho cả hai ô.',
+      en: 'The current price is inside the range you picked, so both tokens are needed. Enter an amount in both fields.',
+    },
+  },
+];
+
+/**
+ * Plain-language text for an error string when it is one of the known errors; any other text is returned
+ * unchanged. Expert mode keeps the original text after the sentence.
+ */
+export function explainError(text: string, lang: WalletErrorLang, mode: WalletErrorMode): string {
+  const known = KNOWN_ERRORS.find((k) => k.test.test(text));
+  if (known === undefined) return text;
+  const sentence = known.sentence[lang];
+  return mode === 'easy' ? sentence : `${sentence} [${lang === 'vi' ? 'lỗi gốc' : 'original error'}: ${text}]`;
+}

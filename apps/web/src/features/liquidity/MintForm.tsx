@@ -7,6 +7,7 @@ import { fmtApprox, tickToPrice } from '../../app/lpView.ts';
 import { planMint, type CustomTicks, type RangePreset } from '../../app/positions.ts';
 import { DEFAULT_TTL_SECONDS, parseTokenAmount } from '../../app/swap.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
+import { explainError } from '../../lib/errors.ts';
 import { translateParseError } from '../../i18n/strings.ts';
 import { CopyValue } from '../../components/CopyValue.tsx';
 import { Fold } from '../../components/Fold.tsx';
@@ -119,7 +120,7 @@ export function MintForm({ s, act, slip }: { s: Shared; act: Act; slip: LpSlippa
       {preview === 'loading' && <p className="fine">{t('mint.preview.loading')}</p>}
       {preview !== undefined && preview !== 'loading' && 'error' in preview && (
         <p className="err" data-testid="mint-preview-error">
-          {t('swap.raw.unavailable', { reason: preview.error })}
+          {t('swap.raw.unavailable', { reason: explainError(preview.error, lang, mode) })}
         </p>
       )}
       {ok !== undefined && (

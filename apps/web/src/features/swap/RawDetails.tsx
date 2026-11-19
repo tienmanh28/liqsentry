@@ -2,12 +2,13 @@ import { keccak256, type Address } from 'viem';
 import type { QuoteResult } from '../../../../../packages/sdk/src/index.ts';
 import type { RuntimeConfig } from '../../config/runtime.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
+import { explainError } from '../../lib/errors.ts';
 import { Term } from '../../components/Term.tsx';
 import { CopyValue } from '../../components/CopyValue.tsx';
 import type { SwapPreview } from './useSwapQuote.ts';
 
 export function RawDetails(props: { cfg: RuntimeConfig; quote: QuoteResult; preview: SwapPreview | undefined; account: Address | undefined }) {
-  const { t } = usePrefs();
+  const { t, lang, mode } = usePrefs();
   const { cfg, quote, preview } = props;
   const limit = 'minAmountOut' in quote.limit ? `minOut ${quote.limit.minAmountOut}` : `maxIn ${quote.limit.maxAmountIn}`;
   const main = preview !== undefined && 'plans' in preview ? preview.plans.main : undefined;
@@ -56,7 +57,7 @@ export function RawDetails(props: { cfg: RuntimeConfig; quote: QuoteResult; prev
       </div>
       {preview !== undefined && 'error' in preview && (
         <p className="fine" data-testid="raw-unavailable">
-          {t('swap.raw.unavailable', { reason: preview.error })}
+          {t('swap.raw.unavailable', { reason: explainError(preview.error, lang, mode) })}
         </p>
       )}
       {preview === undefined && props.account === undefined && <p className="fine">{t('swap.raw.unavailable', { reason: t('swap.raw.needWallet') })}</p>}

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { TxSnapshot } from '../app/txMachine.ts';
-import { walletErrorText } from '../lib/errors.ts';
+import { explainError, walletErrorText } from '../lib/errors.ts';
 import { usePrefs } from '../i18n/PrefsContext.tsx';
 import type { StringKey } from '../i18n/strings.ts';
 
@@ -67,7 +67,7 @@ export function TxStatus(props: { tx: TxSnapshot; onReset?: () => void }) {
         <div className="tx-fail" data-testid="tx-failure">
           {props.tx.failure.kind === 'RPC' && props.tx.failure.code === 'RPC'
             ? walletErrorText({ code: props.tx.failure.walletCode, message: props.tx.failure.message }, lang, mode)
-            : `${props.tx.failure.code}: ${props.tx.failure.message}`}
+            : explainError(`${props.tx.failure.code}: ${props.tx.failure.message}`, lang, mode)}
         </div>
       )}
       {props.tx.hash !== undefined && <div className="mono">tx {props.tx.hash}</div>}

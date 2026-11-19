@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatUnits, type Address } from 'viem';
-import { errorText } from '../../lib/errors.ts';
+import { errorText, explainError } from '../../lib/errors.ts';
 import { feePercent } from '../../lib/format.ts';
 import type { Shared } from '../../App.tsx';
 import { tokenOf, type PoolConfig } from '../../config/runtime.ts';
@@ -176,7 +176,7 @@ export function SwapView({ s }: { s: Shared }) {
           )}
           {quoteErr !== undefined && (
             <div className="err" data-testid="quote-error" role="alert">
-              {quoteErr}
+              {explainError(quoteErr, lang, view)}
             </div>
           )}
           {pool.guard !== undefined && quoteRevert !== undefined && <GuardRevert revert={quoteRevert} testId="quote-revert" />}
@@ -262,7 +262,7 @@ export function SwapView({ s }: { s: Shared }) {
           </p>
           {error !== undefined && (
             <div className="err" data-testid="swap-error" role="alert">
-              {error}
+              {explainError(error, lang, view)}
             </div>
           )}
           <TxStatus tx={s.tx} onReset={s.resetTx} />
