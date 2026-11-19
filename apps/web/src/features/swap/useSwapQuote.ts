@@ -6,6 +6,7 @@ import type { PoolConfig } from '../../config/runtime.ts';
 import { QUOTE_SOURCE } from '../../app/riskSignals.ts';
 import { balanceOf, getQuote, isQuoteStale, parseSlippage, parseTokenAmount, planSwap, QUOTE_LIMITS } from '../../app/swap.ts';
 import { errorText, sdkErrorText } from '../../lib/errors.ts';
+import { isQuoteOutdated, useQuoteOutdated } from '../../lib/quoteClock.ts';
 import { findHookRevert, type HookRevert } from '../../lib/tradeguardErrors.ts';
 import type { Plans } from '../liquidity/types.ts';
 
@@ -30,6 +31,8 @@ export function useSwapQuote({ s, pool, tokenIn, tokenOut, mode, amount, slip, r
   const [quote, setQuote] = useState<QuoteResult | undefined>();
   const [quoteErr, setQuoteErr] = useState<string | undefined>();
   const [quoteRevert, setQuoteRevert] = useState<HookRevert | undefined>();
+  /** Browser time (ms) at which the quote was fetched; see lib/quoteClock.ts. */
+  const [quotedAt, setQuotedAt] = useState<number | undefined>();
   const [head, setHead] = useState<Head | undefined>();
   const [balances, setBalances] = useState<{ in: bigint; out: bigint } | undefined>();
   const [preview, setPreview] = useState<SwapPreview | undefined>();
@@ -37,6 +40,7 @@ export function useSwapQuote({ s, pool, tokenIn, tokenOut, mode, amount, slip, r
   // Any input or account change invalidates the quote (it would no longer match the plan).
   useEffect(() => {
     setQuote(undefined);
+    setQuotedAt(undefined);
     setQuoteErr(undefined);
     setQuoteRevert(undefined);
   }, resetKey);
@@ -59,7 +63,9 @@ export function useSwapQuote({ s, pool, tokenIn, tokenOut, mode, amount, slip, r
     };
   }, [client, tokenIn, tokenOut, s.account, s.refreshKey]);
 
-  const stale = quote !== undefined && head !== undefined && isQuoteStale(quote, head);
+  const chainStale = quote !== undefined && head !== undefined && isQuoteStale(quote, head);
+  const clockStale = useQuoteOutdated(quote === undefined ? undefined : quotedAt);
+  const stale = chainStale || clockStale;
   const flags = quote !== undefined && head !== undefined ? quoteRiskFlags(quote, head, QUOTE_LIMITS) : [];
   const flagKey = flags.map((f) => f.code).join(',');
   useEffect(() => s.reportFlags(QUOTE_SOURCE, flags), [flagKey]);
@@ -84,12 +90,17 @@ export function useSwapQuote({ s, pool, tokenIn, tokenOut, mode, amount, slip, r
     setQuoteRevert(undefined);
     if (!amount.ok || !slip.ok) return;
     try {
-      setQuote(await getQuote(client, cfg, { pool, tokenIn, mode, amount: amount.value, slippageBps: slip.value }));
+      const q = await getQuote(client, cfg, { pool, tokenIn, mode, amount: amount.value, slippageBps: slip.value });
+      setQuote(q);
+      setQuotedAt(Date.now());
     } catch (e) {
       setQuoteErr(sdkErrorText(e, 'quote failed'));
       setQuoteRevert(findHookRevert(e));
     }
   };
 
-  return { quote, setQuote, quoteErr, quoteRevert, head, balances, preview, stale, fetchQuote };
+  /** Click-time check: the timer-driven `stale` can lag by a render. */
+  const isOutdatedNow = () => stale || (quote !== undefined && isQuoteOutdated(quotedAt));
+
+  return { quote, setQuote, quoteErr, quoteRevert, head, balances, preview, stale, isOutdatedNow, fetchQuote };
 }

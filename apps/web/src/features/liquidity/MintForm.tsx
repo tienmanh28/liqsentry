@@ -8,11 +8,12 @@ import { planMint, type CustomTicks, type RangePreset } from '../../app/position
 import { DEFAULT_TTL_SECONDS, parseTokenAmount } from '../../app/swap.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
 import { explainError } from '../../lib/errors.ts';
+import { useQuoteOutdated, isQuoteOutdated } from '../../lib/quoteClock.ts';
 import { translateParseError } from '../../i18n/strings.ts';
 import { CopyValue } from '../../components/CopyValue.tsx';
 import { Fold } from '../../components/Fold.tsx';
 import { Term } from '../../components/Term.tsx';
-import { Card, fmtCeil } from '../../components/ui.tsx';
+import { Badge, Card, fmtCeil } from '../../components/ui.tsx';
 import { RangeBar } from './RangeBar.tsx';
 import type { LpSlippage } from '../../lib/slippage.ts';
 import { parseOrThrow } from '../../lib/amounts.ts';
@@ -42,6 +43,8 @@ export function MintForm({ s, act, slip }: { s: Shared; act: Act; slip: LpSlippa
   const [preset, setPreset] = useState<RangePreset | 'CUSTOM'>('MEDIUM');
   const [b0, setB0] = useState('');
   const [b1, setB1] = useState('');
+  /** Bumped by "Get a new quote": rebuilds the preview (same planner, same inputs). */
+  const [requoteNonce, setRequoteNonce] = useState(0);
   const t0 = tokenOf(cfg, pool.key.currency0);
   const t1 = tokenOf(cfg, pool.key.currency1);
   const account = s.account;
@@ -53,9 +56,10 @@ export function MintForm({ s, act, slip }: { s: Shared; act: Act; slip: LpSlippa
   const p1 = b1.trim() === '' ? undefined : parseTokenAmount(b1, t1.decimals);
   const inputsOk = range !== undefined && slip.ok && (p0 !== undefined || p1 !== undefined) && p0?.ok !== false && p1?.ok !== false;
 
-  const preview = useMintPreview({ s, pool, preset: range ?? 'MEDIUM', p0, p1, inputsOk, slippageBps: slip.ok ? slip.bps : 50n, deps: [poolIdx, preset, customTicks?.tickLower, customTicks?.tickUpper, b0, b1, slip.ok ? slip.bps : 0n] });
+  const preview = useMintPreview({ s, pool, preset: range ?? 'MEDIUM', p0, p1, inputsOk, slippageBps: slip.ok ? slip.bps : 50n, deps: [poolIdx, preset, customTicks?.tickLower, customTicks?.tickUpper, b0, b1, slip.ok ? slip.bps : 0n, requoteNonce] });
 
   const ok = preview !== undefined && preview !== 'loading' && 'plans' in preview ? preview : undefined;
+  const outdated = useQuoteOutdated(ok?.builtAt);
   const price = (tick: number) => fmtApprox(tickToPrice(tick, t0.decimals, t1.decimals));
   const unit = `${t1.symbol}/${t0.symbol}`;
 
@@ -125,6 +129,13 @@ export function MintForm({ s, act, slip }: { s: Shared; act: Act; slip: LpSlippa
       )}
       {ok !== undefined && (
         <div className="quote" data-testid="mint-preview">
+          {outdated && (
+            <p className="fine">
+              <Badge tone="bad" testId="mint-quote-outdated">
+                {t('swap.stale')}
+              </Badge>
+            </p>
+          )}
           {easy && (
             <p className="summary" data-testid="mint-summary">
               {t('mint.summary', {
@@ -222,7 +233,10 @@ export function MintForm({ s, act, slip }: { s: Shared; act: Act; slip: LpSlippa
       <button
         className="btn btn-primary"
         disabled={!s.ready || s.busy || account === undefined || range === undefined || !slip.ok}
-        onClick={() =>
+        data-outdated={outdated ? 'true' : 'false'}
+        onClick={() => {
+          // An outdated preview is never submitted: the same button rebuilds it (the plan is only built from fresh state).
+          if (ok !== undefined && isQuoteOutdated(ok.builtAt)) return setRequoteNonce((n) => n + 1);
           void act(t('lp.op.mint', { pool: pool.name, preset: preset === 'CUSTOM' ? `${customTicks?.tickLower ?? '?'}…${customTicks?.tickUpper ?? '?'}` : preset.toLowerCase() }), async () => {
             if (account === undefined) throw new LiqSentryError('MISSING_REQUIRED_DATA', 'connect a wallet');
             if (!slip.ok) throw new LiqSentryError('INVALID_INPUT', 'slippage is not valid');
@@ -231,11 +245,11 @@ export function MintForm({ s, act, slip }: { s: Shared; act: Act; slip: LpSlippa
             const a1 = b1.trim() === '' ? 0n : parseOrThrow(b1, t1.decimals);
             const r = await planMint(client, cfg, account, { pool, preset: range, budget0: a0, budget1: a1, slippageBps: slip.bps });
             return { approvals: r.approvals, main: r.main };
-          })
-        }
+          });
+        }}
         data-testid="mint-submit"
       >
-        {t('mint.submit')}
+        {outdated ? t('quote.btn.requote') : t('mint.submit')}
       </button>
     </Card>
   );

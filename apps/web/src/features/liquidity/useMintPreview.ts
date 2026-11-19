@@ -8,7 +8,7 @@ import { asIndexClient } from '../../lib/indexClient.ts';
 import type { Plans } from './types.ts';
 
 type MintResult = Awaited<ReturnType<typeof planMint>>;
-export type MintPreview = { readonly plans: Plans; readonly info: MintResult['preview'] } | { readonly error: string } | 'loading';
+export type MintPreview = { readonly plans: Plans; readonly info: MintResult['preview']; /** Browser time (ms) the preview was built; see lib/quoteClock.ts. */ readonly builtAt: number } | { readonly error: string } | 'loading';
 type Parsed = ReturnType<typeof parseTokenAmount> | undefined;
 
 type Inputs = {
@@ -40,7 +40,7 @@ export function useMintPreview({ s, pool, preset, p0, p1, inputsOk, slippageBps,
       const budget0 = p0?.ok === true ? p0.value : 0n;
       const budget1 = p1?.ok === true ? p1.value : 0n;
       planMint(client, cfg, account, { pool, preset, budget0, budget1, slippageBps })
-        .then((r) => live && setPreview({ plans: { approvals: r.approvals, main: r.main }, info: r.preview }))
+        .then((r) => live && setPreview({ plans: { approvals: r.approvals, main: r.main }, info: r.preview, builtAt: Date.now() }))
         .catch((e: unknown) => live && setPreview({ error: errorText(e, 'preview failed') }));
     }, 250);
     return () => {

@@ -113,7 +113,7 @@ export const STRINGS = {
   'swap.recipient.you': { vi: '{account} (bạn)', en: '{account} (you)' },
   'swap.recipient.connected': { vi: 'tài khoản đang kết nối', en: 'connected account' },
   'swap.quotedAt': { vi: 'Báo giá tại block', en: 'Quoted at block' },
-  'swap.stale': { vi: 'CŨ — cập nhật lại', en: 'STALE — refresh' },
+  'swap.stale': { vi: 'Báo giá đã cũ', en: 'Quote is outdated' },
   'swap.fresh': { vi: 'mới', en: 'fresh' },
   'swap.quoteNote': {
     vi: 'Báo giá từ V4Quoter chính thức (eth_call) tại block {block}. Giá có thể đổi trước khi giao dịch được khớp; mức tối thiểu/tối đa ở trên do hợp đồng kiểm tra.',
@@ -158,7 +158,7 @@ export const STRINGS = {
   'swap.btn.wrongChain': { vi: 'Chuyển ví sang chain {chain}', en: 'Connect a wallet on chain {chain}' },
   'swap.btn.notVerified': { vi: 'Deployment chưa được xác minh', en: 'Connect a wallet on chain 31337' },
   'swap.btn.busy': { vi: 'Đang có giao dịch…', en: 'Transaction in progress…' },
-  'swap.btn.stale': { vi: 'Báo giá đã cũ — cập nhật lại', en: 'Quote stale — refresh' },
+  'quote.btn.requote': { vi: 'Lấy lại báo giá', en: 'Get a new quote' },
   'swap.btn.needQuote': { vi: 'Lấy báo giá trước khi swap', en: 'Review & swap' },
   'swap.btn.go': { vi: 'Xem lại & swap', en: 'Review & swap' },
   'swap.footer': {

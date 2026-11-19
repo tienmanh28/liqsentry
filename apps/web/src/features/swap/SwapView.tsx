@@ -43,7 +43,7 @@ export function SwapView({ s }: { s: Shared }) {
   const amount = parseTokenAmount(amountText, amountToken.decimals);
   const slip = parseSlippage(slipText);
 
-  const { quote, setQuote, quoteErr, quoteRevert, head, balances, preview, stale, fetchQuote } = useSwapQuote({
+  const { quote, setQuote, quoteErr, quoteRevert, head, balances, preview, stale, isOutdatedNow, fetchQuote } = useSwapQuote({
     s,
     pool,
     tokenIn,
@@ -63,6 +63,8 @@ export function SwapView({ s }: { s: Shared }) {
   const swap = async () => {
     setError(undefined);
     if (quote === undefined || s.account === undefined) return;
+    // An outdated quote is never submitted: the same button fetches a new one (calldata is built only from a fresh quote).
+    if (isOutdatedNow()) return void fetchQuote();
     try {
       const b = await client.getBlock({ blockTag: 'latest' });
       const { approvals, main } = await planSwap(client, cfg, s.account, quote, { number: b.number, timestamp: b.timestamp });
@@ -74,6 +76,7 @@ export function SwapView({ s }: { s: Shared }) {
   };
 
   const canSwap = s.ready && !s.busy && quote !== undefined && !stale && !insufficient;
+  const canRequote = s.ready && !s.busy && quote !== undefined && stale && amount.ok && slip.ok;
   const submitText = !s.ready
     ? s.wallet === 'WRONG_CHAIN'
       ? t('swap.btn.wrongChain', { chain: cfg.chainId })
@@ -83,7 +86,7 @@ export function SwapView({ s }: { s: Shared }) {
     : s.busy
       ? t('swap.btn.busy')
       : stale
-        ? t('swap.btn.stale')
+        ? t('quote.btn.requote')
         : quote === undefined
           ? t('swap.btn.needQuote')
           : t('swap.btn.go');
@@ -254,7 +257,7 @@ export function SwapView({ s }: { s: Shared }) {
               {t('swap.insufficient', { symbol: tin.symbol })}
             </div>
           )}
-          <button className="btn btn-primary" onClick={() => void swap()} disabled={!canSwap} data-testid="swap-submit">
+          <button className="btn btn-primary" onClick={() => void swap()} disabled={!(canSwap || canRequote)} data-testid="swap-submit" data-outdated={stale ? 'true' : 'false'}>
             {submitText}
           </button>
           <p className="fine" data-testid="swap-footer">
