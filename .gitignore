@@ -13,4 +13,11 @@
 /out-p203/
 /out-ci/
 /out-p302/
+/out-p4/
 __pycache__/
+node_modules/
+/apps/web/dist/
+/apps/web/test-results/
+/apps/web/playwright-report/
+.solidity-auditor/
+.audit-*/

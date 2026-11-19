@@ -1,0 +1,32 @@
+{
+  "name": "@liqsentry/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LiqSentry local Web3 MVP (React + Vite) on top of packages/sdk. Local Anvil only; not production.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test 'test/*.test.ts'",
+    "devstack": "node scripts/devstack.ts",
+    "e2e": "npm run build && playwright test"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "viem": "2.57.13"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@types/node": "24.19.2",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.2",
+    "typescript": "6.0.3",
+    "vite": "8.3.4"
+  }
+}

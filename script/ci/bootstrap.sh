@@ -70,4 +70,18 @@ fetch_solc() { # <version> <commit> <sha256>
 }
 fetch_solc 0.8.26 8a97fa7a d5f23436f443edb85d8e76906d12f0a86ce0490e7663a9e608efeb7a93f149ef
 fetch_solc 0.8.17 8df45f5f 99f2070b776e9714f1f76c43c229cf99b8978a92938ee8d2364c6de11c1a03d4
+echo "== WP-1 SDK dependencies (Node >= 22.18 for native TypeScript; exact lockfile, no install scripts)"
+node -e 'const [a,b]=process.versions.node.split(".").map(Number); if (a < 22 || (a === 22 && b < 18)) { console.error("STOP: Node " + process.versions.node + " < 22.18"); process.exit(2); }'
+node --version
+npm --version
+(cd packages/sdk && npm ci --ignore-scripts --no-audit --no-fund)
+echo "== WP-3 web app dependencies (exact lockfile, no install scripts) + Playwright Chromium"
+(cd apps/web && npm ci --ignore-scripts --no-audit --no-fund)
+if [ "${CI:-}" = "true" ]; then
+  # Hosted runner: browser + its system libraries (apt via passwordless sudo on GitHub runners).
+  (cd apps/web && npx playwright install --with-deps chromium)
+else
+  # Local: browser only (no-op when the pinned revision is cached); never touches system packages.
+  (cd apps/web && npx playwright install chromium)
+fi
 echo "BOOTSTRAP: PASS"
