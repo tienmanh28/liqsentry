@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { join } from 'node:path';
 import { keccak256, type Hex } from 'viem';
 import { startDevStack, type DevStack } from '../scripts/devstack.ts';
-import { connect, data, expectIdentical, fillMint, firstPosition, fourRounds, load, posm, rejectTo, setLang, setView, tokens, type SendRequest, useStack } from './ux-lp-risk-helpers.ts';
+import { clickSettled, connect, data, expectIdentical, fillMint, firstPosition, fourRounds, load, posm, rejectTo, setLang, setView, tokens, type SendRequest, useStack } from './ux-lp-risk-helpers.ts';
 
 /** P5 UX part 2 (Master Spec §3.M, FE-AC-16): Liquidity page — Easy/Expert × VI/EN and LP calldata identity. */
 const DIST = join(import.meta.dirname, '..', 'dist');
@@ -103,8 +103,7 @@ test('FE-AC-16 (LP): same mint and collect input in Easy/Expert × VI/EN sends t
   await page.getByTestId('nav-positions').click();
   await fillMint(page);
   // Round 0: approvals (to the tokens and Permit2) are mined, the mint itself is rejected.
-  await page.getByTestId('mint-submit').click();
-  await expect(page.getByTestId('tx-status')).toHaveAttribute('data-state', 'REJECTED');
+  await clickSettled(page, 'mint-submit', posm());
   const head0 = await stack.node.client.getBlockNumber();
   const mints = await fourRounds(page, 'mint-submit');
   expect(await stack.node.client.getBlockNumber()).toBe(head0); // rejected sends mine nothing
