@@ -78,6 +78,29 @@ export function classifyWalletError(e: unknown): WalletErrorKind {
   return 'RPC';
 }
 
+/**
+ * Code and message of the wallet's ORIGINAL error. viem wraps provider errors (an unknown code
+ * becomes UnknownRpcError with code -1) and keeps the original in `cause`, so the innermost error
+ * that has a numeric code wins.
+ */
+export function walletErrorInfo(e: unknown): { code: number | undefined; message: string | undefined } {
+  let found: { code: number; message: string | undefined } | undefined;
+  let cur: unknown = e;
+  for (let i = 0; i < 6 && cur !== undefined && cur !== null; i++) {
+    const code = (cur as { code?: unknown }).code;
+    if (typeof code === 'number' && Number.isSafeInteger(code)) {
+      const m = (cur as { message?: unknown }).message;
+      found = { code, message: typeof m === 'string' ? m : undefined };
+    }
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return found ?? { code: undefined, message: undefined };
+}
+
+export function walletErrorCode(e: unknown): number | undefined {
+  return walletErrorInfo(e).code;
+}
+
 export async function connect(p: Eip1193Provider): Promise<{ account: Address; chainId: number }> {
   const account = firstAccount(await p.request({ method: 'eth_requestAccounts' }));
   if (account === undefined) throw new Error('wallet returned no account');

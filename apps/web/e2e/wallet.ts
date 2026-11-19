@@ -4,6 +4,8 @@
  * eth_sendTransaction is signed by Anvil itself: no private key exists in the test or the app
  * bundle. Controls: switch account (emits accountsChanged), report another chain id, reject the
  * next send (EIP-1193 code 4001), like a user pressing "Reject" in a real wallet.
+ * p5fix-03: `failNextCode` makes the next send fail with that EIP-1193 code (e.g. -32002); `hold` keeps
+ * a send unanswered until `release()` and answers a 2nd concurrent send with -32002, like MetaMask.
  * P5 UX additions: `requests` records the params of EVERY eth_sendTransaction request (also the
  * rejected ones), `rejectTo` rejects every send to one address (e.g. the router, so approvals are
  * mined but the swap is not), and `hangConnect` makes eth_requestAccounts never answer, like a
@@ -14,8 +16,9 @@ export type TestWalletInit = { rpc: string; account: string; chainId: string; ha
 export function installTestWallet(init: TestWalletInit): void {
   type Handler = (...a: unknown[]) => void;
   const listeners: Record<string, Handler[]> = {};
-  const w = { ...init, rejectNext: false, rejectTo: '' as string, sent: [] as string[], requests: [] as Record<string, unknown>[] };
+  const w = { ...init, failNextCode: 0, hold: false, release: () => {}, rejectNext: false, rejectTo: '' as string, sent: [] as string[], requests: [] as Record<string, unknown>[] };
   (window as unknown as { __wallet: typeof w }).__wallet = w;
+  let held = false;
   const provider = {
     isLiqSentryTestWallet: true,
     on(e: string, h: Handler) {
@@ -38,6 +41,18 @@ export function installTestWallet(init: TestWalletInit): void {
       }
       if (method === 'eth_sendTransaction') {
         w.requests.push({ ...(params?.[0] as Record<string, unknown>) });
+        if (w.failNextCode !== 0) {
+          const code = w.failNextCode;
+          w.failNextCode = 0;
+          throw Object.assign(new Error(code === -32002 ? 'Requested resource not available.' : `wallet error ${code}`), { code });
+        }
+        if (w.hold) {
+          // MetaMask semantics: a second eth_sendTransaction while one is unanswered -> -32002.
+          if (held) throw Object.assign(new Error('Requested resource not available.'), { code: -32002 });
+          held = true;
+          await new Promise<void>((resolve) => (w.release = resolve));
+          held = false;
+        }
         const to = String((params?.[0] as { to?: string }).to ?? '').toLowerCase();
         if (w.rejectTo !== '' && to === w.rejectTo.toLowerCase()) {
           throw Object.assign(new Error('User rejected the request.'), { code: 4001 });
