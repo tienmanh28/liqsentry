@@ -1,6 +1,6 @@
 import type { Address, Hex, PublicClient } from 'viem';
 import { assertChain, simulatePlan, type ReadClient, type TransactionPlan } from '../../../../packages/sdk/src/index.ts';
-import { classifyWalletError } from '../wallet/eip1193.ts';
+import { classifyWalletError, walletErrorInfo } from '../wallet/eip1193.ts';
 import { idle, txReducer, type TxEvent, type TxSnapshot } from './txMachine.ts';
 
 export type ExecClient = ReadClient & Pick<PublicClient, 'waitForTransactionReceipt'>;
@@ -50,8 +50,8 @@ export async function executeOperation(
   go({ type: 'START', label: operation });
 
   // --- validation
-  const fail = (code: string, message: string, kind: 'VALIDATION' | 'RPC' | 'SIMULATION_REVERTED' = 'VALIDATION') => {
-    go({ type: 'FAIL', kind, code, message });
+  const fail = (code: string, message: string, kind: 'VALIDATION' | 'RPC' | 'SIMULATION_REVERTED' = 'VALIDATION', revertData?: Hex, walletCode?: number) => {
+    go({ type: 'FAIL', kind, code, message, ...(revertData === undefined ? {} : { revertData }), ...(walletCode === undefined ? {} : { walletCode }) });
     return s;
   };
   const account = deps.walletAccount();
@@ -73,7 +73,7 @@ export async function executeOperation(
     const sim = await simulatePlan(deps.client, plan);
     if (!sim.ok) {
       const name = sim.revert?.inner?.name ?? sim.revert?.name;
-      fail(sim.code, `simulation reverted${name === undefined ? '' : `: ${name}`} (nothing was sent)`, 'SIMULATION_REVERTED');
+      fail(sim.code, `simulation reverted${name === undefined ? '' : `: ${name}`} (nothing was sent)`, 'SIMULATION_REVERTED', sim.revert?.data);
       return 'stop';
     }
     if (isMain) go({ type: 'PROMPT_WALLET' });
@@ -85,7 +85,10 @@ export async function executeOperation(
         if (s.state === 'NEEDS_APPROVAL' || s.state === 'AWAITING_WALLET') go({ type: 'REJECTED' });
         return 'stop';
       }
-      fail('RPC', e instanceof Error ? (e.message.split('\n')[0] ?? 'wallet error') : 'wallet error', 'RPC');
+      // The wallet's own code and message travel with the failure; the UI translates them (lib/errors.ts).
+      const w = walletErrorInfo(e);
+      const fallback = e instanceof Error ? (e.message.split('\n')[0] ?? 'wallet error') : 'wallet error';
+      fail('RPC', (w.message ?? fallback).split('\n')[0] ?? fallback, 'RPC', undefined, w.code);
       return 'stop';
     }
     const entry = (state: TxSnapshot['state'], extra: Partial<ActivityEntry> = {}): ActivityEntry => ({

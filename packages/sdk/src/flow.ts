@@ -2,7 +2,7 @@ import type { Address } from 'viem';
 import type { Deployment, ReadClient } from './config.ts';
 import { assertDeadline } from './math.ts';
 import type { TransactionPlan } from './plan.ts';
-import type { PoolKey } from './pool.ts';
+import { hookedPoolOptions, type PoolKey } from './pool.ts';
 import { quoteExactInputSingle, quoteExactOutputSingle, type QuoteResult } from './quoter.ts';
 import { simulatePlan, type SimulationResult } from './simulation.ts';
 import { buildExactInputSingle, buildExactOutputSingle } from './swap.ts';
@@ -28,6 +28,8 @@ type Common = {
   /** Explicit; there is no default tolerance. */
   readonly slippageBps: bigint;
   readonly ttlSeconds: bigint;
+  /** Verified TradeGuard PoolKeys (5 fields) a hooked key must equal; absent => hooked keys rejected. */
+  readonly allowedHookedPools?: readonly PoolKey[];
 };
 
 export async function prepareExactInputSwap(p: Common & { readonly amountIn: bigint }): Promise<PreparedSwap> {
@@ -37,6 +39,7 @@ export async function prepareExactInputSwap(p: Common & { readonly amountIn: big
     tokenIn: p.tokenIn,
     amountIn: p.amountIn,
     slippageBps: p.slippageBps,
+    ...hookedPoolOptions(p),
   });
   const now = quote.blockTimestamp;
   const deadline = now + p.ttlSeconds;
@@ -51,6 +54,7 @@ export async function prepareExactInputSwap(p: Common & { readonly amountIn: big
     caller: p.caller,
     deadline,
     now,
+    ...hookedPoolOptions(p),
   });
   return { quote, plan, simulation: await simulatePlan(p.client, plan) };
 }
@@ -62,6 +66,7 @@ export async function prepareExactOutputSwap(p: Common & { readonly amountOut: b
     tokenIn: p.tokenIn,
     amountOut: p.amountOut,
     slippageBps: p.slippageBps,
+    ...hookedPoolOptions(p),
   });
   const now = quote.blockTimestamp;
   const deadline = now + p.ttlSeconds;
@@ -76,6 +81,7 @@ export async function prepareExactOutputSwap(p: Common & { readonly amountOut: b
     caller: p.caller,
     deadline,
     now,
+    ...hookedPoolOptions(p),
   });
   return { quote, plan, simulation: await simulatePlan(p.client, plan) };
 }

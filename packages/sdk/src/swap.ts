@@ -5,7 +5,7 @@ import { Actions, ActionConstants, Commands } from './constants.ts';
 import { fail } from './errors.ts';
 import { assertDeadline, assertUint128 } from './math.ts';
 import type { TransactionPlan } from './plan.ts';
-import { directionFor, poolKeyTuple, validatePoolKey, type PoolKey } from './pool.ts';
+import { directionFor, hookedPoolOptions, poolKeyTuple, validatePoolKey, type PoolKey } from './pool.ts';
 import { resolveRecipient, type RecipientCheck } from './recipient.ts';
 
 const exactInputSingleParams = [
@@ -66,10 +66,12 @@ type SwapCommon = {
   readonly acknowledgeForeignRecipient?: boolean | undefined;
   readonly recipientCheck?: RecipientCheck | undefined;
   readonly acknowledgeContractRecipient?: boolean | undefined;
+  /** Verified TradeGuard PoolKeys (5 fields) a hooked key must equal; absent => hooked keys rejected. */
+  readonly allowedHookedPools?: readonly PoolKey[];
 };
 
 function prepare(p: SwapCommon) {
-  const key = validatePoolKey(p.poolKey);
+  const key = validatePoolKey(p.poolKey, hookedPoolOptions(p));
   const caller = checksum(p.caller, 'caller');
   assertDeadline(p.deadline, p.now);
   const dir = directionFor(key, p.tokenIn);

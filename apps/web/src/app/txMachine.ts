@@ -23,7 +23,8 @@ export type TxSnapshot = {
   readonly state: TxState;
   readonly label: string;
   readonly hash: Hex | undefined;
-  readonly failure: { readonly kind: FailureKind; readonly code: string; readonly message: string } | undefined;
+  /** revertData: raw revert bytes of a failed simulation, kept only so the UI can explain it. */
+  readonly failure: { readonly kind: FailureKind; readonly code: string; readonly message: string; readonly revertData?: Hex; readonly walletCode?: number } | undefined;
   readonly blockNumber: bigint | undefined;
   readonly gasUsed: bigint | undefined;
 };
@@ -36,7 +37,7 @@ export type TxEvent =
   | { readonly type: 'SENT'; readonly hash: Hex }
   | { readonly type: 'CONFIRMING' }
   | { readonly type: 'MINED'; readonly success: boolean; readonly blockNumber: bigint; readonly gasUsed: bigint }
-  | { readonly type: 'FAIL'; readonly kind: FailureKind; readonly code: string; readonly message: string }
+  | { readonly type: 'FAIL'; readonly kind: FailureKind; readonly code: string; readonly message: string; readonly revertData?: Hex; readonly walletCode?: number }
   | { readonly type: 'REJECTED' }
   | { readonly type: 'TIMEOUT' }
   | { readonly type: 'RESET' };
@@ -111,7 +112,7 @@ export function txReducer(s: TxSnapshot, e: TxEvent): TxSnapshot {
             failure: { kind: 'MINED_REVERTED', code: 'MINED_REVERTED', message: 'transaction was mined but reverted (status 0)' },
           };
     case 'FAIL':
-      return { ...s, state: 'FAILED', failure: { kind: e.kind, code: e.code, message: e.message } };
+      return { ...s, state: 'FAILED', failure: { kind: e.kind, code: e.code, message: e.message, ...(e.revertData === undefined ? {} : { revertData: e.revertData }), ...(e.walletCode === undefined ? {} : { walletCode: e.walletCode }) } };
     case 'REJECTED':
       return { ...s, state: 'REJECTED', failure: undefined };
     case 'TIMEOUT':

@@ -101,7 +101,7 @@ test('WP3-B: LP lifecycle through the UI — mint, fees, collect, decrease 50%, 
   const alice = acct('alice');
   await open(page, 'alice');
   await page.getByTestId('nav-positions').click();
-  await expect(page.getByTestId('coverage')).toContainText('complete for this local chain');
+  await expect(page.getByTestId('coverage')).toHaveAttribute('data-complete', 'true');
   await expect(page.getByTestId('no-positions')).toBeVisible();
 
   // ---- mint (MEDIUM ±5%) with budgets in the pool's currency order
@@ -119,7 +119,7 @@ test('WP3-B: LP lifecycle through the UI — mint, fees, collect, decrease 50%, 
   expect(L > 0n).toBe(true);
   const id = nextId.toString();
   await expect(page.getByTestId(`position-${id}`)).toBeVisible();
-  await expect(page.getByTestId(`range-${id}`)).toHaveText('In range');
+  await expect(page.getByTestId(`position-${id}`)).toHaveAttribute('data-range', 'IN_RANGE');
   await expect(page.getByTestId(`liquidity-${id}`)).toContainText(L.toString());
 
   // ---- a trader swap (separate page / wallet) makes the position earn fees in WETH

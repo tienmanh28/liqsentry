@@ -3,7 +3,7 @@ import { v4QuoterAbi } from './abis.ts';
 import { assertChain, checksum, type Deployment, type ReadClient } from './config.ts';
 import { classifyRevert, decodeRevert, extractRevertData, fail, LiqSentryError, type DecodedRevert } from './errors.ts';
 import { assertSlippageBps, assertUint128, maxWithSlippage, minWithSlippage } from './math.ts';
-import { directionFor, poolId, poolKeyTuple, validatePoolKey, type PoolKey } from './pool.ts';
+import { directionFor, hookedPoolOptions, poolId, poolKeyTuple, validatePoolKey, type PoolKey } from './pool.ts';
 
 export type QuoteMode = 'EXACT_INPUT' | 'EXACT_OUTPUT';
 
@@ -68,10 +68,12 @@ async function quote(
     slippageBps: bigint;
     mode: QuoteMode;
     blockNumber?: bigint | undefined;
+    allowedHookedPools?: readonly PoolKey[];
   },
 ): Promise<QuoteResult> {
   assertChain(d.chainId, await client.getChainId());
-  const key = validatePoolKey(p.poolKey);
+  const hooked = hookedPoolOptions(p);
+  const key = validatePoolKey(p.poolKey, hooked);
   const dir = directionFor(key, p.tokenIn);
   assertUint128(p.amount, 'amount');
   assertSlippageBps(p.slippageBps);
@@ -109,7 +111,7 @@ async function quote(
       : { maxAmountIn: maxWithSlippage(quoted, p.slippageBps) };
   return {
     chainId: d.chainId,
-    poolId: poolId(key),
+    poolId: poolId(key, hooked),
     poolKey: key,
     mode: p.mode,
     currencyIn: dir.currencyIn,
@@ -131,7 +133,15 @@ async function quote(
 export function quoteExactInputSingle(
   client: ReadClient,
   d: Deployment,
-  p: { quoter: Address; poolKey: PoolKey; tokenIn: string; amountIn: bigint; slippageBps: bigint; blockNumber?: bigint },
+  p: {
+    quoter: Address;
+    poolKey: PoolKey;
+    tokenIn: string;
+    amountIn: bigint;
+    slippageBps: bigint;
+    blockNumber?: bigint;
+    allowedHookedPools?: readonly PoolKey[];
+  },
 ): Promise<QuoteResult> {
   return quote(client, d, { ...p, amount: p.amountIn, mode: 'EXACT_INPUT' });
 }
@@ -140,7 +150,15 @@ export function quoteExactInputSingle(
 export function quoteExactOutputSingle(
   client: ReadClient,
   d: Deployment,
-  p: { quoter: Address; poolKey: PoolKey; tokenIn: string; amountOut: bigint; slippageBps: bigint; blockNumber?: bigint },
+  p: {
+    quoter: Address;
+    poolKey: PoolKey;
+    tokenIn: string;
+    amountOut: bigint;
+    slippageBps: bigint;
+    blockNumber?: bigint;
+    allowedHookedPools?: readonly PoolKey[];
+  },
 ): Promise<QuoteResult> {
   return quote(client, d, { ...p, amount: p.amountOut, mode: 'EXACT_OUTPUT' });
 }

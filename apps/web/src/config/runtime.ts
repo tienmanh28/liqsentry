@@ -9,6 +9,7 @@ import {
   type PoolKey,
   type ReadClient,
 } from '../../../../packages/sdk/src/index.ts';
+import { checkHookedPools, parseHookedPools, type GuardInfo } from './hookedPools.ts';
 
 /**
  * Runtime configuration written by scripts/devstack.ts for ONE local deployment. It is fetched at
@@ -18,7 +19,8 @@ import {
 export const LOCAL_CHAIN_ID = 31337;
 
 export type TokenInfo = { readonly address: Address; readonly symbol: string; readonly decimals: number };
-export type PoolConfig = { readonly name: string; readonly key: PoolKey };
+/** `guard` is set only for a TradeGuard pool (its key is in `allowedHookedPools`, see hookedPools.ts). */
+export type PoolConfig = { readonly name: string; readonly key: PoolKey; readonly guard?: GuardInfo };
 
 export type RuntimeConfig = {
   readonly version: 1;
@@ -30,7 +32,10 @@ export type RuntimeConfig = {
   readonly deploymentBlock: bigint;
   readonly deploymentBlockHash: Hex;
   readonly tokens: readonly TokenInfo[];
+  /** Unhooked pools first, then the TradeGuard pools of `hookedPools`. */
   readonly pools: readonly PoolConfig[];
+  /** Full PoolKeys of the verified TradeGuard pools; passed to every SDK call (Owner decision A). */
+  readonly allowedHookedPools: readonly PoolKey[];
 };
 
 function bad(what: string): never {
@@ -84,6 +89,7 @@ export function parseRuntimeConfig(raw: unknown): RuntimeConfig {
     for (const t of [tokenA, tokenB]) if (!tokens.some((k) => k.address === t)) bad(`pools[${i}] uses an unknown token`);
     return { name, key: createPoolKey({ tokenA, tokenB, fee: Number(p['fee']), tickSpacing: Number(p['tickSpacing']) }) };
   });
+  const hooked = parseHookedPools(r['hookedPools'], tokens.map((t) => t.address));
   return {
     version: 1,
     chainId: LOCAL_CHAIN_ID,
@@ -93,7 +99,8 @@ export function parseRuntimeConfig(raw: unknown): RuntimeConfig {
     deploymentBlock: BigInt(block),
     deploymentBlockHash: hash as Hex,
     tokens,
-    pools,
+    pools: [...pools, ...hooked],
+    allowedHookedPools: hooked.map((h) => h.key),
   };
 }
 
@@ -124,6 +131,8 @@ export async function checkDeployment(client: ReadClient, cfg: RuntimeConfig): P
       const code = await client.getCode({ address: t.address });
       if (code === undefined || code === '0x') return { ok: false, reason: 'STALE_DEPLOYMENT', detail: `no code at token ${t.symbol}` };
     }
+    const guardMismatch = await checkHookedPools(client, cfg.deployment, cfg.pools.flatMap((p) => (p.guard === undefined ? [] : [{ name: p.name, key: p.key, guard: p.guard }])));
+    if (guardMismatch !== undefined) return { ok: false, reason: 'INVALID', detail: guardMismatch };
     return { ok: true, head: head.number };
   } catch (e) {
     if (e instanceof LiqSentryError) {

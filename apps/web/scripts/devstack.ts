@@ -1,6 +1,7 @@
 /**
  * LiqSentry local demo stack: fresh Anvil (own process, free loopback port), the OFFICIAL v4 stack
- * + V4Quoter via the existing Foundry scripts, two WETH/MockUSDC pools (both currency orders),
+ * + V4Quoter via the existing Foundry scripts, two WETH/MockUSDC pools (both currency orders), one
+ * TradeGuard pool (LiqSentryHook + MockOracle, devstack-guard.ts),
  * seed liquidity minted THROUGH THE SDK by a node-unlocked dev account, and a runtime config
  * (deployment.local.json) that the web app fetches at page load and verifies on-chain.
  * No private key or mnemonic is read, stored or written anywhere.
@@ -10,15 +11,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Address } from 'viem';
-import {
-  amountsForLiquidity,
-  buildMintPosition,
-  chainNow,
-  createPoolKey,
-  planPermit2Approvals,
-  readPermit2State,
-  readPoolState,
-} from '../../../packages/sdk/src/index.ts';
+import { amountsForLiquidity, buildMintPosition, chainNow, createPoolKey, readPoolState } from '../../../packages/sdk/src/index.ts';
+import { approveForPosm, deployGuardPool } from './devstack-guard.ts';
 import { ROOT, deployQuoterAddOn, deployStack, execute, startNode, type Node } from '../../../packages/sdk/test/anvil-harness.ts';
 
 export type DevStack = { node: Node; config: Record<string, unknown>; stop: () => void };
@@ -45,21 +39,15 @@ export async function startDevStack(opts: { fromPort: number; outFiles: readonly
     ];
     // Seed liquidity (Bob) through the SDK so swaps work immediately: wide range, L = 2e16.
     const seeder: Address = node.accounts.bob;
+    let priceA: { sqrtPriceX96: bigint; tick: number } | undefined;
     for (const p of pools) {
       const key = createPoolKey(p);
       const st = await readPoolState(node.client, d, key);
+      priceA ??= st;
       const base = Math.floor(st.tick / 60) * 60;
       const r = { tickLower: base - 6000, tickUpper: base + 6000 };
       const need = amountsForLiquidity({ liquidity: 2n * 10n ** 16n, sqrtPriceX96: st.sqrtPriceX96, ...r, roundUp: true });
-      for (const [token, amount] of [
-        [key.currency0, need.amount0],
-        [key.currency1, need.amount1],
-      ] as const) {
-        const state = await readPermit2State(node.client, d, { token, owner: seeder, spender: d.positionManager });
-        for (const s of planPermit2Approvals({ deployment: d, state, required: amount, now: await chainNow(node.client) }).steps) {
-          await execute(node, s, `seed approval ${p.name}`);
-        }
-      }
+      await approveForPosm(node, d, seeder, key, need, p.name);
       const now = await chainNow(node.client);
       await execute(
         node,
@@ -67,6 +55,15 @@ export async function startDevStack(opts: { fromPort: number; outFiles: readonly
         `seed liquidity ${p.name}`,
       );
     }
+    // P5 Phase 2 Gate 1: one TradeGuard pool (WETH / mUSDC-A, dynamic fee) at pool A's price; the
+    // unhooked pools stay as they are. The app treats `hookedPools` as its allowlist (full PoolKey).
+    const guard = await deployGuardPool(node, d, {
+      weth: stack.weth,
+      quote: stack.usdc,
+      quoteSymbol: 'mUSDC-A',
+      sqrtPriceX96: (priceA as { sqrtPriceX96: bigint }).sqrtPriceX96,
+      tick: (priceA as { tick: number }).tick,
+    });
     const config = {
       version: 1,
       chainId: 31337,
@@ -83,6 +80,7 @@ export async function startDevStack(opts: { fromPort: number; outFiles: readonly
       deploymentBlockHash,
       tokens,
       pools,
+      hookedPools: [guard],
       generatedAt: new Date().toISOString(),
       accounts: node.accounts, // public dev-account ADDRESSES only (roles for the demo)
     };

@@ -111,6 +111,12 @@ restarted: run the devstack again and reload). No key, mnemonic or signer exists
 tests: the browser E2E (`npm run e2e`) injects a test EIP-1193 provider that forwards to Anvil's
 node-unlocked accounts.
 
+**Operating rule — every devstack rebuild:** in MetaMask (Vietnamese UI) open Cài đặt → Công cụ
+dành cho nhà lập trình → "Xóa dữ liệu hoạt động và số nonce" (clear activity and nonce data). A
+fresh Anvil restarts account nonces at 0 while the wallet remembers the old ones, so without the
+reset transactions stay "Chờ xử lý" (pending) on a nonce mismatch. Check with
+`cast rpc txpool_status --rpc-url http://127.0.0.1:8545`: `queued` must be `0x0`.
+
 ## CI
 
 `.github/workflows/ci.yml` runs `bootstrap.sh` then `verify.sh` on `ubuntu-24.04` with

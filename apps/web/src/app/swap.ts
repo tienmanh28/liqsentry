@@ -14,10 +14,12 @@ import {
   type TransactionPlan,
 } from '../../../../packages/sdk/src/index.ts';
 import type { PoolConfig, RuntimeConfig } from '../config/runtime.ts';
+import { DEFAULT_TTL_SECONDS, planTiming } from '../lib/chainTime.ts';
+
+export { DEFAULT_TTL_SECONDS };
 
 /** Quote freshness policy (PROPOSED, MVP): re-quote after 3 blocks or 60 s of chain time. */
 export const QUOTE_LIMITS = { maxBlocks: 3n, maxSeconds: 60n } as const;
-export const DEFAULT_TTL_SECONDS = 300n;
 
 export type AmountParse = { readonly ok: true; readonly value: bigint } | { readonly ok: false; readonly error: string };
 
@@ -52,7 +54,7 @@ export async function getQuote(
   cfg: RuntimeConfig,
   p: { pool: PoolConfig; tokenIn: Address; mode: 'EXACT_INPUT' | 'EXACT_OUTPUT'; amount: bigint; slippageBps: bigint },
 ): Promise<QuoteResult> {
-  const base = { quoter: cfg.quoter, poolKey: p.pool.key, tokenIn: p.tokenIn, slippageBps: p.slippageBps };
+  const base = { quoter: cfg.quoter, poolKey: p.pool.key, tokenIn: p.tokenIn, slippageBps: p.slippageBps, allowedHookedPools: cfg.allowedHookedPools };
   return p.mode === 'EXACT_INPUT'
     ? quoteExactInputSingle(client, cfg.deployment, { ...base, amountIn: p.amount })
     : quoteExactOutputSingle(client, cfg.deployment, { ...base, amountOut: p.amount });
@@ -72,22 +74,24 @@ export async function planSwap(
   account: Address,
   q: QuoteResult,
   head: { number: bigint; timestamp: bigint },
-): Promise<{ approvals: TransactionPlan[]; main: TransactionPlan }> {
+): Promise<{ approvals: TransactionPlan[]; main: TransactionPlan; deadline: bigint }> {
   if (isQuoteStale(q, head)) throw new LiqSentryError('SLIPPAGE_CONSTRAINT', 'quote is stale: refresh it before swapping');
   const required = q.mode === 'EXACT_INPUT' ? q.specifiedAmount : 'maxAmountIn' in q.limit ? q.limit.maxAmountIn : 0n;
   const state = await readPermit2State(client, cfg.deployment, { token: q.currencyIn, owner: account, spender: cfg.deployment.universalRouter });
-  const approvals = planPermit2Approvals({ deployment: cfg.deployment, state, required, now: head.timestamp });
+  const { now, deadline } = planTiming(head.timestamp);
+  const approvals = planPermit2Approvals({ deployment: cfg.deployment, state, required, now });
   const common = {
     deployment: cfg.deployment,
     poolKey: q.poolKey,
     tokenIn: q.currencyIn,
     caller: account,
-    deadline: head.timestamp + DEFAULT_TTL_SECONDS,
-    now: head.timestamp,
+    deadline,
+    now,
+    allowedHookedPools: cfg.allowedHookedPools,
   };
   const main =
     q.mode === 'EXACT_INPUT'
       ? buildExactInputSingle({ ...common, amountIn: q.specifiedAmount, minAmountOut: 'minAmountOut' in q.limit ? q.limit.minAmountOut : 0n })
       : buildExactOutputSingle({ ...common, amountOut: q.specifiedAmount, maxAmountIn: required });
-  return { approvals: [...approvals.steps], main };
+  return { approvals: [...approvals.steps], main, deadline };
 }
