@@ -63,6 +63,13 @@ const KNOWN_ERRORS: readonly KnownError[] = [
     },
   },
   {
+    test: /\bCLOCK_SKEW\b/,
+    sentence: {
+      vi: 'Đồng hồ trên máy bạn lệch hơn 1 giờ so với giờ của mạng, nên giao dịch bị chặn (hạn chót sẽ sai). Bật đồng bộ giờ tự động trên máy rồi thử lại.',
+      en: 'The clock on your device differs from the network time by more than 1 hour, so the transaction is blocked (its deadline would be wrong). Turn on automatic time sync on your device and try again.',
+    },
+  },
+  {
     test: /\bINVALID_INPUT\b.*\bbudget too small for this range\b/s,
     sentence: {
       vi: 'Giá hiện tại đang nằm trong khoảng bạn chọn nên cần gửi cả hai token. Hãy nhập số lượng cho cả hai ô.',

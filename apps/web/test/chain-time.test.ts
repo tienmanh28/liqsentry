@@ -120,8 +120,8 @@ test('helper: base = max(block time, wall clock); deadline = base + 300 s', () =
   assert.equal(DEFAULT_TTL_SECONDS, 300n);
   assert.equal(timingBase(WALL - 600n), WALL);
   assert.equal(timingBase(WALL + 50n), WALL + 50n);
-  assert.deepEqual(planTiming(WALL - 600n), { now: WALL, deadline: WALL + 300n });
-  assert.deepEqual(planTiming(WALL + 50n), { now: WALL + 50n, deadline: WALL + 350n });
+  assert.deepEqual(planTiming(WALL - 600n, 31337), { now: WALL, deadline: WALL + 300n });
+  assert.deepEqual(planTiming(WALL + 50n, 31337), { now: WALL + 50n, deadline: WALL + 350n });
 });
 
 test('(a) latest block 10 min old: every deadline is still > the current time (real bug: block 49 + 300 s expired at block 50)', async () => {
@@ -158,7 +158,7 @@ test('(b) chain time ahead of the wall clock: deadline stays > the block timesta
 test('(c) swap and every LP plan use the same helper: identical deadline for the same chain/wall-clock state', async () => {
   for (const ts of [WALL - 600n, WALL, WALL + 90n]) {
     const f = await allPlans(ts);
-    const expected = planTiming(ts).deadline;
+    const expected = planTiming(ts, 31337).deadline;
     for (const [name, r] of Object.entries(f)) {
       assert.equal(deadlineOf(r.main.data), expected, `${name} @ ${ts}`);
     }
