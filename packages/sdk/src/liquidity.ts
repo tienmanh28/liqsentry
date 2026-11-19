@@ -128,11 +128,14 @@ type Timing = { readonly deadline: bigint; readonly now: bigint };
 /** Optional verified TradeGuard PoolKeys (5 fields); absent => hooked keys rejected as before. */
 type HookedPools = { readonly allowedHookedPools?: readonly PoolKey[] };
 
-/** Common guard for every builder that acts on an existing position. */
-function authorize(d: Deployment, ctx: PositionContext, t: Timing & HookedPools): string[] {
+/**
+ * Common guard for every builder that acts on an existing position. Returns the PoolKey that passed
+ * validatePoolKey (a normalized snapshot): builders must encode this key, never re-read `ctx.poolKey`.
+ */
+function authorize(d: Deployment, ctx: PositionContext, t: Timing & HookedPools): { warnings: string[]; poolKey: PoolKey } {
   assertChain(d.chainId, ctx.chainId);
   assertDeadline(t.deadline, t.now);
-  validatePoolKey(ctx.poolKey, hookedPoolOptions(t));
+  const poolKey = validatePoolKey(ctx.poolKey, hookedPoolOptions(t));
   if (ctx.role === 'none') {
     fail('UNAUTHORIZED_POSITION', `${ctx.caller} is not owner, approved or operator of #${ctx.tokenId}`, {
       tokenId: ctx.tokenId,
@@ -146,7 +149,7 @@ function authorize(d: Deployment, ctx: PositionContext, t: Timing & HookedPools)
       `position has subscriber ${ctx.subscriber}: a reverting subscriber blocks this action until the owner unsubscribes`,
     );
   }
-  return warnings;
+  return { warnings, poolKey };
 }
 
 function plan(
@@ -246,7 +249,7 @@ export function buildIncreaseLiquidity(
     HookedPools,
 ): TransactionPlan {
   const ctx = p.context;
-  const warnings = authorize(p.deployment, ctx, p);
+  const { warnings, poolKey } = authorize(p.deployment, ctx, p);
   assertUint128(p.liquidity, 'liquidity');
   assertUint128(p.amount0Max, 'amount0Max', true);
   assertUint128(p.amount1Max, 'amount1Max', true);
@@ -266,8 +269,8 @@ export function buildIncreaseLiquidity(
       [Actions.INCREASE_LIQUIDITY, Actions.CLOSE_CURRENCY, Actions.CLOSE_CURRENCY],
       [
         changeParams(ctx.tokenId, p.liquidity, p.amount0Max, p.amount1Max),
-        encodeAbiParameters([{ type: 'address' }], [ctx.poolKey.currency0]),
-        encodeAbiParameters([{ type: 'address' }], [ctx.poolKey.currency1]),
+        encodeAbiParameters([{ type: 'address' }], [poolKey.currency0]),
+        encodeAbiParameters([{ type: 'address' }], [poolKey.currency1]),
       ],
       p.deadline,
     ),
@@ -277,7 +280,7 @@ export function buildIncreaseLiquidity(
   );
 }
 
-function withdrawalRecipient(d: Deployment, ctx: PositionContext, r: RecipientOptions) {
+function withdrawalRecipient(d: Deployment, ctx: PositionContext, poolKey: PoolKey, r: RecipientOptions) {
   return resolveRecipient({
     defaultRecipient: ctx.owner, // value belongs to the NFT owner, even when an operator acts
     requested: r.recipient,
@@ -285,7 +288,7 @@ function withdrawalRecipient(d: Deployment, ctx: PositionContext, r: RecipientOp
     recipientCheck: r.recipientCheck,
     acknowledgeContractRecipient: r.acknowledgeContractRecipient,
     deployment: d,
-    forbidden: [ctx.poolKey.currency0, ctx.poolKey.currency1],
+    forbidden: [poolKey.currency0, poolKey.currency1],
   });
 }
 
@@ -303,7 +306,7 @@ export function buildDecreaseLiquidity(
     RecipientOptions,
 ): TransactionPlan {
   const ctx = p.context;
-  const warnings = authorize(p.deployment, ctx, p);
+  const { warnings, poolKey } = authorize(p.deployment, ctx, p);
   assertUint128(p.liquidity, 'liquidity');
   if (p.liquidity > ctx.liquidity) {
     fail('INVALID_INPUT', 'cannot remove more liquidity than the position holds', {
@@ -312,7 +315,7 @@ export function buildDecreaseLiquidity(
     });
   }
   warnings.push(...minimums(p.amount0Min, p.amount1Min, p.allowZeroMinimums, true));
-  const r = withdrawalRecipient(p.deployment, ctx, p);
+  const r = withdrawalRecipient(p.deployment, ctx, poolKey, p);
   warnings.push(...r.warnings);
   return plan(
     'decreaseLiquidity',
@@ -320,7 +323,7 @@ export function buildDecreaseLiquidity(
     ctx.caller,
     modifyCall(
       [Actions.DECREASE_LIQUIDITY, Actions.TAKE_PAIR],
-      [changeParams(ctx.tokenId, p.liquidity, p.amount0Min, p.amount1Min), takePair(ctx.poolKey, r.recipient)],
+      [changeParams(ctx.tokenId, p.liquidity, p.amount0Min, p.amount1Min), takePair(poolKey, r.recipient)],
       p.deadline,
     ),
     `decrease #${ctx.tokenId} by L=${p.liquidity}, principal >= ${p.amount0Min}/${p.amount1Min} + fees to ${r.recipient}`,
@@ -337,13 +340,13 @@ export function buildCollectFees(
   p: { readonly deployment: Deployment; readonly context: PositionContext } & Timing & HookedPools & RecipientOptions,
 ): TransactionPlan {
   const ctx = p.context;
-  const warnings = authorize(p.deployment, ctx, p);
+  const { warnings, poolKey } = authorize(p.deployment, ctx, p);
   if (ctx.liquidity === 0n) {
     fail('UNSUPPORTED_OPERATION', 'collect on an L=0 position reverts upstream; burn it instead', {
       tokenId: ctx.tokenId,
     });
   }
-  const r = withdrawalRecipient(p.deployment, ctx, p);
+  const r = withdrawalRecipient(p.deployment, ctx, poolKey, p);
   warnings.push(...r.warnings);
   return plan(
     'collectFees',
@@ -351,7 +354,7 @@ export function buildCollectFees(
     ctx.caller,
     modifyCall(
       [Actions.DECREASE_LIQUIDITY, Actions.TAKE_PAIR],
-      [changeParams(ctx.tokenId, 0n, 0n, 0n), takePair(ctx.poolKey, r.recipient)],
+      [changeParams(ctx.tokenId, 0n, 0n, 0n), takePair(poolKey, r.recipient)],
       p.deadline,
     ),
     `collect fees of #${ctx.tokenId} to ${r.recipient}`,
@@ -373,9 +376,9 @@ export function buildBurnPosition(
     RecipientOptions,
 ): TransactionPlan {
   const ctx = p.context;
-  const warnings = authorize(p.deployment, ctx, p);
+  const { warnings, poolKey } = authorize(p.deployment, ctx, p);
   warnings.push(...minimums(p.amount0Min, p.amount1Min, p.allowZeroMinimums, ctx.liquidity > 0n));
-  const r = withdrawalRecipient(p.deployment, ctx, p);
+  const r = withdrawalRecipient(p.deployment, ctx, poolKey, p);
   warnings.push(...r.warnings, `LP NFT #${ctx.tokenId} is destroyed; this cannot be undone`);
   const burn = encodeAbiParameters(
     [{ type: 'uint256' }, { type: 'uint128' }, { type: 'uint128' }, { type: 'bytes' }],
@@ -385,7 +388,7 @@ export function buildBurnPosition(
     'burnPosition',
     p.deployment,
     ctx.caller,
-    modifyCall([Actions.BURN_POSITION, Actions.TAKE_PAIR], [burn, takePair(ctx.poolKey, r.recipient)], p.deadline),
+    modifyCall([Actions.BURN_POSITION, Actions.TAKE_PAIR], [burn, takePair(poolKey, r.recipient)], p.deadline),
     `burn #${ctx.tokenId}: principal >= ${p.amount0Min}/${p.amount1Min} + fees to ${r.recipient}`,
     warnings,
     r.recipient === ctx.owner ? 'MEDIUM' : 'HIGH',
