@@ -28,4 +28,5 @@ declare module 'pg' {
     on(event: 'error', listener: (err: Error) => void): this;
   }
   export function escapeIdentifier(value: string): string;
+  export function escapeLiteral(value: string): string;
 }
