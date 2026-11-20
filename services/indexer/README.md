@@ -27,8 +27,9 @@ test/helpers/ harnesses (Anvil, Postgres)
 ```bash
 npm ci --ignore-scripts --no-audit --no-fund
 npm run typecheck
-npm test              # unit
-npm run test:anvil    # needs `anvil` and forge artifacts in ../../out (staged_build.sh)
+npm test              # unit (pure, no forge/docker/anvil)
+npm run test:abi      # ABI drift guard; needs forge artifacts in ../../out (staged_build.sh)
+npm run test:anvil    # ingest on the real web devstack (own Anvil) + real PostgreSQL; needs `anvil`, forge artifacts and Docker
 npm run test:pg       # needs Docker; fails with "BLOCKED: docker not available" otherwise
 npm run gen:abi       # after contract/artifact changes; the drift test fails until regenerated
 ```

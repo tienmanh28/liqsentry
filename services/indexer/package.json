@@ -10,6 +10,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --test 'test/unit/*.test.ts'",
+    "test:abi": "node --test 'test/abi/*.test.ts'",
     "test:pg": "node --test --test-concurrency=1 'test/db/*.pg.ts'",
     "test:anvil": "node --test --test-concurrency=1 'test/anvil/*.anvil.ts'",
     "gen:abi": "node scripts/gen-event-abi.ts"
