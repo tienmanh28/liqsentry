@@ -66,20 +66,33 @@ export const MODES = [
   ['easy', 'en'],
 ] as const;
 
+/**
+ * Clicks `button` and returns once THIS click's operation is over: the wallet has received its request to
+ * `target` (the last one of the operation, rejected by the test wallet via `rejectTo`) and the status reads
+ * REJECTED. Returns every request of this click, approvals first.
+ * Waiting for REJECTED alone is not enough: while the click builds its plan (RPC reads) the button stays
+ * enabled and the status still shows the PREVIOUS operation's REJECTED, so a slow runner would start the
+ * next round early and that late request would be counted in it (CI flake after merge #5).
+ */
+export async function clickSettled(page: Page, button: string, target: string): Promise<SendRequest[]> {
+  const before = (await requests(page)).length;
+  await expect(page.getByTestId(button)).toBeEnabled();
+  await page.getByTestId(button).click();
+  const reached = async () => (await requests(page)).slice(before).some((r) => r.to.toLowerCase() === target.toLowerCase());
+  await expect.poll(reached, { message: `${button}: no request to ${target} after the click` }).toBe(true);
+  await expect(page.getByTestId('tx-status')).toHaveAttribute('data-state', 'REJECTED');
+  return (await requests(page)).slice(before);
+}
+
 /** Clicks `button` once per mode/language with every PositionManager send rejected; returns the 4 requests. */
 export async function fourRounds(page: Page, button: string): Promise<SendRequest[]> {
   const out: SendRequest[] = [];
   for (const [v, l] of MODES) {
     await setView(page, v);
     await setLang(page, l);
-    const before = (await requests(page)).length;
-    await expect(page.getByTestId(button)).toBeEnabled();
-    await page.getByTestId(button).click();
-    await expect.poll(async () => (await requests(page)).length).toBeGreaterThan(before);
-    await expect(page.getByTestId('tx-status')).toHaveAttribute('data-state', 'REJECTED');
-    const after = await requests(page);
-    expect(after.length).toBe(before + 1); // exactly one request: the LP action (no approvals left)
-    out.push(after[after.length - 1] as SendRequest);
+    const sent = await clickSettled(page, button, posm());
+    expect(sent.length, `${button} ${v}/${l}: exactly one request, the LP action (no approvals left)`).toBe(1);
+    out.push(sent[0] as SendRequest);
   }
   return out;
 }

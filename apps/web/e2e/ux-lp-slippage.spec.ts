@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { join } from 'node:path';
 import { startDevStack, type DevStack } from '../scripts/devstack.ts';
-import { connect, data, expectIdentical, fillMint, firstPosition, fourRounds, load, MODES, posm, rejectTo, requests, setLang, setView, useStack, type SendRequest } from './ux-lp-risk-helpers.ts';
+import { clickSettled, connect, data, expectIdentical, fillMint, firstPosition, fourRounds, load, MODES, posm, rejectTo, requests, setLang, setView, useStack, type SendRequest } from './ux-lp-risk-helpers.ts';
 
 /** P5 L3: configurable LP slippage. */
 const DIST = join(import.meta.dirname, '..', 'dist');
@@ -71,8 +71,7 @@ test('L3: slippage changes the amounts and calldata; 4 mode × language combinat
   // Same value, 4 mode × language combinations: identical sent calldata. A different value: different calldata.
   await rejectTo(page, posm());
   await slip.fill('1');
-  await page.getByTestId('mint-submit').click(); // approvals are mined once, then the main send is rejected
-  await expect(page.getByTestId('tx-status')).toHaveAttribute('data-state', 'REJECTED');
+  await clickSettled(page, 'mint-submit', posm()); // approvals are mined once, then the main send is rejected
   const at1 = await fourRounds(page, 'mint-submit');
   expectIdentical(at1);
   await slip.fill('3');
