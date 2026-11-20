@@ -1,0 +1,158 @@
+/**
+ * The worker's only write path (connected as indexer_writer). One batch = ONE transaction:
+ * blocks + raw_logs + fact rows + tx_meta + checkpoint (cas_checkpoint). Duplicate keys with the same content are
+ * silent no-ops (database triggers); with other content the database raises LQ001 and we stop: never overwritten.
+ */
+import type { Client } from 'pg';
+import { ConfigError, type IndexerConfig } from './config.ts';
+import type { Decoded } from './decode.ts';
+import { saltFromTokenId, tokenIdFromSalt } from './token-id.ts';
+
+/** The checkpoint changed under us (should be impossible while we hold the advisory lock). The batch was rolled back. */
+export class CasLost extends Error {
+  constructor() {
+    super('checkpoint compare-and-set lost: another writer moved it');
+    this.name = 'CasLost';
+  }
+}
+/** LQ001: the same occurrence key already holds DIFFERENT content. Nothing was written. */
+export class StoreConflict extends Error {
+  constructor(detail: string) {
+    super(`conflicting duplicate (LQ001): ${detail}`);
+    this.name = 'StoreConflict';
+  }
+}
+
+const LOCK_CLASS = 0x4c51; // 'LQ'
+const TABLES = new Set(['pool_inits', 'swaps', 'liquidity_changes', 'donations', 'position_mirrors', 'nft_transfers', 'oracle_rounds']);
+const COLUMN = /^[a-z0-9_]+$/;
+
+/** Session-level advisory lock per chain id: only one worker may write for a chain; freed if the connection dies. */
+export async function tryLock(c: Client, chainId: number): Promise<boolean> {
+  return ((await c.query<{ ok: boolean }>('SELECT pg_try_advisory_lock($1::int, $2::int) AS ok', [LOCK_CLASS, chainId])).rows[0] as { ok: boolean }).ok;
+}
+export async function unlock(c: Client, chainId: number): Promise<void> {
+  await c.query('SELECT pg_advisory_unlock($1::int, $2::int)', [LOCK_CLASS, chainId]);
+}
+
+const lq001 = (e: unknown) => (e as { code?: string }).code === 'LQ001';
+async function rollback(c: Client): Promise<void> {
+  await c.query('ROLLBACK').catch(() => undefined);
+}
+
+/**
+ * Open (or re-open) the namespace of this exact deployment + manifest and store its configuration. All or nothing.
+ * Another active namespace on the same chain (e.g. after an Anvil reset) is refused: retiring it is an operator step.
+ */
+export async function openNamespace(c: Client, cfg: IndexerConfig, codeDigests: Record<string, string>): Promise<number> {
+  await c.query('BEGIN');
+  try {
+    const ins = await c.query<{ id: string }>(
+      `INSERT INTO indexer.namespaces (chain_id, deployment_block, deployment_block_hash, manifest_digest, status)
+       VALUES ($1, $2, $3, $4, 'active') ON CONFLICT (chain_id, deployment_block_hash, manifest_digest) DO NOTHING RETURNING id`,
+      [cfg.chainId, cfg.deploymentBlock.toString(), cfg.deploymentBlockHash, cfg.manifestDigest],
+    );
+    let id = ins.rows[0]?.id;
+    if (id === undefined) {
+      const row = (await c.query<{ id: string; status: string }>(
+        'SELECT id, status FROM indexer.namespaces WHERE chain_id = $1 AND deployment_block_hash = $2 AND manifest_digest = $3',
+        [cfg.chainId, cfg.deploymentBlockHash, cfg.manifestDigest],
+      )).rows[0] as { id: string; status: string };
+      if (row.status !== 'active') throw new ConfigError('namespace_not_active', `namespace ${row.id} is ${row.status}`);
+      id = row.id;
+    }
+    const contracts: [string, string][] = [['pool_manager', cfg.poolManager], ['position_manager', cfg.positionManager], ...cfg.oracles.map((o): [string, string] => ['mock_oracle', o])];
+    for (const [role, address] of contracts) {
+      await c.query('INSERT INTO indexer.indexed_contracts (ns, role, address, start_block, code_digest) VALUES ($1,$2,$3,$4,$5)', [id, role, address, cfg.deploymentBlock.toString(), codeDigests[address]]);
+    }
+    for (const p of cfg.pools) {
+      await c.query(
+        'INSERT INTO indexer.pools (ns, pool_id, currency0, currency1, fee, tick_spacing, hooks, oracle, max_dev_bps, max_age_s, hooked) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+        [id, p.poolId, p.currency0, p.currency1, p.fee, p.tickSpacing, p.hooks, p.oracle, p.maxDeviationBps, p.maxAgeSeconds, p.hooked],
+      );
+    }
+    await c.query('INSERT INTO indexer.sync_state (ns) VALUES ($1) ON CONFLICT (ns) DO NOTHING', [id]);
+    await c.query('COMMIT');
+    return Number(id);
+  } catch (e) {
+    await rollback(c);
+    if ((e as { code?: string }).code === '23505' && /namespaces_one_active_per_chain/.test((e as Error).message)) {
+      throw new ConfigError('namespace_conflict', `another active namespace exists for chain ${cfg.chainId}: retire it before indexing a new deployment`);
+    }
+    if (lq001(e)) throw new ConfigError('config_conflict', `stored configuration differs from the manifest: ${(e as Error).message}`);
+    throw e;
+  }
+}
+
+export type Checkpoint = { height: bigint | null; hash: string | null; revision: bigint; status: string };
+export async function readCheckpoint(c: Client, ns: number): Promise<Checkpoint> {
+  const r = (await c.query<{ h: string | null; hash: string | null; rev: string; status: string }>(
+    'SELECT indexed_height::text AS h, indexed_hash AS hash, dataset_revision::text AS rev, status FROM indexer.sync_state WHERE ns = $1', [ns],
+  )).rows[0];
+  if (r === undefined) throw new Error(`no sync_state row for namespace ${ns}`);
+  return { height: r.h === null ? null : BigInt(r.h), hash: r.hash, revision: BigInt(r.rev), status: r.status };
+}
+
+export type Batch = {
+  blocks: { hash: string; height: bigint; parentHash: string; time: bigint }[];
+  decoded: Decoded[];
+  txMeta: { hash: string; from: string; to: string | null }[];
+  expectHash: string | null;
+  expectRevision: bigint;
+  observedHead: bigint;
+  observedHeadHash: string | null;
+};
+
+async function insertRow(c: Client, table: string, row: Record<string, unknown>): Promise<void> {
+  const cols = Object.keys(row);
+  if (!TABLES.has(table) || !cols.every((k) => COLUMN.test(k))) throw new Error(`refusing to insert into ${table}`);
+  await c.query(`INSERT INTO indexer.${table} (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')})`, cols.map((k) => row[k]));
+}
+
+export async function writeBatch(c: Client, ns: number, b: Batch): Promise<void> {
+  const last = b.blocks[b.blocks.length - 1];
+  if (last === undefined) throw new Error('writeBatch: empty batch');
+  await c.query('BEGIN');
+  try {
+    for (const k of b.blocks) {
+      await c.query('INSERT INTO indexer.blocks (ns, hash, height, parent_hash, block_time) VALUES ($1,$2,$3,$4,$5)', [ns, k.hash, k.height.toString(), k.parentHash, k.time.toString()]);
+    }
+    for (const d of b.decoded) {
+      const l = d.log;
+      await c.query(
+        'INSERT INTO indexer.raw_logs (ns, block_hash, log_index, height, tx_hash, tx_index, emitter, topics, data, decoded_kind) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+        [ns, l.blockHash, l.logIndex, l.height.toString(), l.txHash, l.txIndex, l.emitter, l.topics, l.data, l.kind],
+      );
+      await insertRow(c, d.table, { ns, block_hash: l.blockHash, log_index: l.logIndex, height: l.height.toString(), tx_index: l.txIndex, kind: l.kind, ...d.fact });
+    }
+    for (const t of b.txMeta) {
+      await c.query('INSERT INTO indexer.tx_meta (ns, tx_hash, from_addr, to_addr) VALUES ($1,$2,$3,$4)', [ns, t.hash, t.from, t.to]);
+    }
+    const cas = await c.query<{ ok: boolean }>('SELECT indexer.cas_checkpoint($1, $2, $3, $4, $5, $3) AS ok', [ns, b.expectHash, b.expectRevision.toString(), last.height.toString(), last.hash]);
+    if (cas.rows[0]?.ok !== true) throw new CasLost();
+    await c.query(
+      "UPDATE indexer.sync_state SET status = 'SYNCING', observed_head = $2, observed_head_hash = $3, last_error_class = NULL, updated_at = now() WHERE ns = $1",
+      [ns, b.observedHead.toString(), b.observedHeadHash],
+    );
+    await c.query('COMMIT');
+  } catch (e) {
+    await rollback(c);
+    if (lq001(e)) throw new StoreConflict((e as Error).message);
+    throw e;
+  }
+}
+
+/** Status/diagnostic columns only: the checkpoint is never touched here. */
+export async function setStatus(c: Client, ns: number, status: string, errorClass: string | null, observedHead?: bigint): Promise<void> {
+  await c.query(
+    'UPDATE indexer.sync_state SET status = $2, last_error_class = $3, observed_head = COALESCE($4::bigint, observed_head), updated_at = now() WHERE ns = $1',
+    [ns, status, errorClass, observedHead === undefined ? null : observedHead.toString()],
+  );
+}
+
+/** Which of these tokenIds already have a ModifyPosition stored (so a later Transfer of theirs belongs to a manifest pool). */
+export async function knownTokenIds(c: Client, ns: number, ids: bigint[]): Promise<Set<bigint>> {
+  if (ids.length === 0) return new Set();
+  const r = await c.query<{ salt: string }>('SELECT DISTINCT salt FROM indexer.position_mirrors WHERE ns = $1 AND salt = ANY($2::text[])', [ns, ids.map(saltFromTokenId)]);
+  return new Set(r.rows.map((x) => tokenIdFromSalt(x.salt)));
+}
