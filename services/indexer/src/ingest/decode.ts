@@ -58,6 +58,12 @@ const selectors = (abi: readonly AbiEvent[]) => new Set(abi.map((e) => toEventSe
 const POOL_ABI = { abi: poolManagerEvents as Abi, tops: selectors(poolManagerEvents) };
 const POSM_ABI = { abi: positionManagerEvents as Abi, tops: selectors(positionManagerEvents) };
 const ORACLE_ABI = { abi: mockOracleEvents as Abi, tops: selectors(mockOracleEvents) };
+/** topic0 lists per emitter kind, for the eth_getLogs filters (same sets the decoder accepts). */
+export const WATCHED_TOPICS = {
+  poolManager: [...POOL_ABI.tops] as Hex[],
+  positionManager: [...POSM_ABI.tops] as Hex[],
+  oracle: [...ORACLE_ABI.tops] as Hex[],
+};
 
 function intOf(v: string, what: string, re: RegExp): number {
   if (typeof v !== 'string' || !re.test(v)) throw new DecodeError(`${what}: malformed (${String(v)})`);
