@@ -1,0 +1,57 @@
+name: Indexer (P6)
+
+# Separate workflow on purpose: a path filter in ci.yml would also restrict the existing `verify` job.
+# script/ci/verify.sh does not cover services/indexer; this job is its only automated check.
+on:
+  push:
+    paths:
+      - "services/indexer/**"
+      - "infra/docker/**"
+      - ".github/workflows/indexer.yml"
+  pull_request:
+    paths:
+      - "services/indexer/**"
+      - "infra/docker/**"
+      - ".github/workflows/indexer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Cancels older runs of the same ref (same pattern as ci.yml, own group name).
+concurrency:
+  group: indexer-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  indexer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          submodules: false
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.19.0
+      # Same pinned policy as script/ci/bootstrap.sh: lockfile only, no lifecycle scripts, no browser download.
+      # The indexer's Anvil test helpers import the SDK and the web devstack, so `tsc` needs their types too.
+      - name: Install dependencies (npm ci --ignore-scripts)
+        run: |
+          (cd packages/sdk && npm ci --ignore-scripts --no-audit --no-fund)
+          (cd apps/web && npm ci --ignore-scripts --no-audit --no-fund)
+          (cd services/indexer && npm ci --ignore-scripts --no-audit --no-fund)
+      - name: Typecheck
+        working-directory: services/indexer
+        run: npm run typecheck
+      - name: Unit tests
+        working-directory: services/indexer
+        run: npm test
+      # Real PostgreSQL 17 through docker compose (infra/docker/compose.indexer.yml, image pinned by digest).
+      # The harness generates the password and tears the container and volume down itself.
+      - name: PostgreSQL tests
+        working-directory: services/indexer
+        run: npm run test:pg
