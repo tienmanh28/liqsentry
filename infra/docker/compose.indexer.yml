@@ -1,0 +1,23 @@
+# P6 indexer: local PostgreSQL 17 for development only (Owner QĐ-1). Loopback-only port.
+# The image is pinned by tag AND content digest; this file is the single source of that pin
+# (services/indexer/test/helpers/pg-harness.ts reads it from here).
+#
+#   docker compose -f infra/docker/compose.indexer.yml --env-file services/indexer/.env up -d
+#
+# The password is a local development value that the Owner puts in services/indexer/.env
+# (copy services/indexer/.env.example). Nothing here reads or writes .env on its own.
+name: liqsentry-indexer
+services:
+  postgres:
+    image: postgres:17.12-alpine3.23@sha256:da0f70de7bfa995f90cd02280c790091aff9a1c8e32ad74fd8376260f7628a63
+    environment:
+      POSTGRES_USER: ${LIQSENTRY_PG_USER:-liqsentry}
+      POSTGRES_DB: ${LIQSENTRY_PG_DB:-liqsentry}
+      POSTGRES_PASSWORD: ${LIQSENTRY_PG_PASSWORD:?set LIQSENTRY_PG_PASSWORD in services/indexer/.env (see .env.example)}
+    ports:
+      - "127.0.0.1:${LIQSENTRY_PG_PORT:-55432}:5432"
+    mem_limit: 512m
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:
