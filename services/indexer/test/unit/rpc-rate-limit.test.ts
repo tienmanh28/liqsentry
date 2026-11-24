@@ -62,6 +62,12 @@ test('Retry-After in seconds is honoured (waits at least that long) and an absur
   assert.equal(waits[0], 30_000);
 });
 
+test('Retry-After as a date a day away is capped at 30 s too', async () => {
+  fake = await startFakeRpc([limited({ 'retry-after': new Date(Date.now() + 86_400_000).toUTCString() }), ok('0x1')]);
+  await client(fake.url).call('eth_blockNumber', []);
+  assert.equal(waits[0], 30_000);
+});
+
 test('Retry-After as an HTTP date is honoured; a garbage or negative value is ignored (the normal growing wait is used)', async () => {
   fake = await startFakeRpc([limited({ 'retry-after': new Date(Date.now() + 9_000).toUTCString() }), ok('0x1')]);
   await client(fake.url).call('eth_blockNumber', []);
@@ -77,6 +83,8 @@ test('Retry-After as an HTTP date is honoured; a garbage or negative value is ig
 const LIMITED_BODIES: [number, string][] = [
   [-32005, 'daily request count exceeded, request rate limited'], [-32000, 'rate limit exceeded'], [-32016, 'over rate limit'],
   [429, 'Too Many Requests'], [-32005, 'project ID request rate exceeded'], [-32097, 'Rate limit reached, throttled'],
+  [429, 'quota'],
+  [-32000, 'request throttled'],
 ];
 for (const [code, msg] of LIMITED_BODIES) {
   test(`a JSON-RPC error body that means "rate limit" (${code} "${msg}") is retried 1 + rateLimitRetries times, then rate_limited`, async () => {

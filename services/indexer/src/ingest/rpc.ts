@@ -82,7 +82,7 @@ export class RpcClient {
       if ('value' in r) return r.value;
       if ('limited' in r) {
         if (limits >= this.rateLimitRetries) throw new RpcError('rate_limited', `${method}: rate limited after ${limits + 1} tries (${r.limited})`);
-        await this.sleep(Math.min(Math.max(limitBackoff(limits), r.retryAfterMs ?? 0), MAX_RETRY_AFTER_MS));
+        await this.sleep(Math.max(limitBackoff(limits), r.retryAfterMs ?? 0)); // both parts are already capped at MAX_RETRY_AFTER_MS
         limits++;
       } else {
         last = r.transient;
