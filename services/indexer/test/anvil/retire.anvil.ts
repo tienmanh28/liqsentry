@@ -214,3 +214,12 @@ test('retireAndReopen (library): without evenIfHealthy a healthy namespace is re
   const stale = await openNamespace(w, { ...e.cfg, manifestDigest: `0x${'cd'.repeat(32)}` }, codeDigests);
   assert.deepEqual((await retireAndReopen(w, e.cfg, codeDigests, 'conflict_ok')).retired, [stale]);
 });
+
+test('no live namespace at all (nothing indexed yet, or the process died between retire and open): no flag needed, nothing is retired, one new namespace is opened', async () => {
+  const { db, w } = await e.fresh();
+  const { codeDigests } = await verifyChain(e.client(), e.cfg);
+  assert.deepEqual(await nsRows(db), []);
+  const r = await retireAndReopen(w, e.cfg, codeDigests, 'fresh_start');
+  assert.deepEqual(r.retired, []);
+  assert.deepEqual((await nsRows(db)).map((x) => [x['status'], x['why']]), [['active', null]]);
+});
