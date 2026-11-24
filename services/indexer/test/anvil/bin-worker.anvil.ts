@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setupEnv, type Env } from '../helpers/ingest-env.ts';
 import { exitsWithin, runBin, writeManifest, type Child } from '../helpers/child.ts';
-import { assertMatchesNode, ensureHeight, head, mine, oracleRound, reorg } from '../helpers/reorg-chain.ts';
+import { assertMatchesNode, ensureHeight, head, mine, oracleRound, reorg, reorgReasons } from '../helpers/reorg-chain.ts';
+import { laggingNode } from '../helpers/proxy-rpc.ts';
 
 let e: Env, manifest: { path: string; cleanup: () => void };
 before(async () => {
@@ -135,4 +136,41 @@ test('an unexpected error inside the loop (the role may not write): a fatal line
   const { code } = await exitsWithin(c, 30_000);
   assert.equal(code, 1, c.output());
   assert.ok(c.lines.some((l) => l['event'] === 'fatal'), c.output());
+});
+
+// ---- P6 G4-FIX: the new tuning variables reach the process ---------------------------------------------------------------
+
+test('LIQSENTRY_NODE_BEHIND_POLLS (2) and the worker state live in the process: the 2nd "node behind" poll in a row on 31337 rewinds (reason head_regressed), the 1st only waits', async () => {
+  await ensureHeight(e, 12);
+  const { db } = await e.fresh();
+  const proxy = await e.proxy();
+  const c = runBin('worker.ts', [], envFor(db.urlFor('indexer_writer'), { LIQSENTRY_RPC_URL: proxy.url, LIQSENTRY_NODE_BEHIND_POLLS: '2' }));
+  await c.waitFor((l) => l['event'] === 'pass' && l['caughtUp'] === true);
+  const top = await head(e);
+  proxy.setRule(laggingNode(() => top, () => 3n));
+  await until(async () => (await reorgReasons(e, db)).length > 0);
+  c.proc.kill('SIGTERM');
+  assert.deepEqual(await exitsWithin(c, 8000), { code: 0, signal: null });
+  assert.deepEqual((await reorgReasons(e, db)).map((r) => r['reason']), ['head_regressed']);
+  const passes = c.lines.filter((l) => l['event'] === 'pass' && l['errorClass'] === 'node_behind');
+  assert.equal(passes.length, 1, 'exactly one waiting pass, then the rewind on the 2nd poll');
+});
+
+test('LIQSENTRY_RATE_LIMIT_RETRIES (1) reaches the RPC client: a rate-limited eth_getLogs is asked 2 times, never bisected, the pass is DEGRADED rpc_rate_limited', async () => {
+  const { db } = await e.fresh();
+  const proxy = await e.proxy();
+  proxy.setRule((r) => (r.method === 'eth_getLogs' ? { http: { status: 429, headers: { 'retry-after': '0' } } } : undefined));
+  const c = runBin('worker.ts', [], envFor(db.urlFor('indexer_writer'), { LIQSENTRY_RPC_URL: proxy.url, LIQSENTRY_RATE_LIMIT_RETRIES: '1', LIQSENTRY_MAX_ITERATIONS: '1' }));
+  assert.equal((await exitsWithin(c, 30_000)).code, 0, c.output());
+  const pass = c.lines.find((l) => l['event'] === 'pass');
+  assert.deepEqual([pass?.['status'], pass?.['errorClass']], ['DEGRADED', 'rpc_rate_limited']);
+  assert.equal(proxy.calls('eth_getLogs'), 2);
+});
+
+test('bad new variables: LIQSENTRY_NODE_BEHIND_POLLS 0 and LIQSENTRY_RATE_LIMIT_RETRIES abc / 21 are usage errors (exit 2)', async () => {
+  for (const extra of [{ LIQSENTRY_NODE_BEHIND_POLLS: '0' }, { LIQSENTRY_RATE_LIMIT_RETRIES: 'abc' }, { LIQSENTRY_RATE_LIMIT_RETRIES: '21' }]) {
+    const c = runBin('worker.ts', [], { LIQSENTRY_DATABASE_URL: 'postgres://u:pw@127.0.0.1:1/none', LIQSENTRY_MANIFEST: manifest.path, ...extra });
+    assert.equal((await exitsWithin(c, 15_000)).code, 2, JSON.stringify(extra));
+    assert.match(c.output(), /LIQSENTRY_(NODE_BEHIND_POLLS|RATE_LIMIT_RETRIES): integer/);
+  }
 });
