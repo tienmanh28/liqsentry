@@ -67,8 +67,9 @@ test('every SECURITY DEFINER function is owned by a dedicated least-privilege ro
   }
 });
 
-test('the definer owner holds only what cas_checkpoint needs (no INSERT/DELETE/TRUNCATE, UPDATE on 4 columns of sync_state)', async () => {
+test('the definer owner holds only what its two functions need: UPDATE on 4 sync_state columns (cas_checkpoint) and 3 namespaces columns (retire_namespace); no INSERT/DELETE/TRUNCATE', async () => {
   const owner = (await functions()).rows.find((f) => f.name === 'cas_checkpoint')?.owner as string;
+  assert.equal((await functions()).rows.find((f) => f.name === 'retire_namespace')?.owner, owner, 'both functions share the one minimal role');
   const tables = (await db.owner.query<{ n: string }>("SELECT table_name AS n FROM information_schema.tables WHERE table_schema = 'indexer' AND table_type = 'BASE TABLE'")).rows;
   for (const { n } of tables) {
     for (const priv of ['INSERT', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) {
@@ -76,28 +77,35 @@ test('the definer owner holds only what cas_checkpoint needs (no INSERT/DELETE/T
       assert.equal(r.rows[0]?.p, false, `${priv} on ${n}`);
     }
   }
-  const cols = (await db.owner.query<{ c: string }>("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = 'indexer' AND table_name = 'sync_state'")).rows.map((r) => r.c);
-  const mayUpdate = new Set(['indexed_height', 'indexed_hash', 'dataset_revision', 'updated_at']);
-  for (const c of cols) {
-    const r = await db.owner.query<{ p: boolean }>("SELECT has_column_privilege($1, 'indexer.sync_state', $2, 'UPDATE') AS p", [owner, c]);
-    assert.equal(r.rows[0]?.p, mayUpdate.has(c), `UPDATE on sync_state.${c}`);
+  const mayUpdate: Record<string, Set<string>> = {
+    sync_state: new Set(['indexed_height', 'indexed_hash', 'dataset_revision', 'updated_at']),
+    namespaces: new Set(['status', 'retired_at', 'retire_reason']),
+  };
+  for (const [t, allowed] of Object.entries(mayUpdate)) {
+    const cols = (await db.owner.query<{ c: string }>('SELECT column_name AS c FROM information_schema.columns WHERE table_schema = \'indexer\' AND table_name = $1', [t])).rows.map((r) => r.c);
+    for (const c of cols) {
+      const r = await db.owner.query<{ p: boolean }>("SELECT has_column_privilege($1, $2, $3, 'UPDATE') AS p", [owner, `indexer.${t}`, c]);
+      assert.equal(r.rows[0]?.p, allowed.has(c), `UPDATE on ${t}.${c}`);
+    }
   }
-  for (const t of tables.map((x) => x.n).filter((n) => n !== 'sync_state')) {
+  for (const t of tables.map((x) => x.n).filter((n) => !(n in mayUpdate))) {
     const r = await db.owner.query<{ p: boolean }>('SELECT has_any_column_privilege($1, $2, $3) AS p', [owner, `indexer.${t}`, 'UPDATE']);
     assert.equal(r.rows[0]?.p, false, `UPDATE on ${t}`);
   }
 });
 
-test('EXECUTE on SECURITY DEFINER functions: no PUBLIC grant, only owner and indexer_writer', async () => {
+test('EXECUTE on SECURITY DEFINER functions: exactly cas_checkpoint and retire_namespace, no PUBLIC grant, only owner and indexer_writer', async () => {
   const r = await db.owner.query<{ name: string; grantee: string }>(
     `SELECT p.proname AS name, CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END AS grantee
        FROM pg_proc p CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a
       WHERE p.pronamespace = 'indexer'::regnamespace AND p.prosecdef AND a.privilege_type = 'EXECUTE' ORDER BY 1, 2`,
   );
-  assert.ok(r.rows.length > 0);
   assert.ok(!r.rows.some((x) => x.grantee === 'PUBLIC'), `PUBLIC can execute: ${JSON.stringify(r.rows.filter((x) => x.grantee === 'PUBLIC'))}`);
   const owner = (await functions()).rows.find((f) => f.name === 'cas_checkpoint')?.owner as string;
-  assert.deepEqual(r.rows.map((x) => x.grantee).sort(), ['indexer_writer', owner].sort());
+  const by = (name: string) => r.rows.filter((x) => x.name === name).map((x) => x.grantee).sort();
+  assert.deepEqual([...new Set(r.rows.map((x) => x.name))].sort(), ['cas_checkpoint', 'retire_namespace']);
+  assert.deepEqual(by('cas_checkpoint'), ['indexer_writer', owner].sort());
+  assert.deepEqual(by('retire_namespace'), ['indexer_writer', owner].sort());
 });
 
 test('PUBLIC (a role with no grants) and api_reader cannot call cas_checkpoint; indexer_writer can', async () => {

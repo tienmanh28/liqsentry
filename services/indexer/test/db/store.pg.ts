@@ -88,13 +88,18 @@ test('a different manifest for the same chain while one namespace is active is a
   assert.equal(await count('pools', ns), 2);
 });
 
-test('re-opening a namespace that is no longer active is a ConfigError (no silent reuse of a retired namespace)', async () => {
-  await db.owner.query("UPDATE indexer.namespaces SET status = 'retired' WHERE id = $1", [ns]);
-  try {
-    await assert.rejects(openNamespace(w, cfg, digests), (e: unknown) => e instanceof ConfigError && e.code === 'namespace_not_active');
-  } finally {
-    await db.owner.query("UPDATE indexer.namespaces SET status = 'active' WHERE id = $1", [ns]);
-  }
+test('a namespace that is not active is never silently reused: staging -> ConfigError; after retire_namespace a NEW namespace opens and the old one keeps its data', async () => {
+  const other = parseManifest(manifest({ chainId: 31339 }), { expectedChainId: 31339 });
+  const staged = Number(((await db.owner.query(
+    "INSERT INTO indexer.namespaces (chain_id, deployment_block, deployment_block_hash, manifest_digest, status) VALUES ($1,$2,$3,$4,'staging') RETURNING id",
+    [other.chainId, other.deploymentBlock.toString(), other.deploymentBlockHash, other.manifestDigest],
+  )).rows[0] as { id: string }).id);
+  await assert.rejects(openNamespace(w, other, digests), (e: unknown) => e instanceof ConfigError && e.code === 'namespace_not_active');
+  await w.query('SELECT indexer.retire_namespace($1, $2)', [staged, 'operator']);
+  const fresh = await openNamespace(w, other, digests);
+  assert.notEqual(fresh, staged);
+  assert.equal(await openNamespace(w, other, digests), fresh, 'a second open of the same live identity returns the same namespace');
+  assert.equal((await db.owner.query('SELECT status FROM indexer.namespaces WHERE id = $1', [staged])).rows[0]?.['status'], 'retired');
 });
 
 test('stored configuration that differs from the manifest (same namespace, same pool id, other content) is ConfigError config_conflict and writes nothing new', async () => {

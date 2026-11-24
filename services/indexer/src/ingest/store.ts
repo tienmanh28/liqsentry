@@ -49,13 +49,13 @@ export async function openNamespace(c: Client, cfg: IndexerConfig, codeDigests: 
   try {
     const ins = await c.query<{ id: string }>(
       `INSERT INTO indexer.namespaces (chain_id, deployment_block, deployment_block_hash, manifest_digest, status)
-       VALUES ($1, $2, $3, $4, 'active') ON CONFLICT (chain_id, deployment_block_hash, manifest_digest) DO NOTHING RETURNING id`,
+       VALUES ($1, $2, $3, $4, 'active') ON CONFLICT (chain_id, deployment_block_hash, manifest_digest) WHERE status <> 'retired' DO NOTHING RETURNING id`,
       [cfg.chainId, cfg.deploymentBlock.toString(), cfg.deploymentBlockHash, cfg.manifestDigest],
     );
     let id = ins.rows[0]?.id;
     if (id === undefined) {
       const row = (await c.query<{ id: string; status: string }>(
-        'SELECT id, status FROM indexer.namespaces WHERE chain_id = $1 AND deployment_block_hash = $2 AND manifest_digest = $3',
+        'SELECT id, status FROM indexer.namespaces WHERE chain_id = $1 AND deployment_block_hash = $2 AND manifest_digest = $3 AND status <> \'retired\'',
         [cfg.chainId, cfg.deploymentBlockHash, cfg.manifestDigest],
       )).rows[0] as { id: string; status: string };
       if (row.status !== 'active') throw new ConfigError('namespace_not_active', `namespace ${row.id} is ${row.status}`);
