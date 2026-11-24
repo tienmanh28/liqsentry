@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Client } from 'pg';
-import { CasLost, knownTokenIds, openNamespace, readCheckpoint, rewind, setStatus, writeBatch } from '../../src/ingest/store.ts';
+import { CasLost, knownTokenIds, openNamespace, readCanonicalHeaders, readCheckpoint, rewind, setStatus, writeBatch } from '../../src/ingest/store.ts';
 import { createDb, sqlState, type TestDb } from '../helpers/db-fixture.ts';
 import { h32 } from '../helpers/fixtures.ts';
 import { connect, startPg, type PgServer } from '../helpers/pg-harness.ts';
@@ -138,4 +138,25 @@ test('knownTokenIds only counts position mirrors of CANONICAL blocks', async () 
   assert.deepEqual([...(await knownTokenIds(w, ns, [7n]))], [7n], 'canonical: known');
   await rewind(w, ns, { ancestor: anc(12), oldHeight: 14n, expectHash: bh(14), expectRevision: 0n, newHash: null });
   assert.deepEqual([...(await knownTokenIds(w, ns, [7n]))], [], 'orphaned block: not known any more');
+});
+
+test('readCanonicalHeaders returns the canonical block of a height, never an orphan stored at the same height (either branch canonical, orphan rows rewritten so they sit last)', async () => {
+  const { db, w, ns } = await chainA();
+  const want = (fork: number, tipFork: number) => [10, 11, 12, 13, 14].map((h) => `${h}:${bh(h, h <= 11 ? 0 : fork)}`).concat(tipFork < 0 ? [] : [`15:${bh(15, tipFork)}`]);
+  // a sequential scan returns rows in heap order, so a rewritten orphan row really comes LAST (an index scan would hide a missing filter)
+  await w.query('SET enable_indexscan = off; SET enable_bitmapscan = off; SET enable_indexonlyscan = off');
+  const seen = async (to: bigint) => [...(await readCanonicalHeaders(w, ns, 10n, to)).entries()].map(([k, v]) => `${k}:${v.hash}`);
+  // branch 1 canonical, branch 0 orphaned; then the orphan rows are rewritten: their new versions sit AFTER the canonical ones
+  await rewind(w, ns, args(11));
+  await writeBatch(w, ns, batchOf(12, 15, 1, bh(11), 1n, []));
+  await db.owner.query('UPDATE indexer.blocks SET canonical = canonical WHERE ns = $1 AND NOT canonical', [ns]);
+  assert.deepEqual(await seen(15n), want(1, 1));
+  assert.equal((await flags(db, ns)).filter((x) => !x['c']).length, 3, 'the orphans do exist (3 of them)');
+  // and the other way round: branch 0 revived, branch 1 orphaned
+  await rewind(w, ns, { ancestor: anc(11), oldHeight: 15n, expectHash: bh(15, 1), expectRevision: 1n, newHash: bh(14, 0) });
+  await writeBatch(w, ns, batchOf(12, 14, 0, bh(11), 2n, []));
+  await db.owner.query('UPDATE indexer.blocks SET canonical = canonical WHERE ns = $1 AND NOT canonical', [ns]);
+  assert.deepEqual(await seen(14n), want(0, -1));
+  assert.deepEqual([...(await readCanonicalHeaders(w, ns, 13n, 13n)).keys()], [13n], 'range is inclusive on both ends');
+  assert.equal((await readCanonicalHeaders(w, ns, 16n, 20n)).size, 0, 'heights that are not stored are absent');
 });
