@@ -1,9 +1,11 @@
 /**
  * Operator tool: retire the live namespace of the chain and start a new one (see ingest/retire.ts).
- *   retire-namespace --confirm [--reason <a-z0-9_>] [--no-ingest]
+ *   retire-namespace --confirm [--reason <a-z0-9_>] [--no-ingest] [--even-if-healthy]
  * Without --confirm it only says what it would do and touches nothing (not even the database).
  * After retiring it runs one ingest pass from the deployment block, unless --no-ingest (the worker will do it).
- * Exit codes: 0 done, 2 usage / not confirmed, 3 chain lock held (try again), 1 anything else.
+ * Only a namespace that needs it is retired (RESYNC_REQUIRED, or another deployment than the manifest = namespace_conflict);
+ * a healthy one is refused (exit 2) unless --even-if-healthy.
+ * Exit codes: 0 done, 2 usage / not confirmed / nothing to retire, 3 chain lock held (try again), 1 anything else.
  */
 import { verifyChain } from '../ingest/config.ts';
 import { REASON, retireAndReopen, RetireError } from '../ingest/retire.ts';
@@ -13,7 +15,7 @@ import { openTools, UsageError } from './env.ts';
 const out = (o: Record<string, unknown>) => process.stdout.write(`${JSON.stringify(o, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))}\n`);
 
 async function main(argv: string[]): Promise<number> {
-  const known = new Set(['--confirm', '--no-ingest', '--reason']);
+  const known = new Set(['--confirm', '--no-ingest', '--reason', '--even-if-healthy']);
   const bad = argv.filter((a, i) => a.startsWith('--') && !known.has(a) && argv[i - 1] !== '--reason');
   if (bad.length > 0) throw new UsageError(`unknown option ${bad[0]}`);
   const at = argv.indexOf('--reason');
@@ -26,7 +28,7 @@ async function main(argv: string[]): Promise<number> {
   const { cfg, rpc, db } = await openTools();
   try {
     const { codeDigests } = await verifyChain(rpc, cfg);
-    const r = await retireAndReopen(db, cfg, codeDigests, reason);
+    const r = await retireAndReopen(db, cfg, codeDigests, reason, { evenIfHealthy: argv.includes('--even-if-healthy') });
     out({ done: true, retiredNamespaces: r.retired, newNamespace: r.opened, reason });
     if (!argv.includes('--no-ingest')) {
       const p = await runOnce({ cfg, rpc, db });
@@ -40,5 +42,5 @@ async function main(argv: string[]): Promise<number> {
 
 main(process.argv.slice(2)).then((code) => process.exit(code), (e: Error) => {
   out({ done: false, error: e.name, message: e.message });
-  process.exit(e instanceof UsageError ? 2 : e instanceof RetireError && e.code === 'lock_held' ? 3 : 1);
+  process.exit(e instanceof UsageError || (e instanceof RetireError && e.code === 'not_needed') ? 2 : e instanceof RetireError && e.code === 'lock_held' ? 3 : 1);
 });

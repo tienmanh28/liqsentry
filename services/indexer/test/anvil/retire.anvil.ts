@@ -95,7 +95,7 @@ test('namespace_conflict (an active namespace of ANOTHER deployment on this chai
 test('--no-ingest: the new namespace is empty (checkpoint NULL) and the next worker pass reads from the deployment block', async () => {
   const { db, w } = await e.fresh();
   await e.run(w);
-  const c = retire(db, ['--confirm', '--no-ingest']);
+  const c = retire(db, ['--confirm', '--no-ingest', '--even-if-healthy']);
   assert.deepEqual(await exitsWithin(c, 60_000), { code: 0, signal: null }, c.output());
   assert.ok(!c.lines.some((l) => 'ingest' in l));
   assert.equal(((await nsRows(db))[0] as { why: string }).why, 'operator_resync', 'no --reason: the default reason is recorded');
@@ -116,7 +116,7 @@ test('a worker pass holds the chain lock: exit 3, nothing changed; once free it 
   assert.equal((await exitsWithin(c, 30_000)).code, 3, c.output());
   assert.deepEqual(await nsRows(db), before);
   await unlock(holder, e.cfg.chainId);
-  const ok = retire(db, ['--confirm']);
+  const ok = retire(db, ['--confirm', '--even-if-healthy']);
   assert.equal((await exitsWithin(ok, 60_000)).code, 0, ok.output());
 });
 
@@ -141,7 +141,7 @@ test('retireAndReopen (library): retires EVERY live namespace of THIS chain (act
   const live = ((await nsRows(db))[0] as { id: number }).id;
   const [staging] = await plantNs(db, e.cfg.chainId, 'staging', 'ab');
   const [other] = await plantNs(db, e.cfg.chainId + 1, 'active', 'ef');
-  const r = await retireAndReopen(w, e.cfg, codeDigests, 'lib_test');
+  const r = await retireAndReopen(w, e.cfg, codeDigests, 'lib_test', { evenIfHealthy: true });
   assert.deepEqual(r.retired, [live, (staging as { id: number }).id].sort((a, b) => a - b));
   const rows = await nsRows(db);
   const by = (id: number) => rows.find((x) => x['id'] === id);
@@ -160,8 +160,57 @@ test('retireAndReopen (library): a bad reason is refused BEFORE anything happens
     assert.ok(!REASON.test(bad));
   }
   assert.deepEqual(await nsRows(db), before);
-  await retireAndReopen(w, e.cfg, codeDigests, 'fine_reason');
+  await retireAndReopen(w, e.cfg, codeDigests, 'fine_reason', { evenIfHealthy: true });
   const other = await db.asRole('indexer_writer');
   assert.equal(await tryLock(other, e.cfg.chainId), true, 'the lock is free again: a worker may run');
   await unlock(other, e.cfg.chainId);
+});
+
+// ---- P6 G4-FIX (Info): a healthy namespace is not retired by accident ------------------------------------------------
+
+test('a HEALTHY namespace (SYNCING, and DEGRADED too) is refused: exit 2, nothing changed, nothing retired; --even-if-healthy overrides', async () => {
+  const { db, w } = await e.fresh();
+  await e.run(w);
+  for (const state of ['SYNCING', 'DEGRADED']) {
+    if (state === 'DEGRADED') await e.q(db, "UPDATE indexer.sync_state SET status = 'DEGRADED', last_error_class = 'rpc_unavailable'");
+    const before = [await nsRows(db), await dumpNs(db, 1), await e.snapshot(db)];
+    const c = retire(db, ['--confirm', '--reason', 'oops']);
+    assert.equal((await exitsWithin(c, 30_000)).code, 2, `${state}: ${c.output()}`);
+    assert.match(c.output(), /healthy|even-if-healthy/i);
+    assert.ok(!c.lines.some((l) => l['done'] === true));
+    assert.deepEqual([await nsRows(db), await dumpNs(db, 1), await e.snapshot(db)], before, `${state}: nothing changed`);
+  }
+  const c = retire(db, ['--confirm', '--reason', 'on_purpose', '--even-if-healthy', '--no-ingest']);
+  assert.equal((await exitsWithin(c, 60_000)).code, 0, c.output());
+  assert.deepEqual((await nsRows(db)).map((r) => [r['status'], r['why']]), [['retired', 'on_purpose'], ['active', null]]);
+});
+
+test('RESYNC_REQUIRED needs no extra flag (the reason retire-namespace exists); the guard asks the database, not the process: a worker that has not run since still sees it', async () => {
+  const { db, w } = await e.fresh();
+  await tailWithEvents(e, W + 1, 7000n);
+  await e.run(w);
+  await reorg(e, W + 1, 7100n);
+  assert.equal((await e.run(w)).errorClass, 'reorg_too_deep');
+  const c = retire(db, ['--confirm', '--reason', 'deep_reorg', '--no-ingest']);
+  assert.equal((await exitsWithin(c, 60_000)).code, 0, c.output());
+  assert.equal(((await nsRows(db))[0] as { status: string }).status, 'retired');
+});
+
+test('retireAndReopen (library): without evenIfHealthy a healthy namespace is refused (RetireError not_needed) and the chain lock is released; RESYNC_REQUIRED and a conflicting identity pass', async () => {
+  const { db, w } = await e.fresh();
+  await e.run(w);
+  const { codeDigests } = await verifyChain(e.client(), e.cfg);
+  const before = await nsRows(db);
+  await assert.rejects(retireAndReopen(w, e.cfg, codeDigests, 'nope'), (err: unknown) => err instanceof RetireError && err.code === 'not_needed');
+  assert.deepEqual(await nsRows(db), before);
+  const other = await db.asRole('indexer_writer');
+  assert.equal(await tryLock(other, e.cfg.chainId), true, 'lock released after the refusal');
+  await unlock(other, e.cfg.chainId);
+  await e.q(db, "UPDATE indexer.sync_state SET status = 'RESYNC_REQUIRED', last_error_class = 'reorg_too_deep'");
+  const r = await retireAndReopen(w, e.cfg, codeDigests, 'resync');
+  assert.equal(r.retired.length, 1);
+  // a live namespace of ANOTHER identity than the manifest (what a node reset leaves behind) is the namespace_conflict case: no flag needed
+  await e.q(db, "UPDATE indexer.namespaces SET status = 'retired', retired_at = now(), retire_reason = 'test' WHERE status <> 'retired'");
+  const stale = await openNamespace(w, { ...e.cfg, manifestDigest: `0x${'cd'.repeat(32)}` }, codeDigests);
+  assert.deepEqual((await retireAndReopen(w, e.cfg, codeDigests, 'conflict_ok')).retired, [stale]);
 });

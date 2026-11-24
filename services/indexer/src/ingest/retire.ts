@@ -4,6 +4,11 @@
  * chain from the deployment block again. Used after RESYNC_REQUIRED (a reorg deeper than the window) and after
  * namespace_conflict (the Anvil node was reset: another deployment, same chain id). Views show the live namespace only.
  *
+ * A namespace that is doing fine is not retired by accident (G4-FIX): without `evenIfHealthy` the call is refused
+ * (RetireError 'not_needed') unless some live namespace is RESYNC_REQUIRED or belongs to another deployment than the
+ * manifest (namespace_conflict). SYNCING and DEGRADED count as healthy: DEGRADED heals itself, retiring would only throw
+ * away the progress. The answer comes from the database, not from a worker process.
+ *
  * Runs as indexer_writer (the only role with EXECUTE on retire_namespace) and under the per-chain lock, so no pass
  * writes while the namespaces change. Retire and open are two transactions: if the process dies in between, the chain
  * simply has no live namespace and the next worker pass opens a fresh one - never a half-retired state.
@@ -24,11 +29,22 @@ export class RetireError extends Error {
 
 export type Retired = { retired: number[]; opened: number };
 
-export async function retireAndReopen(db: Client, cfg: IndexerConfig, codeDigests: Record<string, string>, reason: string): Promise<Retired> {
+export type RetireOptions = { evenIfHealthy?: boolean };
+
+export async function retireAndReopen(db: Client, cfg: IndexerConfig, codeDigests: Record<string, string>, reason: string, opts: RetireOptions = {}): Promise<Retired> {
   if (!REASON.test(reason)) throw new RetireError('bad_reason', 'reason must be 1-64 characters of a-z, 0-9, _');
   if (!(await tryLock(db, cfg.chainId))) throw new RetireError('lock_held', 'a worker pass holds the chain lock; try again in a moment');
   try {
-    const live = (await db.query<{ id: string }>("SELECT id FROM indexer.namespaces WHERE chain_id = $1 AND status <> 'retired' ORDER BY id", [cfg.chainId])).rows.map((r) => Number(r.id));
+    const rows = (await db.query<{ id: string; status: string | null; same: boolean }>(
+      `SELECT n.id, s.status, (n.deployment_block_hash = $2 AND n.manifest_digest = $3) AS same
+         FROM indexer.namespaces n LEFT JOIN indexer.sync_state s ON s.ns = n.id WHERE n.chain_id = $1 AND n.status <> 'retired' ORDER BY n.id`,
+      [cfg.chainId, cfg.deploymentBlockHash, cfg.manifestDigest],
+    )).rows;
+    const live = rows.map((r) => Number(r.id));
+    const needed = rows.some((r) => r.status === 'RESYNC_REQUIRED' || !r.same);
+    if (rows.length > 0 && !needed && opts.evenIfHealthy !== true) {
+      throw new RetireError('not_needed', `the live namespace is healthy (${rows.map((r) => r.status ?? 'no sync state').join(', ')}): nothing to retire; pass --even-if-healthy to retire it anyway`);
+    }
     for (const id of live) await db.query('SELECT indexer.retire_namespace($1, $2)', [id, reason]);
     return { retired: live, opened: await openNamespace(db, cfg, codeDigests) };
   } finally {
