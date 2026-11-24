@@ -160,3 +160,16 @@ test('readCanonicalHeaders returns the canonical block of a height, never an orp
   assert.deepEqual([...(await readCanonicalHeaders(w, ns, 13n, 13n)).keys()], [13n], 'range is inclusive on both ends');
   assert.equal((await readCanonicalHeaders(w, ns, 16n, 20n)).size, 0, 'heights that are not stored are absent');
 });
+
+test('reorg_log.reason: "reorg" by default, "head_regressed" when the caller says so; anything else is refused; the reader view shows it', async () => {
+  const { db, w, ns } = await chainA();
+  const reason = async () => (await db.owner.query('SELECT reason FROM indexer.reorg_log WHERE ns = $1 ORDER BY revision_after', [ns])).rows.map((x) => x['reason']);
+  await rewind(w, ns, args(13));
+  await rewind(w, ns, { ...args(12, { oldHeight: 13n, expectHash: bh(13), expectRevision: 1n, newHash: null }), reason: 'head_regressed' });
+  assert.deepEqual(await reason(), ['reorg', 'head_regressed']);
+  const r = await db.asRole('api_reader');
+  assert.deepEqual((await r.query('SELECT reason FROM indexer.v_reorg_log ORDER BY revision_after')).rows.map((x) => x['reason']), ['reorg', 'head_regressed']);
+  const bad = await sqlState(w.query("INSERT INTO indexer.reorg_log (ns, revision_after, old_hash, new_hash, ancestor_height, ancestor_hash, depth, reason) VALUES ($1,3,$2,NULL,11,$3,1,'because')", [ns, bh(12), bh(11)]));
+  assert.equal(bad, '23514');
+  await assert.rejects(rewind(w, ns, { ...args(11, { oldHeight: 12n, expectHash: bh(12), expectRevision: 2n, newHash: null }), reason: 'whatever' as never }), /reason/i);
+});

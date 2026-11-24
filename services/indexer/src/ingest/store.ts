@@ -175,13 +175,18 @@ export type RewindArgs = {
   expectRevision: bigint;
   /** the node's block at oldHeight when the reorg was seen (null: none, the chain got shorter) */
   newHash: string | null;
+  /** why the row exists (default 'reorg'); 'head_regressed' = Anvil evm_revert on 31337, see migration 0011 */
+  reason?: ReorgReason;
 };
+export type ReorgReason = 'reorg' | 'head_regressed';
 /**
  * Everything ONE reorg changes, in ONE transaction: orphan the canonical blocks above the ancestor (flag only, no row
  * is deleted), write the reorg_log row, move the checkpoint back to the ancestor with dataset_revision + 1 (CAS), and
  * clear the error state. Any failure rolls all of it back. The caller re-ingests the new branch afterwards.
  */
 export async function rewind(c: Client, ns: number, a: RewindArgs): Promise<void> {
+  const reason = a.reason ?? 'reorg';
+  if (reason !== 'reorg' && reason !== 'head_regressed') throw new Error(`rewind: unknown reason ${String(reason)}`);
   if (a.oldHeight <= a.ancestor.height) throw new Error(`rewind: ancestor ${a.ancestor.height} is not below the checkpoint ${a.oldHeight} (depth < 1)`);
   await c.query('BEGIN');
   try {
@@ -190,8 +195,8 @@ export async function rewind(c: Client, ns: number, a: RewindArgs): Promise<void
     await c.query('UPDATE indexer.blocks SET canonical = FALSE WHERE ns = $1 AND canonical AND height > $2', [ns, a.ancestor.height.toString()]);
     const revision = (a.expectRevision + 1n).toString();
     await c.query(
-      'INSERT INTO indexer.reorg_log (ns, revision_after, old_hash, new_hash, ancestor_height, ancestor_hash, depth) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-      [ns, revision, a.expectHash, a.newHash, a.ancestor.height.toString(), a.ancestor.hash, (a.oldHeight - a.ancestor.height).toString()],
+      'INSERT INTO indexer.reorg_log (ns, revision_after, old_hash, new_hash, ancestor_height, ancestor_hash, depth, reason) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [ns, revision, a.expectHash, a.newHash, a.ancestor.height.toString(), a.ancestor.hash, (a.oldHeight - a.ancestor.height).toString(), reason],
     );
     const cas = await c.query<{ ok: boolean }>('SELECT indexer.cas_checkpoint($1, $2, $3, $4, $5, $6) AS ok', [ns, a.expectHash, a.expectRevision.toString(), a.ancestor.height.toString(), a.ancestor.hash, revision]);
     if (cas.rows[0]?.ok !== true) throw new CasLost();
