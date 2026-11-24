@@ -48,6 +48,8 @@ export type RunOptions = {
   maxReorgs?: number;
   /** consecutive "next block does not extend the stored tip" answers tolerated before DEGRADED (default 3) */
   stallRetries?: number;
+  /** checked at every batch boundary: once aborted the run returns what it has (a consistent prefix), never mid-batch */
+  signal?: AbortSignal;
 };
 
 export async function runOnce(o: RunOptions): Promise<RunResult> {
@@ -77,6 +79,7 @@ async function pass(o: RunOptions, res: RunResult): Promise<RunResult> {
   if (start.status === 'RESYNC_REQUIRED') return { ...res, status: 'RESYNC_REQUIRED', errorClass: 'resync_pending', message: 'a previous run asked for a resync: retire the namespace (retire-namespace --confirm) to start a new one' };
 
   for (;;) {
+    if (o.signal?.aborted) return res;
     const cp = await readCheckpoint(db, ns);
     const from = cp.height === null ? cfg.deploymentBlock : cp.height + 1n;
     // The stored tip must still be on the node's chain, even when there is nothing new to read.
