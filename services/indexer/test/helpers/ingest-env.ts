@@ -10,7 +10,7 @@ import type { Client } from 'pg';
 import { startDevStack, type DevStack } from '../../../../apps/web/scripts/devstack.ts';
 import { parseManifest, type IndexerConfig } from '../../src/ingest/config.ts';
 import { RpcClient } from '../../src/ingest/rpc.ts';
-import { runOnce, type RunResult } from '../../src/ingest/worker.ts';
+import { runOnce, type RunResult, type WorkerState } from '../../src/ingest/worker.ts';
 import { createDb, type TestDb } from './db-fixture.ts';
 import { generateActivity, type DevManifest } from './devstack-activity.ts';
 import { connect, startPg, type PgServer } from './pg-harness.ts';
@@ -18,7 +18,7 @@ import { startProxy, type Proxy } from './proxy-rpc.ts';
 
 export const FACTS = ['pool_inits', 'swaps', 'liquidity_changes', 'donations', 'nft_transfers', 'position_mirrors', 'oracle_rounds'];
 export const TABLES = ['blocks', 'raw_logs', 'tx_meta', ...FACTS];
-export type RunOpts = { rpc?: RpcClient; cfg?: IndexerConfig; maxRange?: number; maxBatches?: number; window?: number; maxLogRange?: number; maxReorgs?: number; stallRetries?: number; signal?: AbortSignal };
+export type RunOpts = { rpc?: RpcClient; cfg?: IndexerConfig; maxRange?: number; maxBatches?: number; window?: number; maxLogRange?: number; maxReorgs?: number; stallRetries?: number; signal?: AbortSignal; state?: WorkerState; regressPolls?: number };
 
 export type Env = Awaited<ReturnType<typeof setupEnv>>;
 export async function setupEnv(fromPort: number) {
@@ -51,7 +51,8 @@ export async function setupEnv(fromPort: number) {
     run: (w: Client, o: RunOpts = {}): Promise<RunResult> =>
       runOnce({ cfg: o.cfg ?? cfg, rpc: o.rpc ?? env.client(), db: w, ...(o.maxRange === undefined ? {} : { maxRange: o.maxRange }), ...(o.maxBatches === undefined ? {} : { maxBatches: o.maxBatches }),
         ...(o.window === undefined ? {} : { window: o.window }), ...(o.maxLogRange === undefined ? {} : { maxLogRange: o.maxLogRange }),
-        ...(o.maxReorgs === undefined ? {} : { maxReorgs: o.maxReorgs }), ...(o.stallRetries === undefined ? {} : { stallRetries: o.stallRetries }), ...(o.signal === undefined ? {} : { signal: o.signal }) }),
+        ...(o.maxReorgs === undefined ? {} : { maxReorgs: o.maxReorgs }), ...(o.stallRetries === undefined ? {} : { stallRetries: o.stallRetries }), ...(o.signal === undefined ? {} : { signal: o.signal }),
+        ...(o.state === undefined ? {} : { state: o.state }), ...(o.regressPolls === undefined ? {} : { regressPolls: o.regressPolls }) }),
     /** Identical data <=> identical snapshot: row counts + content digest per table, and the checkpoint. */
     async snapshot(db: TestDb) {
       const out: Record<string, unknown> = {};

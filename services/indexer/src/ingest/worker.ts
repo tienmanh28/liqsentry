@@ -13,12 +13,13 @@
  */
 import type { Client } from 'pg';
 import { checkLink } from '../sync/chain-link.ts';
+import { ANVIL_CHAIN_ID, classifyBehind } from './node-behind.ts';
 import { repairReorg } from './reorg.ts';
 import { fetchHeader, fetchHeaders, fetchLogs, fetchTxMeta, IntegrityError } from './chain-fetch.ts';
 import { ConfigError, verifyChain, type IndexerConfig } from './config.ts';
 import { DecodeError, decodeLogs } from './decode.ts';
 import { RpcError, type RpcClient } from './rpc.ts';
-import { CasLost, StoreConflict, knownTokenIds, openNamespace, readCheckpoint, setStatus, tryLock, unlock, writeBatch } from './store.ts';
+import { CasLost, StoreConflict, knownTokenIds, openNamespace, readCheckpoint, rewind, setStatus, tryLock, unlock, writeBatch } from './store.ts';
 
 export type RunStatus = 'SYNCING' | 'DEGRADED' | 'RESYNC_REQUIRED' | 'BLOCKED_CONFIG' | 'LOCK_HELD';
 export type RunResult = {
@@ -33,9 +34,12 @@ export type RunResult = {
   batches: number;
   logsKept: number;
   logsDropped: number;
-  /** reorgs repaired in this run */
+  /** reorgs repaired in this run: REAL ones only (a node that is merely behind, or answers differently once, is not counted) */
   reorgs: number;
 };
+/** Memory of ONE worker process between passes (the loop owns one): how many passes in a row saw a node behind our tip. */
+export type WorkerState = { behindPolls: number };
+export const newWorkerState = (): WorkerState => ({ behindPolls: 0 });
 export type RunOptions = {
   cfg: IndexerConfig; rpc: RpcClient; db: Client;
   /** blocks per batch */
@@ -50,6 +54,10 @@ export type RunOptions = {
   stallRetries?: number;
   /** checked at every batch boundary: once aborted the run returns what it has (a consistent prefix), never mid-batch */
   signal?: AbortSignal;
+  /** shared by the passes of one worker process; without it a node that is behind is never treated as a revert */
+  state?: WorkerState;
+  /** chain 31337 only: consecutive passes with a node behind our tip (same hash at its head) before it counts as evm_revert (default 3) */
+  regressPolls?: number;
 };
 
 export async function runOnce(o: RunOptions): Promise<RunResult> {
@@ -70,7 +78,8 @@ async function pass(o: RunOptions, res: RunResult): Promise<RunResult> {
   const { head: head0, codeDigests } = await verifyChain(rpc, cfg);
   let head = head0;
   const [window, maxReorgs, stallRetries] = [BigInt(o.window ?? 64), o.maxReorgs ?? 8, o.stallRetries ?? 3];
-  let stalls = 0;
+  const regressPolls = o.regressPolls ?? 3;
+  let [stalls, flaps] = [0, 0];
   const ns = await openNamespace(db, cfg, codeDigests);
   res.ns = ns;
   const start = await readCheckpoint(db, ns);
@@ -86,13 +95,32 @@ async function pass(o: RunOptions, res: RunResult): Promise<RunResult> {
     if (cp.height !== null && cp.hash !== null) {
       const tip = await fetchHeader(rpc, cp.height);
       const v = checkLink({ number: cp.height, hash: cp.hash, parentHash: '' }, tip);
-      if (v.kind !== 'linked') {
+      if (v.kind === 'linked') {
+        if (o.state) o.state.behindPolls = 0;
+      } else {
         const why = v.kind === 'head-behind' ? 'head_behind' : 'tip_hash_changed';
+        const behind = v.kind === 'head-behind' ? await classifyBehind(db, rpc, ns, cp.height) : undefined;
+        if (behind?.kind === 'behind') {
+          // A node that is behind (not forked): never repaired, never counted as a reorg, never RESYNC_REQUIRED, however far behind.
+          const polls = o.state === undefined ? 0 : ++o.state.behindPolls;
+          const revert = o.state !== undefined && cfg.chainId === ANVIL_CHAIN_ID && behind.ancestor !== undefined && polls >= regressPolls;
+          if (!revert) return await stop(o, res, 'DEGRADED', 'node_behind', `node head ${behind.nodeHead} is below the stored tip ${cp.height} and its chain agrees with ours: waiting for the node${o.state && cfg.chainId === ANVIL_CHAIN_ID ? ` (${polls}/${regressPolls} polls)` : ''}`, behind.nodeHead);
+          if (res.reorgs >= maxReorgs) return await stop(o, res, 'DEGRADED', 'reorg_storm', `${res.reorgs} reorgs repaired in one run and the node's chain still moves (head_regressed)`, head);
+          (o.state as WorkerState).behindPolls = 0;
+          await rewind(db, ns, { ancestor: behind.ancestor as { height: bigint; hash: string }, oldHeight: cp.height, expectHash: cp.hash, expectRevision: cp.revision, newHash: null, reason: 'head_regressed' });
+          res.reorgs++;
+          res.indexedHeight = behind.ancestor?.height ?? null;
+          res.indexedHash = behind.ancestor?.hash ?? null;
+          head = BigInt(await rpc.call<string>('eth_blockNumber', []));
+          continue;
+        }
+        if (o.state) o.state.behindPolls = 0;
         if (res.reorgs >= maxReorgs) return await stop(o, res, 'DEGRADED', 'reorg_storm', `${res.reorgs} reorgs repaired in one run and the node's chain still moves (${why})`, head);
+        if (flaps > maxReorgs) return await stop(o, res, 'DEGRADED', 'node_flapping', `the node's answer about the stored tip ${cp.height} keeps changing (${flaps} times); nothing repaired`, head);
         const rep = await repairReorg(db, rpc, ns, { height: cp.height, hash: cp.hash, revision: cp.revision }, tip, window);
         if (rep.kind === 'too_deep') return await stop(o, res, 'RESYNC_REQUIRED', 'reorg_too_deep', `stored tip ${cp.height} left the node's chain (${why}) and no common ancestor within ${window} blocks; a resync is required`, head);
-        res.reorgs++;
-        if (rep.kind === 'rewound') { res.indexedHeight = rep.ancestor.number; res.indexedHash = rep.ancestor.hash; }
+        if (rep.kind === 'unchanged') flaps++;
+        else { res.reorgs++; res.indexedHeight = rep.ancestor.number; res.indexedHash = rep.ancestor.hash; }
         head = BigInt(await rpc.call<string>('eth_blockNumber', []));
         continue;
       }

@@ -81,3 +81,4 @@ export async function assertMatchesNode(e: Env, db: TestDb, opts: { atHead?: boo
 
 export const reorgLog = (e: Env, db: TestDb) => e.q(db, 'SELECT revision_after::int AS rev, depth::int AS depth, ancestor_height::text AS ah, old_hash, new_hash FROM indexer.reorg_log ORDER BY revision_after');
 export const orphans = (e: Env, db: TestDb) => e.num(db, 'SELECT count(*) AS n FROM indexer.blocks WHERE NOT canonical');
+export const reorgReasons = async (e: Env, db: TestDb) => (await e.q(db, 'SELECT revision_after::int AS rev, reason, depth::int AS depth, new_hash FROM indexer.reorg_log ORDER BY revision_after'));

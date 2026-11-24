@@ -87,18 +87,22 @@ test('a conflicting duplicate in the database (LQ001) stops the worker: RESYNC_R
   assert.equal((await e.run(w)).errorClass, 'resync_pending');
 });
 
-test('the node reports a head below our stored tip (G4: a one-block reorg is repaired; the missing tip header is then DEGRADED header_missing; healed -> same data, revision 1)', async () => {
+// REPLACED in P6 G4-FIX (R-01). It used to assert that a node without our tip block caused a one-block "reorg" (revision 1,
+// header_missing). A node that does not have our tip block while its other blocks agree with ours is behind, not forked:
+// nothing is repaired, DEGRADED node_behind, and when it has the block again the data is the very same, revision 0.
+test('the node has no block at our stored tip but agrees with us below it (R-01): DEGRADED node_behind, no repair at all; healed -> the same data, revision 0', async () => {
   const { db, w } = await e.fresh();
   const done = await e.run(w);
+  const before = await e.snapshot(db);
   const proxy = await e.proxy();
   proxy.setRule(onBlock(done.indexedHeight as bigint, () => null));
   const res = await e.run(w, { rpc: e.client(proxy.url) });
-  assert.deepEqual([res.status, res.errorClass, res.reorgs], ['DEGRADED', 'header_missing', 1]);
-  assert.deepEqual(await e.sync(db), { status: 'DEGRADED', err: 'header_missing', h: ((done.indexedHeight as bigint) - 1n).toString() }, 'rewound to the last block the node still has');
+  assert.deepEqual([res.status, res.errorClass, res.reorgs], ['DEGRADED', 'node_behind', 0]);
+  assert.deepEqual(await e.sync(db), { status: 'DEGRADED', err: 'node_behind', h: (done.indexedHeight as bigint).toString() }, 'the checkpoint did not move');
   proxy.setRule(null);
   assert.equal((await e.run(w)).caughtUp, true);
-  const ref = (await e.reference)?.snap as Record<string, unknown>;
-  assert.deepEqual(await e.snapshot(db), { ...ref, sync: { ...(ref['sync'] as object), rev: '1' } }, 'the same data as a straight run; only the revision tells that a repair happened');
+  assert.deepEqual(await e.snapshot(db), before);
+  assert.deepEqual(await e.snapshot(db), (await e.reference)?.snap, 'identical to a straight run, revision included');
 });
 
 test('the deployment block hash changes between the config check and the first batch: RESYNC_REQUIRED deployment_hash_changed, nothing written', async () => {

@@ -6,7 +6,8 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setupEnv, type Env } from '../helpers/ingest-env.ts';
-import { assertMatchesNode, ensureHeight, hashAt, head, mine, oracleRound, orphans, reorg, reorgLog, revert, snapshot, tailWithEvents } from '../helpers/reorg-chain.ts';
+import { newWorkerState } from '../../src/ingest/worker.ts';
+import { assertMatchesNode, ensureHeight, hashAt, head, mine, oracleRound, orphans, reorg, reorgLog, reorgReasons, revert, snapshot, tailWithEvents } from '../helpers/reorg-chain.ts';
 
 const W = 64;
 let e: Env;
@@ -51,7 +52,9 @@ for (const depth of [1, 2, W]) {
   });
 }
 
-test('the chain got SHORTER (snapshot/revert): rewind to the fork point, new tip unknown (new_hash NULL), nothing left above', async () => {
+// CHANGED in P6 G4-FIX (R-01): a shorter node chain with the same blocks is a slow node or an evm_revert; on Anvil it is a
+// revert only after regressPolls polls in a row (here 1). The full story (K=3, other chains, real reorgs) is in node-behind.anvil.ts.
+test('the chain got SHORTER (snapshot/revert, regressPolls 1): rewind to the fork point, new tip unknown (new_hash NULL), reason head_regressed, nothing left above', async () => {
   const { db, w } = await e.fresh();
   await e.run(w, {});
   const snap = await snapshot(e);
@@ -60,12 +63,13 @@ test('the chain got SHORTER (snapshot/revert): rewind to the fork point, new tip
   assert.equal((await e.run(w, {})).caughtUp, true);
   await assertMatchesNode(e, db);
   await revert(e, snap);
-  const res = await e.run(w, {});
+  const res = await e.run(w, { state: newWorkerState(), regressPolls: 1 });
   assert.deepEqual([res.status, res.caughtUp], ['SYNCING', true], res.message);
   const m = await assertMatchesNode(e, db);
   assert.equal(m.height, base);
   const last = (await reorgLog(e, db)).at(-1) as Record<string, unknown>;
   assert.deepEqual([last['depth'], last['ah'], last['new_hash']], [3, base.toString(), null]);
+  assert.deepEqual((await reorgReasons(e, db)).map((r) => r['reason']), ['head_regressed']);
 });
 
 test(`a reorg deeper than W=${W} (${W + 1} blocks): RESYNC_REQUIRED, nothing repaired, nothing deleted, later runs refuse`, async () => {
@@ -172,13 +176,14 @@ test('the tip hash differs for ONE request only (a flapping node): nothing is re
   let seen = 0;
   proxy.setRule((r) => (r.method === 'eth_getBlockByNumber' && r.params[0] === tipHex && ++seen === 1 ? { result: (b) => ({ ...(b as object), hash: `0x${'ee'.repeat(32)}` }) } : undefined));
   const res = await e.run(w, { rpc: e.client(proxy.url) });
-  assert.deepEqual([res.status, res.caughtUp, res.reorgs], ['SYNCING', true, 1], res.message);
+  // CHANGED in P6 G4-FIX: reorgs counts REAL reorgs only; the flapping answer is looked at again and counted as nothing (was 1)
+  assert.deepEqual([res.status, res.caughtUp, res.reorgs], ['SYNCING', true, 0], res.message);
   assert.deepEqual(await e.snapshot(db), before, 'the data and the revision did not move');
   assert.equal((await reorgLog(e, db)).length, 0);
   assert.equal(await orphans(e, db), 0);
 });
 
-test('the node\'s chain gets shorter DURING the run (after the config check): the head is read again after the repair, the run ends caught up', async () => {
+test('the node\'s chain gets reverted DURING the run (after the config check; regressPolls 1): the head is read again after the rewind, the run ends caught up', async () => {
   const { db, w } = await e.fresh();
   await e.run(w);
   const snap = await snapshot(e);
@@ -190,7 +195,7 @@ test('the node\'s chain gets shorter DURING the run (after the config check): th
   let fired = false;
   // the first request for the stored tip (the tip check, after verifyChain read the old head) finds the chain already reverted
   proxy.setRule((r) => (r.method === 'eth_getBlockByNumber' && r.params[0] === tipHex && !fired ? { before: async () => { fired = true; await revert(e, snap); } } : undefined));
-  const res = await e.run(w, { rpc: e.client(proxy.url) });
+  const res = await e.run(w, { rpc: e.client(proxy.url), state: newWorkerState(), regressPolls: 1 });
   assert.deepEqual([res.status, res.caughtUp, res.reorgs], ['SYNCING', true, 1], res.message);
   assert.equal((await assertMatchesNode(e, db)).height, base);
 });

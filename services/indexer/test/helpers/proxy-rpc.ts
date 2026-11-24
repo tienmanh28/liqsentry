@@ -60,3 +60,18 @@ export async function startProxy(target: string): Promise<Proxy> {
     close: () => new Promise<void>((ok) => { for (const s of sockets) s.destroy(); server.close(() => ok()); }),
   };
 }
+
+/**
+ * A node that is `lag()` blocks behind `real()`: eth_blockNumber says head - lag, every block above that is "not found"
+ * (null). Every block it does return is the real one, so this is a slow node, not a different chain.
+ * `chainId`: also lie about eth_chainId (to look like another network).
+ */
+export function laggingNode(real: () => bigint, lag: () => bigint, chainId?: bigint): Rule {
+  return (r) => {
+    const top = real() - lag();
+    if (chainId !== undefined && r.method === 'eth_chainId') return { result: () => `0x${chainId.toString(16)}` };
+    if (r.method === 'eth_blockNumber') return { result: () => `0x${top.toString(16)}` };
+    if (r.method === 'eth_getBlockByNumber' && typeof r.params[0] === 'string' && r.params[0].startsWith('0x') && BigInt(r.params[0]) > top) return { result: () => null };
+    return undefined;
+  };
+}
