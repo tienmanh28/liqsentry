@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setupEnv, type Env } from '../helpers/ingest-env.ts';
 import { exitsWithin, runBin, writeManifest, type Child } from '../helpers/child.ts';
-import { assertMatchesNode, head, mine, oracleRound } from '../helpers/reorg-chain.ts';
+import { assertMatchesNode, ensureHeight, head, mine, oracleRound, reorg } from '../helpers/reorg-chain.ts';
 
 let e: Env, manifest: { path: string; cleanup: () => void };
 before(async () => {
@@ -93,4 +93,46 @@ test('bad configuration: exit 2 with a clear message, nothing connected; the sec
     assert.match(c.output(), msg);
     assert.ok(!c.output().includes('s3cr3t-pw'));
   }
+});
+
+type Filter = { fromBlock: string; toBlock: string };
+const spans = (requests: unknown[][]) => requests.map((p) => Number(BigInt((p[0] as Filter).toBlock) - BigInt((p[0] as Filter).fromBlock)) + 1);
+
+test('the tuning variables reach the worker: LIQSENTRY_MAX_RANGE (blocks per batch) and LIQSENTRY_MAX_LOG_RANGE (blocks per eth_getLogs call), seen on the wire through LIQSENTRY_RPC_URL', async () => {
+  for (const [vars, limit] of [[{ LIQSENTRY_MAX_RANGE: '3' }, 3], [{ LIQSENTRY_MAX_RANGE: '12', LIQSENTRY_MAX_LOG_RANGE: '2' }, 2]] as const) {
+    const { db } = await e.fresh();
+    const proxy = await e.proxy();
+    const c = runBin('worker.ts', [], envFor(db.urlFor('indexer_writer'), { ...vars, LIQSENTRY_RPC_URL: proxy.url, LIQSENTRY_MAX_ITERATIONS: '40' }));
+    await until(async () => (await heightOf(db)) === (await head(e)));
+    c.proc.kill('SIGTERM');
+    assert.deepEqual(await exitsWithin(c, 8000), { code: 0, signal: null });
+    const seen = spans(proxy.requests('eth_getLogs'));
+    assert.ok(seen.length > 3, 'it read in pieces');
+    assert.equal(Math.max(...seen), limit, `${JSON.stringify(vars)}: pieces as wide as allowed, none wider`);
+    await assertMatchesNode(e, db);
+  }
+});
+
+test('LIQSENTRY_WINDOW reaches the repair: a reorg deeper than the window (3 > 2) -> RESYNC_REQUIRED reorg_too_deep from the process', async () => {
+  await ensureHeight(e, 12);
+  const { db } = await e.fresh();
+  const url = db.urlFor('indexer_writer');
+  const first = runBin('worker.ts', [], envFor(url, { LIQSENTRY_MAX_ITERATIONS: '1' }));
+  assert.equal((await exitsWithin(first, 30_000)).code, 0, first.output());
+  await reorg(e, 3, 9300n);
+  const c = runBin('worker.ts', [], envFor(url, { LIQSENTRY_MAX_ITERATIONS: '1', LIQSENTRY_WINDOW: '2' }));
+  assert.equal((await exitsWithin(c, 30_000)).code, 0, c.output());
+  const pass = c.lines.find((l) => l['event'] === 'pass');
+  assert.deepEqual([pass?.['status'], pass?.['errorClass']], ['RESYNC_REQUIRED', 'reorg_too_deep']);
+  const same = runBin('worker.ts', [], envFor(url, { LIQSENTRY_MAX_ITERATIONS: '1' }));
+  await exitsWithin(same, 30_000);
+  assert.equal(same.lines.find((l) => l['event'] === 'pass')?.['errorClass'], 'resync_pending', 'the state persists: only the operator tool clears it');
+});
+
+test('an unexpected error inside the loop (the role may not write): a fatal line, exit 1 (not 0, not the usage code 2)', async () => {
+  const { db } = await e.fresh();
+  const c = runBin('worker.ts', [], envFor(db.urlFor('api_reader'), { LIQSENTRY_MAX_ITERATIONS: '1' }));
+  const { code } = await exitsWithin(c, 30_000);
+  assert.equal(code, 1, c.output());
+  assert.ok(c.lines.some((l) => l['event'] === 'fatal'), c.output());
 });

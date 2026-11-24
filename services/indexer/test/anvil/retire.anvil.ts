@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { verifyChain } from '../../src/ingest/config.ts';
+import { REASON, retireAndReopen, RetireError } from '../../src/ingest/retire.ts';
 import { openNamespace, tryLock, unlock } from '../../src/ingest/store.ts';
 import { setupEnv, type Env } from '../helpers/ingest-env.ts';
 import { exitsWithin, runBin, writeManifest } from '../helpers/child.ts';
@@ -97,6 +98,7 @@ test('--no-ingest: the new namespace is empty (checkpoint NULL) and the next wor
   const c = retire(db, ['--confirm', '--no-ingest']);
   assert.deepEqual(await exitsWithin(c, 60_000), { code: 0, signal: null }, c.output());
   assert.ok(!c.lines.some((l) => 'ingest' in l));
+  assert.equal(((await nsRows(db))[0] as { why: string }).why, 'operator_resync', 'no --reason: the default reason is recorded');
   assert.equal(await e.num(db, "SELECT count(*) AS n FROM indexer.blocks b JOIN indexer.namespaces n ON n.id = b.ns WHERE n.status = 'active'"), 0);
   assert.equal(await e.num(db, "SELECT count(*) AS n FROM indexer.sync_state s JOIN indexer.namespaces n ON n.id = s.ns WHERE n.status = 'active' AND s.indexed_height IS NULL"), 1, 'checkpoint NULL: nothing read yet');
   const res = await e.run(w);
@@ -126,4 +128,40 @@ test('the API role cannot retire (no EXECUTE): exit 1, permission denied, nothin
   assert.equal((await exitsWithin(c, 30_000)).code, 1, c.output());
   assert.match(c.output(), /permission denied/i);
   assert.deepEqual(await nsRows(db), before);
+});
+
+/** a namespace row written by the owner (as another deployment / another chain would leave it) */
+const plantNs = (db: Db, chainId: number, status: 'active' | 'staging', tag: string) => e.q(db,
+  `INSERT INTO indexer.namespaces (chain_id, deployment_block, deployment_block_hash, manifest_digest, status) VALUES (${chainId}, 1, '0x${tag.repeat(32)}', '0x${tag.repeat(32)}', '${status}') RETURNING id::int AS id`);
+
+test('retireAndReopen (library): retires EVERY live namespace of THIS chain (active and staging), never another chain\'s, then opens one new active namespace', async () => {
+  const { db, w } = await e.fresh();
+  await e.run(w);
+  const { codeDigests } = await verifyChain(e.client(), e.cfg);
+  const live = ((await nsRows(db))[0] as { id: number }).id;
+  const [staging] = await plantNs(db, e.cfg.chainId, 'staging', 'ab');
+  const [other] = await plantNs(db, e.cfg.chainId + 1, 'active', 'ef');
+  const r = await retireAndReopen(w, e.cfg, codeDigests, 'lib_test');
+  assert.deepEqual(r.retired, [live, (staging as { id: number }).id].sort((a, b) => a - b));
+  const rows = await nsRows(db);
+  const by = (id: number) => rows.find((x) => x['id'] === id);
+  assert.deepEqual([by(live)?.['status'], by((staging as { id: number }).id)?.['status'], by(r.opened)?.['status']], ['retired', 'retired', 'active']);
+  assert.equal(by((other as { id: number }).id)?.['status'], 'active', 'another chain is none of our business');
+  assert.equal(by((other as { id: number }).id)?.['why'], null);
+});
+
+test('retireAndReopen (library): a bad reason is refused BEFORE anything happens (RetireError bad_reason, nothing changed); the chain lock is released after a successful run', async () => {
+  const { db, w } = await e.fresh();
+  await e.run(w);
+  const { codeDigests } = await verifyChain(e.client(), e.cfg);
+  const before = await nsRows(db);
+  for (const bad of ['Bad Reason', '', 'x'.repeat(65), 'a-b', 'ok\nnot']) {
+    await assert.rejects(retireAndReopen(w, e.cfg, codeDigests, bad), (err: unknown) => err instanceof RetireError && err.code === 'bad_reason', JSON.stringify(bad));
+    assert.ok(!REASON.test(bad));
+  }
+  assert.deepEqual(await nsRows(db), before);
+  await retireAndReopen(w, e.cfg, codeDigests, 'fine_reason');
+  const other = await db.asRole('indexer_writer');
+  assert.equal(await tryLock(other, e.cfg.chainId), true, 'the lock is free again: a worker may run');
+  await unlock(other, e.cfg.chainId);
 });

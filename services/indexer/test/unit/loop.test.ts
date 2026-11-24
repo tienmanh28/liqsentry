@@ -4,6 +4,7 @@
  * limited to N passes, and never swallows an unexpected error.
  */
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import { test } from 'node:test';
 import { abortableSleep, runLoop } from '../../src/ingest/loop.ts';
 import type { RunResult, RunStatus } from '../../src/ingest/worker.ts';
@@ -42,10 +43,23 @@ test('every result is reported, with its iteration number (from 1), and the last
 
 test('waiting: the cycle interval after a pass that reached the head, NO wait after a pass that stopped at its batch limit, a growing backoff (capped) after trouble, reset by a good pass', async () => {
   const bad = (st: RunStatus) => res(st, false);
-  const s = script([OK(), res('SYNCING', false), bad('DEGRADED'), bad('LOCK_HELD'), bad('BLOCKED_CONFIG'), bad('RESYNC_REQUIRED'), bad('DEGRADED'), OK(), bad('DEGRADED')]), z = sleeps();
-  await runLoop({ run: s.run, signal: new AbortController().signal, intervalMs: 5000, backoffMs: 100, maxBackoffMs: 450, maxIterations: 9, sleep: z.sleep });
-  // after: OK, not-caught-up, DEGRADED, LOCK_HELD, BLOCKED_CONFIG, RESYNC_REQUIRED, DEGRADED, OK  (the 9th pass is the last: no wait)
-  assert.deepEqual(z.waited, [5000, 0, 100, 200, 400, 450, 450, 5000]);
+  const s = script([OK(), res('SYNCING', false), bad('DEGRADED'), bad('LOCK_HELD'), bad('BLOCKED_CONFIG'), bad('RESYNC_REQUIRED'), bad('DEGRADED'), OK(), bad('DEGRADED'), bad('DEGRADED')]), z = sleeps();
+  await runLoop({ run: s.run, signal: new AbortController().signal, intervalMs: 5000, backoffMs: 100, maxBackoffMs: 450, maxIterations: 10, sleep: z.sleep });
+  // after: OK, not-caught-up, DEGRADED, LOCK_HELD, BLOCKED_CONFIG, RESYNC_REQUIRED, DEGRADED, OK, DEGRADED (backoff starts again
+  // from the base: the good pass reset it)  (the 10th pass is the last: no wait)
+  assert.deepEqual(z.waited, [5000, 0, 100, 200, 400, 450, 450, 5000, 100]);
+});
+
+test('default backoff: 1 s, doubled per bad pass, capped at 30 s', async () => {
+  const s = script([res('DEGRADED', false)]), z = sleeps();
+  await runLoop({ run: s.run, signal: new AbortController().signal, intervalMs: 5, maxIterations: 8, sleep: z.sleep });
+  assert.deepEqual(z.waited, [1000, 2000, 4000, 8000, 16000, 30000, 30000]);
+});
+
+test('maxIterations = 0: not one pass', async () => {
+  const s = script([OK()]);
+  const r = await runLoop({ run: s.run, signal: new AbortController().signal, intervalMs: 1, maxIterations: 0, sleep: sleeps().sleep });
+  assert.deepEqual([r.iterations, r.stopped, s.calls.length], [0, 'max_iterations', 0]);
 });
 
 test('a signal that is already set: no pass at all', async () => {
@@ -92,6 +106,20 @@ test('abortableSleep: waits about the time, returns at once when the signal fire
   const t2 = Date.now();
   await abortableSleep(30_000, done.signal);
   assert.ok(Date.now() - t2 < 200, 'already aborted');
+});
+
+test('abortableSleep leaves nothing behind: no abort listener after it ends by time, no running timer after it ends by the signal', async () => {
+  const ac = new AbortController();
+  await abortableSleep(1, ac.signal);
+  assert.equal(getEventListeners(ac.signal, 'abort').length, 0, 'listener removed when the time is up');
+  const timers = () => process.getActiveResourcesInfo().filter((x) => x === 'Timeout').length;
+  const before = timers();
+  const other = new AbortController();
+  const p = abortableSleep(60_000, other.signal);
+  assert.equal(timers(), before + 1, 'the sleep runs one timer');
+  other.abort();
+  await p;
+  assert.equal(timers(), before, 'the timer is cleared when the signal ends the sleep');
 });
 
 test('the default sleep is the abortable one: a real 60 s interval ends in well under a second on a signal', async () => {
