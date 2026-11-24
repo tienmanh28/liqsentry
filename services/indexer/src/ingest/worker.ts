@@ -112,7 +112,7 @@ async function pass(o: RunOptions, res: RunResult): Promise<RunResult> {
     }
     stalls = 0;
 
-    const logs = await fetchLogs(rpc, cfg, headers);
+    const logs = await fetchLogs(rpc, cfg, headers, o.maxLogRange === undefined ? undefined : BigInt(o.maxLogRange));
     const ids = logs.flatMap((l) => (l.topics.length === 4 && String(l.address).toLowerCase() === cfg.positionManager ? [BigInt(l.topics[3] as string)] : []));
     const { kept, dropped } = decodeLogs(logs, cfg, await knownTokenIds(db, ns, ids));
     const txMeta = await fetchTxMeta(rpc, kept.map((d) => d.log.txHash));

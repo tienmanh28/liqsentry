@@ -9,17 +9,11 @@ import type { Hex } from 'viem';
 import { bloomMayContain } from './bloom.ts';
 import type { IndexerConfig } from './config.ts';
 import { WATCHED_TOPICS, type RpcLog } from './decode.ts';
+import { getLogsSplit } from './get-logs.ts';
+import { IntegrityError } from './integrity-error.ts';
 import type { RpcClient } from './rpc.ts';
 
-/** The node's answer is malformed or contradicts itself. The batch is dropped; nothing is written. */
-export class IntegrityError extends Error {
-  readonly errorClass: string;
-  constructor(errorClass: string, message: string) {
-    super(message);
-    this.name = 'IntegrityError';
-    this.errorClass = errorClass;
-  }
-}
+export { IntegrityError };
 
 export type ChainHeader = { number: bigint; hash: Hex; parentHash: Hex; time: bigint; logsBloom: string };
 export type TxMeta = { hash: string; from: string; to: string | null };
@@ -82,15 +76,13 @@ function wanted(cfg: IndexerConfig, l: RpcLog): boolean {
  * Logs of the blocks in `headers` for the manifest, cross-checked with the receipts and blooms of those headers.
  * Returns the logs in (block, logIndex) order.
  */
-export async function fetchLogs(rpc: RpcClient, cfg: IndexerConfig, headers: readonly ChainHeader[]): Promise<RpcLog[]> {
+export async function fetchLogs(rpc: RpcClient, cfg: IndexerConfig, headers: readonly ChainHeader[], maxLogRange?: bigint): Promise<RpcLog[]> {
   const first = headers[0], last = headers[headers.length - 1];
   if (first === undefined || last === undefined) return [];
   const byHash = new Map(headers.map((h) => [h.hash as string, h]));
   const logs: RpcLog[] = [];
   for (const f of filters(cfg, first.number, last.number)) {
-    const part = await rpc.call<unknown>('eth_getLogs', [f]);
-    if (!Array.isArray(part)) throw new IntegrityError('logs_malformed', 'eth_getLogs did not return an array');
-    logs.push(...(part as RpcLog[]));
+    logs.push(...((await getLogsSplit(rpc, f, first.number, last.number, maxLogRange)) as RpcLog[]));
   }
   const seen = new Set<string>();
   for (const l of logs) {
