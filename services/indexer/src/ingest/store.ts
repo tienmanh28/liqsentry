@@ -117,6 +117,8 @@ export async function writeBatch(c: Client, ns: number, b: Batch): Promise<void>
     for (const k of b.blocks) {
       await c.query('INSERT INTO indexer.blocks (ns, hash, height, parent_hash, block_time) VALUES ($1,$2,$3,$4,$5)', [ns, k.hash, k.height.toString(), k.parentHash, k.time.toString()]);
     }
+    // a block seen again after it was orphaned (the old branch came back) is canonical again; facts were no-ops above
+    await c.query('UPDATE indexer.blocks SET canonical = TRUE WHERE ns = $1 AND hash = ANY($2::text[]) AND NOT canonical', [ns, b.blocks.map((k) => k.hash)]);
     for (const d of b.decoded) {
       const l = d.log;
       await c.query(
@@ -150,9 +152,46 @@ export async function setStatus(c: Client, ns: number, status: string, errorClas
   );
 }
 
-/** Which of these tokenIds already have a ModifyPosition stored (so a later Transfer of theirs belongs to a manifest pool). */
+/** Which of these tokenIds already have a ModifyPosition in a CANONICAL block (so a later Transfer of theirs belongs to a manifest pool). */
 export async function knownTokenIds(c: Client, ns: number, ids: bigint[]): Promise<Set<bigint>> {
   if (ids.length === 0) return new Set();
-  const r = await c.query<{ salt: string }>('SELECT DISTINCT salt FROM indexer.position_mirrors WHERE ns = $1 AND salt = ANY($2::text[])', [ns, ids.map(saltFromTokenId)]);
+  const r = await c.query<{ salt: string }>('SELECT DISTINCT m.salt FROM indexer.position_mirrors m JOIN indexer.blocks b ON b.ns = m.ns AND b.hash = m.block_hash AND b.canonical WHERE m.ns = $1 AND m.salt = ANY($2::text[])', [ns, ids.map(saltFromTokenId)]);
   return new Set(r.rows.map((x) => tokenIdFromSalt(x.salt)));
+}
+
+export type RewindArgs = {
+  /** highest stored block that is still on the node's chain */
+  ancestor: { height: bigint; hash: string };
+  /** the checkpoint the caller based its decision on */
+  oldHeight: bigint;
+  expectHash: string;
+  expectRevision: bigint;
+  /** the node's block at oldHeight when the reorg was seen (null: none, the chain got shorter) */
+  newHash: string | null;
+};
+/**
+ * Everything ONE reorg changes, in ONE transaction: orphan the canonical blocks above the ancestor (flag only, no row
+ * is deleted), write the reorg_log row, move the checkpoint back to the ancestor with dataset_revision + 1 (CAS), and
+ * clear the error state. Any failure rolls all of it back. The caller re-ingests the new branch afterwards.
+ */
+export async function rewind(c: Client, ns: number, a: RewindArgs): Promise<void> {
+  if (a.oldHeight <= a.ancestor.height) throw new Error(`rewind: ancestor ${a.ancestor.height} is not below the checkpoint ${a.oldHeight} (depth < 1)`);
+  await c.query('BEGIN');
+  try {
+    const known = await c.query('SELECT 1 FROM indexer.blocks WHERE ns = $1 AND hash = $2 AND height = $3 AND canonical', [ns, a.ancestor.hash, a.ancestor.height.toString()]);
+    if (known.rowCount !== 1) throw new Error(`rewind: ancestor ${a.ancestor.height} ${a.ancestor.hash} is not a canonical stored block`);
+    await c.query('UPDATE indexer.blocks SET canonical = FALSE WHERE ns = $1 AND canonical AND height > $2', [ns, a.ancestor.height.toString()]);
+    const revision = (a.expectRevision + 1n).toString();
+    await c.query(
+      'INSERT INTO indexer.reorg_log (ns, revision_after, old_hash, new_hash, ancestor_height, ancestor_hash, depth) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+      [ns, revision, a.expectHash, a.newHash, a.ancestor.height.toString(), a.ancestor.hash, (a.oldHeight - a.ancestor.height).toString()],
+    );
+    const cas = await c.query<{ ok: boolean }>('SELECT indexer.cas_checkpoint($1, $2, $3, $4, $5, $6) AS ok', [ns, a.expectHash, a.expectRevision.toString(), a.ancestor.height.toString(), a.ancestor.hash, revision]);
+    if (cas.rows[0]?.ok !== true) throw new CasLost();
+    await c.query("UPDATE indexer.sync_state SET status = 'SYNCING', last_error_class = NULL, updated_at = now() WHERE ns = $1", [ns]);
+    await c.query('COMMIT');
+  } catch (e) {
+    await rollback(c);
+    throw e;
+  }
 }
