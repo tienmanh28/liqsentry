@@ -188,3 +188,17 @@ test('a node whose answer for our tip alternates forever (wrong, right, wrong, .
   assert.ok(calls <= 12, `bounded: ${calls} requests for the tip`);
   assert.deepEqual(untouched(await state(db)), untouched(before));
 });
+
+test('without a worker state there is no streak: even regressPolls 0 never rewinds from "node behind" (a one-shot caller cannot tell a revert from a slow node)', async () => {
+  const { db, w } = await e.fresh();
+  await e.run(w);
+  const real = await head(e);
+  const before = await state(db);
+  const p = await e.proxy();
+  p.setRule(laggingNode(() => real, () => 2n));
+  for (let i = 0; i < 4; i++) {
+    const res = await e.run(w, { rpc: e.client(p.url), regressPolls: 0 });
+    assert.deepEqual([res.status, res.errorClass, res.reorgs], ['DEGRADED', 'node_behind', 0]);
+  }
+  assert.deepEqual(untouched(await state(db)), untouched(before));
+});

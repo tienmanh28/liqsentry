@@ -114,7 +114,6 @@ async function pass(o: RunOptions, res: RunResult): Promise<RunResult> {
           head = BigInt(await rpc.call<string>('eth_blockNumber', []));
           continue;
         }
-        if (o.state) o.state.behindPolls = 0;
         if (res.reorgs >= maxReorgs) return await stop(o, res, 'DEGRADED', 'reorg_storm', `${res.reorgs} reorgs repaired in one run and the node's chain still moves (${why})`, head);
         if (flaps > maxReorgs) return await stop(o, res, 'DEGRADED', 'node_flapping', `the node's answer about the stored tip ${cp.height} keeps changing (${flaps} times); nothing repaired`, head);
         const rep = await repairReorg(db, rpc, ns, { height: cp.height, hash: cp.hash, revision: cp.revision }, tip, window);
