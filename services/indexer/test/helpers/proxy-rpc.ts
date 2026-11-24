@@ -1,13 +1,20 @@
 /**
  * Forwarding JSON-RPC proxy in front of a real node, for fault injection. Every request is forwarded unless the
- * current rule says otherwise: hang (never answers), truncate (answer cut mid-body), status500, or rewrite the
- * node's `result` before it is returned. Rules see the request and can match on method / params.
+ * current rule says otherwise: hang (never answers), truncate (answer cut mid-body), status500, a JSON-RPC error, a
+ * side effect before forwarding, or rewrite the node's `result` before it is returned. Rules see the request and can match on method / params.
  */
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 export type Req = { method: string; params: unknown[] };
-export type Action = { fault: 'hang' | 'truncate' | 'status500' } | { result: (node: unknown) => unknown } | { params: (p: unknown[]) => unknown[] };
+export type Action =
+  | { fault: 'hang' | 'truncate' | 'status500' }
+  | { result: (node: unknown) => unknown }
+  | { params: (p: unknown[]) => unknown[] }
+  /** answer with a JSON-RPC error object instead of asking the node */
+  | { error: { code: number; message: string } }
+  /** run a side effect (awaited), then forward the request unchanged */
+  | { before: () => Promise<void> };
 export type Rule = (r: Req) => Action | undefined;
 export type Proxy = { url: string; setRule: (r: Rule | null) => void; calls: (method: string) => number; requests: (method: string) => unknown[][]; close: () => Promise<void> };
 
@@ -31,6 +38,12 @@ export async function startProxy(target: string): Promise<Proxy> {
       setTimeout(() => res.destroy(), 5);
       return;
     }
+    if (act !== undefined && 'error' in act) {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, error: act.error }));
+      return;
+    }
+    if (act !== undefined && 'before' in act) await act.before();
     const params = act !== undefined && 'params' in act ? act.params(body.params) : body.params;
     const upstream = (await (await fetch(target, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, params }) })).json()) as { result?: unknown };
     if (act !== undefined && 'result' in act) upstream.result = act.result(upstream.result);

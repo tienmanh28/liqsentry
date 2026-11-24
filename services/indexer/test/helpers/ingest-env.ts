@@ -18,7 +18,7 @@ import { startProxy, type Proxy } from './proxy-rpc.ts';
 
 export const FACTS = ['pool_inits', 'swaps', 'liquidity_changes', 'donations', 'nft_transfers', 'position_mirrors', 'oracle_rounds'];
 export const TABLES = ['blocks', 'raw_logs', 'tx_meta', ...FACTS];
-export type RunOpts = { rpc?: RpcClient; cfg?: IndexerConfig; maxRange?: number; maxBatches?: number };
+export type RunOpts = { rpc?: RpcClient; cfg?: IndexerConfig; maxRange?: number; maxBatches?: number; window?: number; maxLogRange?: number; maxReorgs?: number; stallRetries?: number };
 
 export type Env = Awaited<ReturnType<typeof setupEnv>>;
 export async function setupEnv(fromPort: number) {
@@ -49,7 +49,9 @@ export async function setupEnv(fromPort: number) {
       return p;
     },
     run: (w: Client, o: RunOpts = {}): Promise<RunResult> =>
-      runOnce({ cfg: o.cfg ?? cfg, rpc: o.rpc ?? env.client(), db: w, ...(o.maxRange === undefined ? {} : { maxRange: o.maxRange }), ...(o.maxBatches === undefined ? {} : { maxBatches: o.maxBatches }) }),
+      runOnce({ cfg: o.cfg ?? cfg, rpc: o.rpc ?? env.client(), db: w, ...(o.maxRange === undefined ? {} : { maxRange: o.maxRange }), ...(o.maxBatches === undefined ? {} : { maxBatches: o.maxBatches }),
+        ...(o.window === undefined ? {} : { window: o.window }), ...(o.maxLogRange === undefined ? {} : { maxLogRange: o.maxLogRange }),
+        ...(o.maxReorgs === undefined ? {} : { maxReorgs: o.maxReorgs }), ...(o.stallRetries === undefined ? {} : { stallRetries: o.stallRetries }) }),
     /** Identical data <=> identical snapshot: row counts + content digest per table, and the checkpoint. */
     async snapshot(db: TestDb) {
       const out: Record<string, unknown> = {};

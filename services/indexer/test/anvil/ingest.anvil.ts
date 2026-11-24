@@ -1,8 +1,8 @@
 /**
  * P6 G3-C: forward ingest on the REAL web devstack (own Anvil, chain 31337) into REAL PostgreSQL (indexer_writer).
  * The manifest lists pool A and the TradeGuard pool but NOT pool B, so B's logs must never reach the database.
- * Faults come from a forwarding proxy in front of the node. `anvil_reorg` is always called with exactly ONE
- * replacement transaction (an empty one can rebuild the same block). More fault cases: ingest-faults.anvil.ts.
+ * Faults come from a forwarding proxy in front of the node. Reorgs (anvil_reorg, always with exactly ONE replacement
+ * transaction) are in reorg.anvil.ts. More fault cases: ingest-faults.anvil.ts.
  */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -139,32 +139,39 @@ test('wrong config: BLOCKED_CONFIG and nothing is written (wrong deployment hash
   }
 });
 
-test('parentHash mismatch stops safely: RESYNC_REQUIRED, earlier batches kept, nothing repaired, later runs refuse (inside a batch and at a batch boundary)', async () => {
+test('parentHash mismatch with an unchanged tip (a node contradicting itself): DEGRADED parent_hash_mismatch after the retries, earlier batches kept; once the node is consistent the run continues to the same data (inside a batch and at a batch boundary)', async () => {
   for (const [offset, expectedTip] of [[8n, e.dep + 4n], [5n, e.dep + 4n]] as const) {
     const { db, w } = await e.fresh();
     const proxy = await e.proxy();
     const bad = `0x${(e.dep + offset).toString(16)}`;
     proxy.setRule((r) => (r.method === 'eth_getBlockByNumber' && r.params[0] === bad ? { result: (b) => ({ ...(b as object), parentHash: `0x${'cd'.repeat(32)}` }) } : undefined));
     const res = await e.run(w, { rpc: e.client(proxy.url), maxRange: 5 });
-    assert.deepEqual([res.status, res.errorClass], ['RESYNC_REQUIRED', 'parent_hash_mismatch'], `offset ${offset}`);
+    assert.deepEqual([res.status, res.errorClass, res.reorgs], ['DEGRADED', 'parent_hash_mismatch', 0], `offset ${offset}`);
     assert.equal(res.indexedHeight, expectedTip, 'the first batch is committed, the poisoned one is not');
-    const before = await e.snapshot(db);
-    assert.deepEqual(await e.sync(db), { status: 'RESYNC_REQUIRED', err: 'parent_hash_mismatch', h: expectedTip.toString() });
+    assert.deepEqual(await e.sync(db), { status: 'DEGRADED', err: 'parent_hash_mismatch', h: expectedTip.toString() });
+    assert.equal(proxy.requests('eth_getBlockByNumber').filter((p) => p[0] === bad).length, 4, 'asked 1 + stallRetries(3) times, then gave up');
     proxy.setRule(null);
     const again = await e.run(w, { rpc: e.client(proxy.url), maxRange: 5 });
-    assert.deepEqual([again.status, again.errorClass, again.batches], ['RESYNC_REQUIRED', 'resync_pending', 0]);
-    assert.deepEqual(await e.snapshot(db), before);
+    assert.deepEqual([again.status, again.caughtUp], ['SYNCING', true], 'no resync: the next run just continues');
+    assert.deepEqual(await e.snapshot(db), (await e.reference)?.snap);
   }
 });
 
-test('a real anvil_reorg (exactly 1 replacement tx) of the stored tip is detected: RESYNC_REQUIRED, checkpoint untouched (runs last: it rewrites the chain)', async () => {
+test('a node that contradicts itself only ONCE per batch never stops the run (the stall counter restarts after every good batch)', async () => {
   const { db, w } = await e.fresh();
-  await e.run(w);
-  const before = await e.snapshot(db);
-  const { alice, bob } = e.stack.node.accounts;
-  await e.stack.node.client.request({ method: 'anvil_reorg', params: [1, [[{ from: alice, to: bob, value: '0x1b58' }, 0]]] } as never);
-  const res = await e.run(w);
-  assert.deepEqual([res.status, res.errorClass], ['RESYNC_REQUIRED', 'tip_hash_changed']);
-  assert.deepEqual(await e.snapshot(db), before);
-  assert.equal((await e.sync(db))?.['status'], 'RESYNC_REQUIRED');
+  const proxy = await e.proxy();
+  const lied = new Set<string>();
+  let wantLies = 0;
+  // maxRange 5: the third header of every batch lies on its first request only; more batches than stallRetries
+  proxy.setRule((r) => {
+    if (r.method !== 'eth_getBlockByNumber' || typeof r.params[0] !== 'string') return undefined;
+    const n = BigInt(r.params[0]);
+    if (n < e.dep || (n - e.dep) % 5n !== 2n || lied.has(r.params[0])) return undefined;
+    lied.add(r.params[0]); wantLies++;
+    return { result: (b) => ({ ...(b as object), parentHash: `0x${'cd'.repeat(32)}` }) };
+  });
+  const res = await e.run(w, { rpc: e.client(proxy.url), maxRange: 5 });
+  assert.deepEqual([res.status, res.caughtUp, res.errorClass], ['SYNCING', true, undefined]);
+  assert.ok(wantLies > 4, `lied in ${wantLies} batches (more than stallRetries)`);
+  assert.deepEqual(await e.snapshot(db), (await e.reference)?.snap);
 });

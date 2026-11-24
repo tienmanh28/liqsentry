@@ -1,20 +1,24 @@
 /**
- * Forward-only ingest. ONE runOnce = one pass from the stored checkpoint to the node's head, in batches of at most
- * `maxRange` blocks, each batch committed atomically by the store. Safe-stop rules (G3; repair is G4):
+ * ONE runOnce = one pass from the stored checkpoint to the node's head, in batches of at most `maxRange` blocks, each
+ * batch committed atomically by the store. Before every batch the stored tip is checked against the node. Rules:
  *  - another worker holds the chain lock         -> LOCK_HELD, nothing touched;
  *  - config / manifest does not match the node   -> BLOCKED_CONFIG, nothing written;
- *  - RPC lost (after the client's retries), a malformed or self-contradicting answer, an undecodable log
- *                                                -> DEGRADED, checkpoint stays where it was;
- *  - the node's chain no longer extends what we stored (parentHash / tip hash mismatch, head behind us), or the
- *    database refuses a conflicting duplicate     -> RESYNC_REQUIRED, nothing repaired, later runs refuse to continue.
+ *  - RPC lost (after the client's retries), a malformed or self-contradicting answer, an undecodable log, a lost
+ *    checkpoint race (cas_lost), a node that will not make up its mind (parent_hash_mismatch, reorg_storm)
+ *                                                -> DEGRADED, checkpoint stays where it was, the next run retries;
+ *  - the stored tip left the node's chain         -> repaired (reorg.ts: rewind to the common ancestor, one
+ *    transaction) when the fork is at most `window` blocks deep; deeper, or the database refuses a conflicting
+ *    duplicate                                    -> RESYNC_REQUIRED, nothing repaired, later runs refuse until the
+ *    namespace is retired (src/bin/retire-namespace.ts).
  */
 import type { Client } from 'pg';
 import { checkLink } from '../sync/chain-link.ts';
+import { repairReorg } from './reorg.ts';
 import { fetchHeader, fetchHeaders, fetchLogs, fetchTxMeta, IntegrityError } from './chain-fetch.ts';
 import { ConfigError, verifyChain, type IndexerConfig } from './config.ts';
 import { DecodeError, decodeLogs } from './decode.ts';
 import { RpcError, type RpcClient } from './rpc.ts';
-import { StoreConflict, knownTokenIds, openNamespace, readCheckpoint, setStatus, tryLock, unlock, writeBatch } from './store.ts';
+import { CasLost, StoreConflict, knownTokenIds, openNamespace, readCheckpoint, setStatus, tryLock, unlock, writeBatch } from './store.ts';
 
 export type RunStatus = 'SYNCING' | 'DEGRADED' | 'RESYNC_REQUIRED' | 'BLOCKED_CONFIG' | 'LOCK_HELD';
 export type RunResult = {
@@ -29,11 +33,25 @@ export type RunResult = {
   batches: number;
   logsKept: number;
   logsDropped: number;
+  /** reorgs repaired in this run */
+  reorgs: number;
 };
-export type RunOptions = { cfg: IndexerConfig; rpc: RpcClient; db: Client; maxRange?: number; maxBatches?: number };
+export type RunOptions = {
+  cfg: IndexerConfig; rpc: RpcClient; db: Client;
+  /** blocks per batch */
+  maxRange?: number; maxBatches?: number;
+  /** reorg window W: the deepest reorg that is repaired (default 64) */
+  window?: number;
+  /** largest block span of one eth_getLogs call; wider batches are split in half (default: unlimited) */
+  maxLogRange?: number;
+  /** reorgs repaired inside one run before it gives up as DEGRADED 'reorg_storm' (default 8) */
+  maxReorgs?: number;
+  /** consecutive "next block does not extend the stored tip" answers tolerated before DEGRADED (default 3) */
+  stallRetries?: number;
+};
 
 export async function runOnce(o: RunOptions): Promise<RunResult> {
-  const res: RunResult = { status: 'SYNCING', caughtUp: false, ns: null, indexedHeight: null, indexedHash: null, batches: 0, logsKept: 0, logsDropped: 0 };
+  const res: RunResult = { status: 'SYNCING', caughtUp: false, ns: null, indexedHeight: null, indexedHash: null, batches: 0, logsKept: 0, logsDropped: 0, reorgs: 0 };
   if (!(await tryLock(o.db, o.cfg.chainId))) return { ...res, status: 'LOCK_HELD' };
   try {
     return await pass(o, res);
@@ -47,13 +65,16 @@ export async function runOnce(o: RunOptions): Promise<RunResult> {
 async function pass(o: RunOptions, res: RunResult): Promise<RunResult> {
   const { cfg, rpc, db } = o;
   const maxRange = BigInt(o.maxRange ?? 500);
-  const { head, codeDigests } = await verifyChain(rpc, cfg);
+  const { head: head0, codeDigests } = await verifyChain(rpc, cfg);
+  let head = head0;
+  const [window, maxReorgs, stallRetries] = [BigInt(o.window ?? 64), o.maxReorgs ?? 8, o.stallRetries ?? 3];
+  let stalls = 0;
   const ns = await openNamespace(db, cfg, codeDigests);
   res.ns = ns;
   const start = await readCheckpoint(db, ns);
   res.indexedHeight = start.height;
   res.indexedHash = start.hash;
-  if (start.status === 'RESYNC_REQUIRED') return { ...res, status: 'RESYNC_REQUIRED', errorClass: 'resync_pending', message: 'a previous run asked for a resync; repair is not part of this worker' };
+  if (start.status === 'RESYNC_REQUIRED') return { ...res, status: 'RESYNC_REQUIRED', errorClass: 'resync_pending', message: 'a previous run asked for a resync: retire the namespace (retire-namespace --confirm) to start a new one' };
 
   for (;;) {
     const cp = await readCheckpoint(db, ns);
@@ -64,7 +85,13 @@ async function pass(o: RunOptions, res: RunResult): Promise<RunResult> {
       const v = checkLink({ number: cp.height, hash: cp.hash, parentHash: '' }, tip);
       if (v.kind !== 'linked') {
         const why = v.kind === 'head-behind' ? 'head_behind' : 'tip_hash_changed';
-        return await stop(o, res, 'RESYNC_REQUIRED', why, `stored tip ${cp.height} is no longer on the node's chain (${why}); a resync is required`, head);
+        if (res.reorgs >= maxReorgs) return await stop(o, res, 'DEGRADED', 'reorg_storm', `${res.reorgs} reorgs repaired in one run and the node's chain still moves (${why})`, head);
+        const rep = await repairReorg(db, rpc, ns, { height: cp.height, hash: cp.hash, revision: cp.revision }, tip, window);
+        if (rep.kind === 'too_deep') return await stop(o, res, 'RESYNC_REQUIRED', 'reorg_too_deep', `stored tip ${cp.height} left the node's chain (${why}) and no common ancestor within ${window} blocks; a resync is required`, head);
+        res.reorgs++;
+        if (rep.kind === 'rewound') { res.indexedHeight = rep.ancestor.number; res.indexedHash = rep.ancestor.hash; }
+        head = BigInt(await rpc.call<string>('eth_blockNumber', []));
+        continue;
       }
     }
     if (from > head) return { ...res, caughtUp: true };
@@ -74,12 +101,16 @@ async function pass(o: RunOptions, res: RunResult): Promise<RunResult> {
     const headers = await fetchHeaders(rpc, from, to);
     const first = headers[0];
     if (first === undefined) throw new IntegrityError('header_missing', `no headers for ${from}..${to}`);
-    if (cp.hash !== null && first.parentHash !== cp.hash) return await stop(o, res, 'RESYNC_REQUIRED', 'parent_hash_mismatch', `block ${first.number} does not extend the stored tip ${cp.hash}`, head);
     if (cp.hash === null && first.hash !== cfg.deploymentBlockHash) return await stop(o, res, 'RESYNC_REQUIRED', 'deployment_hash_changed', 'deployment block hash changed under us', head);
-    for (let i = 1; i < headers.length; i++) {
-      const [prev, cur] = [headers[i - 1], headers[i]];
-      if (prev === undefined || cur === undefined || cur.parentHash !== prev.hash) return await stop(o, res, 'RESYNC_REQUIRED', 'parent_hash_mismatch', `block ${cur?.number} does not extend block ${prev?.number}`, head);
+    // The tip was just confirmed, yet the next block does not extend it (or the batch is not a chain): a node that
+    // contradicts itself. Ask again a few times (a real reorg shows up as a changed tip next iteration), then give up.
+    const broken = (cp.hash !== null && first.parentHash !== cp.hash ? `block ${first.number} does not extend the stored tip ${cp.hash}` : undefined)
+      ?? headers.slice(1).map((cur, i) => (cur.parentHash !== (headers[i] as typeof cur).hash ? `block ${cur.number} does not extend block ${cur.number - 1n}` : undefined)).find((m) => m !== undefined);
+    if (broken !== undefined) {
+      if (++stalls > stallRetries) return await stop(o, res, 'DEGRADED', 'parent_hash_mismatch', broken, head);
+      continue;
     }
+    stalls = 0;
 
     const logs = await fetchLogs(rpc, cfg, headers);
     const ids = logs.flatMap((l) => (l.topics.length === 4 && String(l.address).toLowerCase() === cfg.positionManager ? [BigInt(l.topics[3] as string)] : []));
@@ -103,10 +134,11 @@ async function stop(o: RunOptions, res: RunResult, status: RunStatus, errorClass
   return { ...res, status, errorClass, message };
 }
 
-/** Failure mapping. The checkpoint is never touched here. CasLost and anything unexpected are rethrown (no class). */
+/** Failure mapping. The checkpoint is never touched here. Anything unexpected is rethrown (no class). */
 async function fail(o: RunOptions, res: RunResult, e: unknown): Promise<RunResult> {
   const msg = (e as Error).message;
   if (e instanceof ConfigError) return { ...res, status: 'BLOCKED_CONFIG', errorClass: e.code, message: msg };
+  if (e instanceof CasLost) return await stop(o, res, 'DEGRADED', 'cas_lost', msg);
   if (e instanceof StoreConflict) return await stop(o, res, 'RESYNC_REQUIRED', 'lq001_conflict', msg);
   const errorClass = e instanceof RpcError ? (e.kind === 'unavailable' ? 'rpc_unavailable' : 'rpc_error') : e instanceof IntegrityError ? e.errorClass : e instanceof DecodeError ? 'decode_error' : undefined;
   if (errorClass === undefined) throw e;

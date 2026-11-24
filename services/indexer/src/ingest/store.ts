@@ -5,6 +5,7 @@
  */
 import type { Client } from 'pg';
 import { ConfigError, type IndexerConfig } from './config.ts';
+import type { Header } from '../sync/chain-link.ts';
 import type { Decoded } from './decode.ts';
 import { saltFromTokenId, tokenIdFromSalt } from './token-id.ts';
 
@@ -157,6 +158,12 @@ export async function knownTokenIds(c: Client, ns: number, ids: bigint[]): Promi
   if (ids.length === 0) return new Set();
   const r = await c.query<{ salt: string }>('SELECT DISTINCT m.salt FROM indexer.position_mirrors m JOIN indexer.blocks b ON b.ns = m.ns AND b.hash = m.block_hash AND b.canonical WHERE m.ns = $1 AND m.salt = ANY($2::text[])', [ns, ids.map(saltFromTokenId)]);
   return new Set(r.rows.map((x) => tokenIdFromSalt(x.salt)));
+}
+
+/** The canonical blocks from..to (heights that are not stored are simply absent), for the common-ancestor walk. */
+export async function readCanonicalHeaders(c: Client, ns: number, from: bigint, to: bigint): Promise<Map<bigint, Header>> {
+  const r = await c.query<{ height: string; hash: string; parent_hash: string }>('SELECT height::text, hash, parent_hash FROM indexer.blocks WHERE ns = $1 AND canonical AND height BETWEEN $2 AND $3', [ns, from.toString(), to.toString()]);
+  return new Map(r.rows.map((x) => [BigInt(x.height), { number: BigInt(x.height), hash: x.hash, parentHash: x.parent_hash }]));
 }
 
 export type RewindArgs = {
