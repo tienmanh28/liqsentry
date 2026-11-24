@@ -4,11 +4,22 @@
  * DEFAULT_RETRIES times with growing waits, then reported as RpcError('unavailable'). A JSON-RPC error
  * object is deterministic (bad method/params): never retried. The worker maps "unavailable" to DEGRADED
  * and leaves the checkpoint where it is.
+ *
+ * A RATE LIMIT (HTTP 429, or an error body that says so) is a separate case (G4-R-02): the node is fine but asks us to
+ * slow down, so we wait (Retry-After honoured, capped at 30 s, else 1 s doubling) and ask again, at most
+ * DEFAULT_RATE_LIMIT_RETRIES times, then raise RpcError('rate_limited'). Never split a range because of it.
  */
 export const DEFAULT_TIMEOUT_MS = 10_000;
 export const DEFAULT_RETRIES = 5;
+export const DEFAULT_RATE_LIMIT_RETRIES = 4;
+export const MAX_RETRY_AFTER_MS = 30_000;
 
-export type RpcErrorKind = 'unavailable' | 'rpc';
+export type RpcErrorKind = 'unavailable' | 'rpc' | 'rate_limited';
+
+/** Providers word it differently (code 429 / -32005 / -32000 / -32016 / -32097); match the code or the wording, never "range limit". */
+const RATE_WORDS = /rate[ _-]?limit|too many requests|throttl|request rate|request count exceeded|rate exceeded/i;
+export const isRateLimitBody = (code: number | undefined, message: string): boolean => code === 429 || RATE_WORDS.test(message);
+export const isRateLimitError = (e: unknown): boolean => e instanceof RpcError && (e.kind === 'rate_limited' || (e.kind === 'rpc' && isRateLimitBody(e.code, e.message)));
 export class RpcError extends Error {
   readonly kind: RpcErrorKind;
   readonly code: number | undefined;
@@ -24,19 +35,33 @@ export type RpcOptions = {
   url: string;
   timeoutMs?: number;
   retries?: number;
+  /** extra tries after a rate limit (default DEFAULT_RATE_LIMIT_RETRIES); 0 = one request */
+  rateLimitRetries?: number;
   /** wait before retry number `attempt` (0-based); default 200 ms * 2^attempt, capped at 5 s */
   backoffMs?: (attempt: number) => number;
   sleep?: (ms: number) => Promise<void>;
 };
 
 const defaultBackoff = (attempt: number) => Math.min(200 * 2 ** attempt, 5_000);
+/** wait before rate-limit retry number `attempt` (0-based): 1 s, 2 s, 4 s, ... capped at MAX_RETRY_AFTER_MS */
+const limitBackoff = (attempt: number) => Math.min(1_000 * 2 ** attempt, MAX_RETRY_AFTER_MS);
+/** Retry-After: whole seconds or an HTTP date; anything else (garbage, negative, past) is ignored */
+export function parseRetryAfter(v: string | null, now = Date.now()): number | undefined {
+  if (v === null) return undefined;
+  const t = v.trim();
+  if (/^\d+$/.test(t)) return Math.min(Number(t) * 1000, MAX_RETRY_AFTER_MS);
+  const at = Date.parse(t);
+  return Number.isNaN(at) || at <= now ? undefined : Math.min(at - now, MAX_RETRY_AFTER_MS);
+}
 const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 type Transient = { transient: string };
+type Limited = { limited: string; retryAfterMs: number | undefined };
 
 export class RpcClient {
   readonly url: string;
   private readonly timeoutMs: number;
   private readonly retries: number;
+  private readonly rateLimitRetries: number;
   private readonly backoff: (attempt: number) => number;
   private readonly sleep: (ms: number) => Promise<void>;
   private nextId = 1;
@@ -45,22 +70,30 @@ export class RpcClient {
     this.url = o.url;
     this.timeoutMs = o.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.retries = o.retries ?? DEFAULT_RETRIES;
+    this.rateLimitRetries = o.rateLimitRetries ?? DEFAULT_RATE_LIMIT_RETRIES;
     this.backoff = o.backoffMs ?? defaultBackoff;
     this.sleep = o.sleep ?? realSleep;
   }
 
   async call<T>(method: string, params: unknown[]): Promise<T> {
-    let last = 'no attempt';
-    for (let attempt = 0; attempt <= this.retries; attempt++) {
-      if (attempt > 0) await this.sleep(this.backoff(attempt - 1));
+    let [outages, limits, last] = [0, 0, 'no attempt'];
+    for (;;) {
       const r = await this.once<T>(method, params);
-      if (!('transient' in r)) return r.value;
-      last = r.transient;
+      if ('value' in r) return r.value;
+      if ('limited' in r) {
+        if (limits >= this.rateLimitRetries) throw new RpcError('rate_limited', `${method}: rate limited after ${limits + 1} tries (${r.limited})`);
+        await this.sleep(Math.min(Math.max(limitBackoff(limits), r.retryAfterMs ?? 0), MAX_RETRY_AFTER_MS));
+        limits++;
+      } else {
+        last = r.transient;
+        if (outages >= this.retries) throw new RpcError('unavailable', `${method}: RPC unavailable after ${outages + 1} tries (${last})`);
+        await this.sleep(this.backoff(outages));
+        outages++;
+      }
     }
-    throw new RpcError('unavailable', `${method}: RPC unavailable after ${this.retries + 1} tries (${last})`);
   }
 
-  private async once<T>(method: string, params: unknown[]): Promise<{ value: T } | Transient> {
+  private async once<T>(method: string, params: unknown[]): Promise<{ value: T } | Transient | Limited> {
     try {
       const res = await fetch(this.url, {
         method: 'POST',
@@ -68,9 +101,11 @@ export class RpcClient {
         body: JSON.stringify({ jsonrpc: '2.0', id: this.nextId++, method, params }),
         signal: AbortSignal.timeout(this.timeoutMs),
       });
-      if (res.status === 429 || res.status >= 500) return { transient: `HTTP ${res.status}` };
+      if (res.status === 429) return { limited: 'HTTP 429', retryAfterMs: parseRetryAfter(res.headers.get('retry-after')) };
+      if (res.status >= 500) return { transient: `HTTP ${res.status}` };
       if (!res.ok) throw new RpcError('rpc', `${method}: HTTP ${res.status}`);
       const body = (await res.json()) as { result?: T; error?: { code?: number; message?: string } };
+      if (body.error !== undefined && isRateLimitBody(body.error.code, body.error.message ?? '')) return { limited: `${body.error.code ?? ''} ${body.error.message ?? ''}`.trim(), retryAfterMs: undefined };
       if (body.error !== undefined) throw new RpcError('rpc', `${method}: ${body.error.message ?? 'error'}`, body.error.code);
       if (!('result' in body)) return { transient: 'response without result' };
       return { value: body.result as T };

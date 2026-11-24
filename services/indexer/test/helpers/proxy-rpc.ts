@@ -9,6 +9,8 @@ import type { AddressInfo } from 'node:net';
 export type Req = { method: string; params: unknown[] };
 export type Action =
   | { fault: 'hang' | 'truncate' | 'status500' }
+  /** answer with this HTTP status (and headers) and no JSON-RPC body, e.g. 429 + Retry-After */
+  | { http: { status: number; headers?: Record<string, string> } }
   | { result: (node: unknown) => unknown }
   | { params: (p: unknown[]) => unknown[] }
   /** answer with a JSON-RPC error object instead of asking the node */
@@ -36,6 +38,11 @@ export async function startProxy(target: string): Promise<Proxy> {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.write('{"jsonrpc":"2.0","id":' + JSON.stringify(body.id) + ',"result":[{"blo');
       setTimeout(() => res.destroy(), 5);
+      return;
+    }
+    if (act !== undefined && 'http' in act) {
+      res.writeHead(act.http.status, act.http.headers ?? {});
+      res.end('slow down');
       return;
     }
     if (act !== undefined && 'error' in act) {

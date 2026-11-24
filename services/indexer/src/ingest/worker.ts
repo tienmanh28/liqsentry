@@ -170,7 +170,7 @@ async function fail(o: RunOptions, res: RunResult, e: unknown): Promise<RunResul
   if (e instanceof ConfigError) return { ...res, status: 'BLOCKED_CONFIG', errorClass: e.code, message: msg };
   if (e instanceof CasLost) return await stop(o, res, 'DEGRADED', 'cas_lost', msg);
   if (e instanceof StoreConflict) return await stop(o, res, 'RESYNC_REQUIRED', 'lq001_conflict', msg);
-  const errorClass = e instanceof RpcError ? (e.kind === 'unavailable' ? 'rpc_unavailable' : 'rpc_error') : e instanceof IntegrityError ? e.errorClass : e instanceof DecodeError ? 'decode_error' : undefined;
+  const errorClass = e instanceof RpcError ? (e.kind === 'unavailable' ? 'rpc_unavailable' : e.kind === 'rate_limited' ? 'rpc_rate_limited' : 'rpc_error') : e instanceof IntegrityError ? e.errorClass : e instanceof DecodeError ? 'decode_error' : undefined;
   if (errorClass === undefined) throw e;
   if (res.ns !== null) await setStatus(o.db, res.ns, 'DEGRADED', errorClass);
   return { ...res, status: 'DEGRADED', errorClass, message: msg };

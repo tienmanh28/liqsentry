@@ -5,6 +5,7 @@
  *   LIQSENTRY_MANIFEST       path of the deployment manifest JSON           (required)
  *   LIQSENTRY_RPC_URL        overrides the manifest's rpcUrl                (optional)
  *   LIQSENTRY_CHAIN_ID       default 31337
+ *   LIQSENTRY_RATE_LIMIT_RETRIES  extra tries after "rate limited" (HTTP 429 etc.), default 4, 0..20
  */
 import { readFileSync } from 'node:fs';
 import { Client } from 'pg';
@@ -34,7 +35,8 @@ export async function openTools(env: Env = process.env): Promise<Tools> {
     throw new UsageError(`LIQSENTRY_MANIFEST: cannot read a JSON file (${(e as Error).name})`);
   }
   const cfg = parseManifest(raw, { expectedChainId: intEnv(env, 'LIQSENTRY_CHAIN_ID', 31337, 1, 2 ** 31 - 1) as number });
-  const rpc = new RpcClient({ url: env['LIQSENTRY_RPC_URL'] ?? cfg.rpcUrl });
+  const rateLimitRetries = intEnv(env, 'LIQSENTRY_RATE_LIMIT_RETRIES', undefined, 0, 20);
+  const rpc = new RpcClient({ url: env['LIQSENTRY_RPC_URL'] ?? cfg.rpcUrl, ...(rateLimitRetries === undefined ? {} : { rateLimitRetries }) });
   const db = new Client({ connectionString: databaseUrl, application_name: 'liqsentry-indexer' });
   await db.connect().catch((e: Error) => { throw new UsageError(`database: cannot connect (${e.name})`); });
   return { cfg, rpc, db };

@@ -2,14 +2,16 @@
  * One eth_getLogs filter over a block range, split in half whenever the node refuses it for being too wide (range
  * limit) or too rich (too many results). The halves are disjoint and adjacent, so the union is the whole range: nothing
  * twice, nothing lost. A refusal at a span of ONE block, or any error that is not about size, is not our business to
- * work around and is rethrown (the worker reports it as rpc_error).
+ * work around and is rethrown (the worker reports it as rpc_error). A RATE LIMIT is not about size at all (G4-R-02): splitting
+ * would multiply the requests against a node that says "slow down", so it is rethrown at once (RpcClient already waited
+ * and retried; the worker reports rpc_rate_limited).
  */
 import { IntegrityError } from './integrity-error.ts';
-import { RpcError, type RpcClient } from './rpc.ts';
+import { isRateLimitError, RpcError, type RpcClient } from './rpc.ts';
 
 /** Providers word this differently (code -32005 / -32602 / -32000); match the code or the wording. */
 const SIZE_WORDS = /range|too many|more than|exceed|limit|too large|too big|response size/i;
-export const isSizeRefusal = (e: unknown): boolean => e instanceof RpcError && e.kind === 'rpc' && (e.code === -32005 || SIZE_WORDS.test(e.message));
+export const isSizeRefusal = (e: unknown): boolean => e instanceof RpcError && e.kind === 'rpc' && !isRateLimitError(e) && (e.code === -32005 || SIZE_WORDS.test(e.message));
 
 type RangeFilter = { fromBlock: string; toBlock: string };
 
