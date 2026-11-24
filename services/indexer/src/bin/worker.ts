@@ -1,0 +1,42 @@
+/**
+ * The indexer worker process: runs the loop until SIGTERM / SIGINT, then finishes the batch in hand (batches are
+ * atomic, the checkpoint is where the last committed batch left it) and exits 0. An unexpected error exits 1.
+ * One JSON line per pass on stdout (no secrets in it). Configuration: see env.ts, plus optional
+ *   LIQSENTRY_INTERVAL_MS (2000) LIQSENTRY_MAX_RANGE (500) LIQSENTRY_MAX_LOG_RANGE (unlimited) LIQSENTRY_WINDOW (64)
+ *   LIQSENTRY_MAX_ITERATIONS (unlimited; for tests)
+ */
+import { runLoop } from '../ingest/loop.ts';
+import { runOnce } from '../ingest/worker.ts';
+import { intEnv, openTools, UsageError } from './env.ts';
+
+const out = (o: Record<string, unknown>): void => {
+  process.stdout.write(`${JSON.stringify({ ts: new Date().toISOString(), ...o }, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))}\n`);
+};
+
+async function main(): Promise<number> {
+  const env = process.env;
+  const [intervalMs, maxRange, maxLogRange, window, maxIterations] = [
+    intEnv(env, 'LIQSENTRY_INTERVAL_MS', 2000, 0, 3_600_000) as number, intEnv(env, 'LIQSENTRY_MAX_RANGE', undefined, 1, 100_000), intEnv(env, 'LIQSENTRY_MAX_LOG_RANGE', undefined, 1, 100_000),
+    intEnv(env, 'LIQSENTRY_WINDOW', undefined, 1, 10_000), intEnv(env, 'LIQSENTRY_MAX_ITERATIONS', undefined, 1, 1_000_000_000),
+  ];
+  const { cfg, rpc, db } = await openTools(env);
+  const ac = new AbortController();
+  for (const sig of ['SIGTERM', 'SIGINT'] as const) process.once(sig, () => { out({ event: 'signal', signal: sig }); ac.abort(); });
+  out({ event: 'start', chainId: cfg.chainId });
+  try {
+    const r = await runLoop({
+      signal: ac.signal, intervalMs, ...(maxIterations === undefined ? {} : { maxIterations }),
+      run: (signal) => runOnce({ cfg, rpc, db, signal, ...(maxRange === undefined ? {} : { maxRange }), ...(maxLogRange === undefined ? {} : { maxLogRange }), ...(window === undefined ? {} : { window }) }),
+      onResult: (x, i) => out({ event: 'pass', i, status: x.status, errorClass: x.errorClass, caughtUp: x.caughtUp, indexedHeight: x.indexedHeight, batches: x.batches, reorgs: x.reorgs }),
+    });
+    out({ event: 'stop', reason: r.stopped, iterations: r.iterations });
+    return 0;
+  } finally {
+    await db.end().catch(() => undefined);
+  }
+}
+
+main().then((code) => process.exit(code), (e: Error) => {
+  out({ event: 'fatal', error: e.name, message: e.message });
+  process.exit(e instanceof UsageError ? 2 : 1);
+});

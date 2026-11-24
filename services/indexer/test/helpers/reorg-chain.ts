@@ -61,11 +61,11 @@ export const revert = async (e: Env, id: Hex): Promise<void> => { assert.equal(a
  * oracle logs of that range - no more (an orphan), no less, none twice.
  */
 export async function assertMatchesNode(e: Env, db: TestDb, opts: { atHead?: boolean } = {}): Promise<{ height: bigint; revision: bigint }> {
-  const sync = (await e.q(db, 'SELECT indexed_height::text AS h, indexed_hash AS hash, dataset_revision::text AS rev FROM indexer.sync_state'))[0] as { h: string; hash: string; rev: string };
+  const sync = (await e.q(db, "SELECT indexed_height::text AS h, indexed_hash AS hash, dataset_revision::text AS rev FROM indexer.sync_state WHERE ns = (SELECT id FROM indexer.namespaces WHERE status = 'active')"))[0] as { h: string; hash: string; rev: string };
   const cp = BigInt(sync.h);
   const nodeHead = await head(e);
   if (opts.atHead !== false) assert.equal(cp, nodeHead, 'the checkpoint is at the node head');
-  const canon = await e.q(db, 'SELECT height::text AS h, hash FROM indexer.blocks WHERE canonical ORDER BY height');
+  const canon = await e.q(db, "SELECT height::text AS h, hash FROM indexer.blocks WHERE canonical AND ns = (SELECT id FROM indexer.namespaces WHERE status = 'active') ORDER BY height");
   assert.equal(canon.length, Number(cp - e.dep) + 1, 'one canonical block per height, none missing');
   for (const [i, r] of canon.entries()) {
     assert.equal(r['h'], (e.dep + BigInt(i)).toString());

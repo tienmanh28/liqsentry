@@ -20,6 +20,8 @@ export type TestDb = {
   config: ClientConfig;
   owner: Client;
   asRole: (role: AppRole) => Promise<Client>;
+  /** connection URL for a child process (holds the throwaway password: never print it) */
+  urlFor: (role: AppRole) => string;
   drop: () => Promise<void>;
 };
 
@@ -44,6 +46,7 @@ export async function createDb(pg: PgServer, admin: Client, opts: { migrate?: bo
       open.push(c);
       return c;
     },
+    urlFor: (role) => `postgres://${role}:${encodeURIComponent(password)}@${String(config.host)}:${String(config.port)}/${name}`,
     drop: async () => {
       await Promise.all(open.map((c) => c.end().catch(() => undefined)));
       await admin.query(`DROP DATABASE IF EXISTS ${escapeIdentifier(name)} WITH (FORCE)`);

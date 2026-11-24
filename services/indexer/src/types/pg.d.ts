@@ -11,6 +11,7 @@ declare module 'pg' {
     command: string;
   }
   export interface ClientConfig {
+    connectionString?: string;
     host?: string;
     port?: number;
     user?: string;

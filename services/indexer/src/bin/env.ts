@@ -1,0 +1,41 @@
+/**
+ * Process configuration of the two command-line tools, from environment variables only (never a .env file read by
+ * us, never printed: the database URL holds the password). Local Anvil first: chain 31337 unless told otherwise.
+ *   LIQSENTRY_DATABASE_URL   postgres://indexer_writer:...@host:port/db   (required)
+ *   LIQSENTRY_MANIFEST       path of the deployment manifest JSON           (required)
+ *   LIQSENTRY_RPC_URL        overrides the manifest's rpcUrl                (optional)
+ *   LIQSENTRY_CHAIN_ID       default 31337
+ */
+import { readFileSync } from 'node:fs';
+import { Client } from 'pg';
+import { parseManifest, type IndexerConfig } from '../ingest/config.ts';
+import { RpcClient } from '../ingest/rpc.ts';
+
+export class UsageError extends Error {}
+type Env = Record<string, string | undefined>;
+
+const need = (env: Env, name: string): string => env[name] ?? ((): never => { throw new UsageError(`${name} is required`); })();
+export function intEnv(env: Env, name: string, dflt: number | undefined, min: number, max: number): number | undefined {
+  const v = env[name];
+  if (v === undefined || v === '') return dflt;
+  const n = Number(v);
+  if (!/^[0-9]+$/.test(v) || n < min || n > max) throw new UsageError(`${name}: integer in [${min}, ${max}] expected`);
+  return n;
+}
+
+export type Tools = { cfg: IndexerConfig; rpc: RpcClient; db: Client };
+export async function openTools(env: Env = process.env): Promise<Tools> {
+  const databaseUrl = need(env, 'LIQSENTRY_DATABASE_URL');
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(need(env, 'LIQSENTRY_MANIFEST'), 'utf8'));
+  } catch (e) {
+    if (e instanceof UsageError) throw e;
+    throw new UsageError(`LIQSENTRY_MANIFEST: cannot read a JSON file (${(e as Error).name})`);
+  }
+  const cfg = parseManifest(raw, { expectedChainId: intEnv(env, 'LIQSENTRY_CHAIN_ID', 31337, 1, 2 ** 31 - 1) as number });
+  const rpc = new RpcClient({ url: env['LIQSENTRY_RPC_URL'] ?? cfg.rpcUrl });
+  const db = new Client({ connectionString: databaseUrl, application_name: 'liqsentry-indexer' });
+  await db.connect().catch((e: Error) => { throw new UsageError(`database: cannot connect (${e.name})`); });
+  return { cfg, rpc, db };
+}
