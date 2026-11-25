@@ -1,4 +1,4 @@
-# @liqsentry/indexer (P6, Gate 5: reorg, worker loop, retire, read-only API)
+# @liqsentry/indexer (P6, Gate 6: reorg, worker loop, retire, read-only API, Security Lab)
 
 Read-model indexer for LiqSentry. It reads Uniswap v4 PoolManager, PositionManager and
 MockOracle events into PostgreSQL 17, and is reorg-safe (block hash + parentHash, window W).
@@ -14,6 +14,7 @@ src/db/      migration runner (schema_migrations, SHA-256 checksums, one transac
 src/sync/    pure reorg primitives (checkLink, findCommonAncestor)
 src/types/   minimal hand-written typings for `pg` (no @types/pg, Owner QĐ-2)
 scripts/     gen-event-abi.ts — regenerates src/chain/event-abi.generated.ts
+lab/         Security Lab (Gate 6): scenarios, evidence schema, the only sender (anvil-send.ts), CLI
 test/unit/   pure tests (no node, no DB)
 test/anvil/  spikes on an OWN Anvil (chain 31337, node-unlocked dev accounts)
 db/migrations/ NNNN_name.sql, forward-only, no BEGIN/COMMIT inside (runner wraps each file)
@@ -142,6 +143,47 @@ curl -s "$BASE/v1/pools?chainId=31337&deploymentId=d-0123abcd&limit=10"
 curl -s "$BASE/v1/pools/<poolId>/swaps?chainId=31337&deploymentId=d-0123abcd&fromTime=2026-11-25T00:00:00Z&toTime=2026-11-26T00:00:00Z"
 curl -s "$BASE/v1/positions?chainId=31337&deploymentId=d-0123abcd&owner=<0x address>"
 ```
+
+## Security Lab (Gate 6) — RUNBOOK for the Owner
+
+What it is: 11 scenarios (L01-L11) that drive the TradeGuard pool with REAL UniversalRouter / PositionManager
+transactions on its OWN Anvil and write one evidence JSON with, per check, `expected` (written in the scenario)
+versus `actual` (read from the chain). Every verdict is a **TEST verdict on one local fixture** (mock oracle, one
+pool, small liquidity). It is not a safety proof, not an MEV-proof claim, and says nothing about a real oracle or network.
+
+```bash
+script/local/p6_lab_run.sh                 # all 11 scenarios (about 10 s after the Foundry artifacts exist)
+script/local/p6_lab_run.sh --only L02,L07  # some scenarios
+script/local/p6_lab_run.sh --out DIR       # evidence dir (inside the repo only if git-ignored)
+```
+
+- Needs `anvil` and `forge` in PATH and built artifacts in `../../out` (`script/ci/staged_build.sh`). No Docker, no database.
+- Starts its own Anvil on 127.0.0.1, chain 31337, on the first free port from `P6_LAB_PORT` (default 8945); never reuses or
+  kills another node; stops only its own (also on error and Ctrl+C). Dev accounts are node-unlocked: no key, no `.env`.
+- **Exit code**: `0` every scenario PASS | `1` at least one FAIL (the table prints `expected …, actual …` for each failed check) |
+  `2` the Lab could not run (bad argument, no Anvil, output dir inside the repo and not git-ignored).
+- **Evidence**: `out-p6-lab/latest.json` and `evidence-<time>.json` (git-ignored; never commit them). Schema
+  `liqsentry.lab.evidence/1`: `meta` (commit, `+uncommitted` if the tree is dirty, command, tools, config, times),
+  `summary`, `scenarios[]` with `checks[] {name, expected, actual, ok}`, `measurements`, `receipts` (tx hashes shortened,
+  never 64 hex), `limits` and a `disclaimer`. Two runs are equal except `meta` times / rpc port / blocks.
+
+| ID | What it checks (expected) |
+|----|---------------------------|
+| L01 | oracle = pool price: sell and buy succeed at 1000 pips (10 bps) |
+| L02 | oracle 5% above pool: selling WETH reverts `WorseningSwapBlocked` with the pool and oracle prices; nothing moves; buying is allowed |
+| L03 | oracle exactly 3600 s old: swap succeeds; 3601 s: `StaleOraclePrice` (sell and buy) |
+| L04 | improving swap beyond M is allowed and pays 1000 pips (ADR-0003) |
+| L05 | the router slippage limit still reverts (`V4TooLittleReceived`) through the guarded pool |
+| L06 | fee tier by deviation: 0 and 50 bps -> 1000; 51 and ~120 bps -> 3000. The 6000 tier is unreachable while M = 200 |
+| L07 | boundary M = 200 bps, both sides: last price within M allowed at 3000; one unit more blocked |
+| L08 | stale oracle or deviation blocks swaps but LP collect / decrease / burn still succeed |
+| L09 | TH-024: a same-direction front-run moves the victim to 3000; the back-run (improving) pays 1000 |
+| L10 | TH-049: one allowed improving swap crosses the oracle and ends beyond M on the other side (accepted limit) |
+| L11 | ADV-P4-02b: pushing the pool past M blocks sellers until an improving buy restores it; the push costs the attacker on this fixture |
+
+L09-L11 document KNOWN LIMITS of the guard. Numbers printed there come from this fixture only; the numbers cited in
+`limits` (ADV-P4-02b/02c, ~19 bps) are quoted from earlier Owner-reviewed records and are NOT re-measured by the Lab.
+Not covered: several swaps in one UniversalRouter transaction (R2-L1/L2), a real oracle, real liquidity, sepolia.
 
 ## Database (schema `indexer`)
 
