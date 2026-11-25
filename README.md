@@ -111,6 +111,31 @@ restarted: run the devstack again and reload). No key, mnemonic or signer exists
 tests: the browser E2E (`npm run e2e`) injects a test EIP-1193 provider that forwards to Anvil's
 node-unlocked accounts.
 
+### `/activity` and `/lab` (P6 Gate 7)
+
+Two read-only pages next to the trading UI. They never sign or send anything.
+
+- **`/activity`** reads the indexer read API (GET only): swaps, liquidity changes and positions, 20 rows per page with
+  keyset paging, and a sync badge that says how fresh the data is (synced, catching up, node behind, node unstable,
+  outdated, needs resync, unknown). Unknown lag is shown as "unavailable", never as 0. A wrong-shaped answer, a lost
+  connection or a 429/503 shows a notice with a retry button; it never shows an empty list in place of an error.
+- **`/lab`** shows the 11 Security Lab scenarios (L01-L11): expected versus actual and a **TEST** PASS/FAIL per
+  scenario, the scope of validity (one local fixture, mock oracle, M = 200 bps) and the known limits (TH-024, TH-049,
+  ADV-P4-02b). It reads one sanitized snapshot, `apps/web/public/lab-snapshot.json`; it needs no API and no chain.
+  It is a test report, not a safety proof, and raw mUSDC measurements are never shown as USD.
+- Easy/Expert and VI/EN change only the amount of detail and the language, never the requests, the warnings or the checks.
+- The pages are addressed by path (`/activity`, `/lab`) through the History API; no router library.
+- **API address:** `VITE_LIQSENTRY_API_URL`, default `http://127.0.0.1:8787` (the address the API binds to by default).
+  The API allows one browser origin through `LIQSENTRY_API_ORIGIN` (default `http://127.0.0.1:5173`); the web app runs on
+  `5317` (dev) and `5318` (preview), so start the API with `LIQSENTRY_API_ORIGIN=http://127.0.0.1:5317` for a local session.
+- **Refresh the Lab snapshot** (the page is only as new as this file): on a clean checkout run
+  `script/local/p6_lab_run.sh`, then `node apps/web/scripts/lab-snapshot.ts out-p6-lab/latest.json`
+  and commit `apps/web/public/lab-snapshot.json`. The tool drops the command line, rpc port, accounts and receipt hashes.
+- **Tests without Docker:** `npm run e2e` runs `/activity` and `/lab` against a small `node:http` fake API on `127.0.0.1:8787`
+  (port must be free) that serves the real response shapes. The indexer contract test
+  (`services/indexer/test/db/web-contract.pg.ts`, `npm run test:pg` in `services/indexer`) checks that the real API
+  answers of all 12 routes pass the web schemas and match the web fixtures.
+
 **Operating rule — every devstack rebuild:** in MetaMask (Vietnamese UI) open Cài đặt → Công cụ
 dành cho nhà lập trình → "Xóa dữ liệu hoạt động và số nonce" (clear activity and nonce data). A
 fresh Anvil restarts account nonces at 0 while the wallet remembers the old ones, so without the
