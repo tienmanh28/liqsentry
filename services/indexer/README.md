@@ -1,11 +1,10 @@
-# @liqsentry/indexer (P6, Gate 4: reorg, worker loop, retire)
+# @liqsentry/indexer (P6, Gate 5: reorg, worker loop, retire, read-only API)
 
 Read-model indexer for LiqSentry. It reads Uniswap v4 PoolManager, PositionManager and
 MockOracle events into PostgreSQL 17, and is reorg-safe (block hash + parentHash, window W).
 Normative design lives in `LIQSENTRY_MASTER_SPEC.md` and the P6 plan, not here.
 
-Gate 2 adds the PostgreSQL schema, a hand-written migration runner and the DB roles. There is no
-ingest loop or API yet (Gate 3+).
+Gate 2 added the PostgreSQL schema, a hand-written migration runner and the DB roles; Gates 3-4 the ingest worker; Gate 5 the read-only API.
 
 ## Layout
 
@@ -85,6 +84,64 @@ A reorg never deletes: the blocks above the common ancestor are flagged `canonic
 
 Reorg fuzz (seeded, prints the seed and the operation log on failure): `FUZZ_SEED` (20261125), `FUZZ_SEQUENCES` (8), `FUZZ_STEPS` (14), file `test/anvil/reorg-fuzz.anvil.ts`.
 It includes a slow node and a chain that gets shorter, and checks that `reorg_log` rows / `dataset_revision` equal the REAL reorgs (a slow node adds none).
+
+## Read-only API (`src/bin/api.ts`)
+
+A separate process from the worker. It uses only `pg` and `node:http`, connects as `api_reader` (SELECT on the `v_*` views, EXECUTE on one pure function),
+never calls an RPC node and holds no key. Every request reads from ONE `REPEATABLE READ READ ONLY` snapshot. Local / Anvil only.
+
+Configuration is environment variables only; no `.env` file is read or created by the repo:
+
+| variable | meaning |
+|---|---|
+| `LIQSENTRY_API_DATABASE_URL` | `postgres://api_reader:...@127.0.0.1:port/db` (required) |
+| `LIQSENTRY_CHAIN_ID` | default 31337 |
+| `LIQSENTRY_API_HOST`, `LIQSENTRY_API_PORT` | default `127.0.0.1`, 8787 (0 = any free port; the `start` log line prints it) |
+| `LIQSENTRY_API_ORIGIN` | the one browser origin CORS allows, default `http://127.0.0.1:5173` |
+| `LIQSENTRY_API_CONFIRMATIONS`, `LIQSENTRY_WINDOW` | use the worker's values (default 0 and 64) |
+| `LIQSENTRY_API_STALE_AFTER_S` | a worker silent for longer is `STALE` (60) |
+| `LIQSENTRY_API_RATE_PER_MIN`, `LIQSENTRY_API_BURST` | per-client token bucket, per TCP peer (60, 10); `X-Forwarded-For` is ignored |
+| `LIQSENTRY_API_POOL_SIZE`, `LIQSENTRY_API_STATEMENT_TIMEOUT_MS` | 5 connections, 3000 ms |
+
+Setting up the two roles (once, by the Owner, OUTSIDE the repo; migrations create them NOLOGIN with no password). Pick the passwords yourself, keep them in your
+shell or a password manager, never in a file of this repo:
+
+```bash
+psql "$ADMIN_URL" -c "ALTER ROLE indexer_writer LOGIN PASSWORD '<writer password>'" -c "ALTER ROLE api_reader LOGIN PASSWORD '<reader password>'"
+export LIQSENTRY_DATABASE_URL='postgres://indexer_writer:<writer password>@127.0.0.1:5432/<db>'      # worker
+export LIQSENTRY_API_DATABASE_URL='postgres://api_reader:<reader password>@127.0.0.1:5432/<db>'     # api
+node src/bin/worker.ts &            # fills the database
+node src/bin/api.ts                 # SIGINT/SIGTERM: stops accepting, finishes requests in flight (2 s), exit 0
+```
+
+Routes (all `GET`; anything else is 405 with `Allow: GET`). Data routes need `chainId` and `deploymentId` (`d-` + 8 hex; read it from `/v1/sync`):
+
+| route | extra query |
+|---|---|
+| `/v1/health`, `/v1/sync` | none (no scope needed) |
+| `/v1/pools` | `limit`, `cursor` |
+| `/v1/pools/:poolId`, `/v1/pools/:poolId/guard` | none |
+| `/v1/pools/:poolId/swaps` | `fromTime`, `toTime` (ISO 8601 with zone, block time, inclusive, at most 31 days), `limit`, `cursor` |
+| `/v1/pools/:poolId/liquidity` | `limit`, `cursor` |
+| `/v1/positions` | `owner` (required), `limit`, `cursor` |
+| `/v1/positions/:tokenId`, `/v1/positions/:tokenId/history` | `limit`, `cursor` (history only) |
+| `/v1/activity` | `address`, `role` (`eventSender`, `txFrom`, `owner`, `locker`), `limit`, `cursor` |
+| `/v1/tx/:txHash` | none |
+
+Every body has `meta` (chain, deployment, as-of block, dataset revision, sync status and lag, methodology). Pages: `limit` default 25, max 100; `page.nextCursor` is an opaque
+keyset cursor bound to the route, the filters and the dataset revision. After a reorg (revision change) an old cursor gets 409 `STALE_CURSOR`; use it on another route or filter and it
+gets 400 `CURSOR_SCOPE_MISMATCH`. The cursor is NOT signed (Owner decision QĐ-3): it carries no authority, only a position.
+A worker that is behind or down is shown in `meta`, never hidden: lag is never reported as 0, and "not found" is only answered when the index is complete (otherwise 503 `INDEX_INCOMPLETE`).
+A dead or slow database gives 503 `NOT_READY` without hanging. Errors have a fixed shape `{error:{code,message,requestId,retryable,details?},meta}`; no SQL, path or stack ever appears in them.
+
+```bash
+BASE=http://127.0.0.1:8787
+curl -s "$BASE/v1/health"
+curl -s "$BASE/v1/sync"                                  # -> meta.deploymentId
+curl -s "$BASE/v1/pools?chainId=31337&deploymentId=d-0123abcd&limit=10"
+curl -s "$BASE/v1/pools/<poolId>/swaps?chainId=31337&deploymentId=d-0123abcd&fromTime=2026-11-25T00:00:00Z&toTime=2026-11-26T00:00:00Z"
+curl -s "$BASE/v1/positions?chainId=31337&deploymentId=d-0123abcd&owner=<0x address>"
+```
 
 ## Database (schema `indexer`)
 
