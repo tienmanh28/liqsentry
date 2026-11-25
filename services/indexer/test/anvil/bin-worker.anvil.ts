@@ -174,3 +174,19 @@ test('bad new variables: LIQSENTRY_NODE_BEHIND_POLLS 0 and LIQSENTRY_RATE_LIMIT_
     assert.match(c.output(), /LIQSENTRY_(NODE_BEHIND_POLLS|RATE_LIMIT_RETRIES): integer/);
   }
 });
+
+test('G4F-R-01d: SIGTERM while the worker waits out a rate limit (Retry-After 30 s): exit 0 within 5 s, no error line, nothing written', async () => {
+  const { db } = await e.fresh();
+  const p = await e.proxy();
+  p.setRule(() => ({ http: { status: 429, headers: { 'retry-after': '30' } } }));
+  const c = runBin('worker.ts', [], envFor(db.urlFor('indexer_writer'), { LIQSENTRY_RPC_URL: p.url }));
+  await c.waitFor((l) => l['event'] === 'start');
+  await until(async () => p.calls('eth_chainId') + p.calls('eth_blockNumber') >= 1);
+  const t0 = Date.now();
+  c.proc.kill('SIGTERM');
+  assert.deepEqual(await exitsWithin(c, 5000), { code: 0, signal: null });
+  assert.ok(Date.now() - t0 < 5000);
+  assert.ok(c.lines.some((l) => l['event'] === 'stop' && l['reason'] === 'signal'), c.output());
+  assert.ok(!c.lines.some((l) => l['event'] === 'fatal'));
+  assert.equal(await e.num(db, 'SELECT count(*) AS n FROM indexer.blocks'), 0);
+});

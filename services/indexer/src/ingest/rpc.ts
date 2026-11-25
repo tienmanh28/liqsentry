@@ -9,12 +9,15 @@
  * slow down, so we wait (Retry-After honoured, capped at 30 s, else 1 s doubling) and ask again, at most
  * DEFAULT_RATE_LIMIT_RETRIES times, then raise RpcError('rate_limited'). Never split a range because of it.
  */
+import { abortableSleep } from './loop.ts';
+
 export const DEFAULT_TIMEOUT_MS = 10_000;
 export const DEFAULT_RETRIES = 5;
 export const DEFAULT_RATE_LIMIT_RETRIES = 4;
 export const MAX_RETRY_AFTER_MS = 30_000;
 
-export type RpcErrorKind = 'unavailable' | 'rpc' | 'rate_limited';
+/** 'aborted': the caller's signal fired (worker shutdown) while we were asking or waiting; not a node failure. */
+export type RpcErrorKind = 'unavailable' | 'rpc' | 'rate_limited' | 'aborted';
 
 /**
  * Providers word it differently (code 429 / -32005 / -32000 / -32007 / -32016 / -32097), and many send HTTP 200 with an
@@ -47,6 +50,8 @@ export type RpcOptions = {
   /** wait before retry number `attempt` (0-based); default 200 ms * 2^attempt, capped at 5 s */
   backoffMs?: (attempt: number) => number;
   sleep?: (ms: number) => Promise<void>;
+  /** shutdown: stops every wait and every request at once; the call then ends with RpcError('aborted') */
+  signal?: AbortSignal;
 };
 
 const defaultBackoff = (attempt: number) => Math.min(200 * 2 ** attempt, 5_000);
@@ -60,7 +65,6 @@ export function parseRetryAfter(v: string | null, now = Date.now()): number | un
   const at = Date.parse(t);
   return Number.isNaN(at) || at <= now ? undefined : Math.min(at - now, MAX_RETRY_AFTER_MS);
 }
-const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 type Transient = { transient: string };
 type Limited = { limited: string; retryAfterMs: number | undefined };
 
@@ -71,6 +75,7 @@ export class RpcClient {
   private readonly rateLimitRetries: number;
   private readonly backoff: (attempt: number) => number;
   private readonly sleep: (ms: number) => Promise<void>;
+  private readonly signal: AbortSignal | undefined;
   private nextId = 1;
 
   constructor(o: RpcOptions) {
@@ -79,7 +84,8 @@ export class RpcClient {
     this.retries = o.retries ?? DEFAULT_RETRIES;
     this.rateLimitRetries = o.rateLimitRetries ?? DEFAULT_RATE_LIMIT_RETRIES;
     this.backoff = o.backoffMs ?? defaultBackoff;
-    this.sleep = o.sleep ?? realSleep;
+    this.signal = o.signal;
+    this.sleep = o.sleep ?? ((ms) => abortableSleep(ms, o.signal ?? new AbortController().signal));
   }
 
   async call<T>(method: string, params: unknown[]): Promise<T> {
@@ -87,6 +93,7 @@ export class RpcClient {
     for (;;) {
       const r = await this.once<T>(method, params);
       if ('value' in r) return r.value;
+      this.checkAborted(method); // a failed try after the signal fired is the shutdown, not an outage: the waits and fetches above end at once
       if ('limited' in r) {
         if (limits >= this.rateLimitRetries) throw new RpcError('rate_limited', `${method}: rate limited after ${limits + 1} tries (${r.limited})`);
         await this.sleep(Math.max(limitBackoff(limits), r.retryAfterMs ?? 0)); // both parts are already capped at MAX_RETRY_AFTER_MS
@@ -100,13 +107,17 @@ export class RpcClient {
     }
   }
 
+  private checkAborted(method: string): void {
+    if (this.signal?.aborted) throw new RpcError('aborted', `${method}: stopped (shutdown)`);
+  }
+
   private async once<T>(method: string, params: unknown[]): Promise<{ value: T } | Transient | Limited> {
     try {
       const res = await fetch(this.url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: this.nextId++, method, params }),
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: this.signal === undefined ? AbortSignal.timeout(this.timeoutMs) : AbortSignal.any([AbortSignal.timeout(this.timeoutMs), this.signal]),
       });
       if (res.status === 429) return { limited: 'HTTP 429', retryAfterMs: parseRetryAfter(res.headers.get('retry-after')) };
       if (res.status >= 500) return { transient: `HTTP ${res.status}` };

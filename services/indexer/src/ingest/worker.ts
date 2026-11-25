@@ -173,6 +173,7 @@ function endStreak(o: RunOptions, errorClass: string): void {
 /** Failure mapping. The checkpoint is never touched here. Anything unexpected is rethrown (no class). */
 async function fail(o: RunOptions, res: RunResult, e: unknown): Promise<RunResult> {
   const msg = (e as Error).message;
+  if (e instanceof RpcError && e.kind === 'aborted') return res; // shutdown while waiting for the node: not an error, nothing written
   if (e instanceof ConfigError) { endStreak(o, e.code); return { ...res, status: 'BLOCKED_CONFIG', errorClass: e.code, message: msg }; }
   if (e instanceof CasLost) return await stop(o, res, 'DEGRADED', 'cas_lost', msg);
   if (e instanceof StoreConflict) return await stop(o, res, 'RESYNC_REQUIRED', 'lq001_conflict', msg);

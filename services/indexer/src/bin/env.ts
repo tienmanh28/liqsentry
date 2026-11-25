@@ -25,7 +25,7 @@ export function intEnv(env: Env, name: string, dflt: number | undefined, min: nu
 }
 
 export type Tools = { cfg: IndexerConfig; rpc: RpcClient; db: Client };
-export async function openTools(env: Env = process.env): Promise<Tools> {
+export async function openTools(env: Env = process.env, signal?: AbortSignal): Promise<Tools> {
   const databaseUrl = need(env, 'LIQSENTRY_DATABASE_URL');
   let raw: unknown;
   try {
@@ -36,7 +36,7 @@ export async function openTools(env: Env = process.env): Promise<Tools> {
   }
   const cfg = parseManifest(raw, { expectedChainId: intEnv(env, 'LIQSENTRY_CHAIN_ID', 31337, 1, 2 ** 31 - 1) as number });
   const rateLimitRetries = intEnv(env, 'LIQSENTRY_RATE_LIMIT_RETRIES', undefined, 0, 20);
-  const rpc = new RpcClient({ url: env['LIQSENTRY_RPC_URL'] ?? cfg.rpcUrl, ...(rateLimitRetries === undefined ? {} : { rateLimitRetries }) });
+  const rpc = new RpcClient({ url: env['LIQSENTRY_RPC_URL'] ?? cfg.rpcUrl, ...(signal === undefined ? {} : { signal }), ...(rateLimitRetries === undefined ? {} : { rateLimitRetries }) });
   const db = new Client({ connectionString: databaseUrl, application_name: 'liqsentry-indexer' });
   await db.connect().catch((e: Error) => { throw new UsageError(`database: cannot connect (${e.name})`); });
   return { cfg, rpc, db };

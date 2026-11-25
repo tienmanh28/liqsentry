@@ -22,9 +22,9 @@ async function main(): Promise<number> {
     intEnv(env, 'LIQSENTRY_WINDOW', undefined, 1, 10_000), intEnv(env, 'LIQSENTRY_MAX_ITERATIONS', undefined, 1, 1_000_000_000),
     intEnv(env, 'LIQSENTRY_NODE_BEHIND_POLLS', undefined, 1, 1_000),
   ];
-  const { cfg, rpc, db } = await openTools(env);
-  const state = newWorkerState();
   const ac = new AbortController();
+  const { cfg, rpc, db } = await openTools(env, ac.signal);
+  const state = newWorkerState();
   for (const sig of ['SIGTERM', 'SIGINT'] as const) process.once(sig, () => { out({ event: 'signal', signal: sig }); ac.abort(); });
   out({ event: 'start', chainId: cfg.chainId });
   try {
