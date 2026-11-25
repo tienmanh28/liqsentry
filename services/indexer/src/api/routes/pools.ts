@@ -2,6 +2,7 @@
 import { ApiError } from '../errors.ts';
 import type { Row, Snapshot } from '../db.ts';
 import { KEY, Params, blockOf, keyset, missing, num, placeOf, str, type Ctx, type Reply } from './common.ts';
+import { parseWindow } from '../validate.ts';
 
 const POOL_FROM = `(SELECT p.pool_id, p.currency0, p.currency1, p.fee, p.tick_spacing, p.hooks, p.oracle, p.max_dev_bps, p.max_age_s, p.hooked,
        i.height, i.tx_index, i.log_index, i.block_hash, i.block_time, i.tx_hash
@@ -58,9 +59,15 @@ export async function poolDetail(c: Ctx): Promise<Reply> {
 export async function poolSwaps(c: Ctx): Promise<Reply> {
   const poolId = c.p['poolId'] as string;
   await findPool(c.s, poolId);
+  const from = c.q['fromTime'] as number | undefined;
+  const to = c.q['toTime'] as number | undefined;
+  parseWindow(from, to);
   const p = new Params();
+  const where = [`x.pool_id = ${p.add(poolId)}`];
+  if (from !== undefined) where.push(`x.block_time >= ${p.add(from, '::bigint')}`);
+  if (to !== undefined) where.push(`x.block_time <= ${p.add(to, '::bigint')}`);
   const { rows, page } = await keyset(c, {
-    route: 'pools.swaps', filters: { poolId }, p, where: [`x.pool_id = ${p.add(poolId)}`],
+    route: 'pools.swaps', filters: { poolId, fromTime: from, toTime: to }, p, where,
     select: `${KEY}, x.event_sender, x.tx_from, x.amount0::text AS amount0, x.amount1::text AS amount1, x.sqrt_price_x96::text AS sqrt_price_x96, x.tick, x.liquidity::text AS liquidity, x.fee`,
     from: '(SELECT f.*, m.from_addr AS tx_from FROM indexer.v_swaps f LEFT JOIN indexer.v_tx_meta m ON m.tx_hash = f.tx_hash) x',
   });

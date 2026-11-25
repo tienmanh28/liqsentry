@@ -34,7 +34,7 @@ const ROUTES: readonly Route[] = [
   { path: 'sync', scoped: false, spec: {}, handler: syncRoute },
   data('pools', PAGED, listPools),
   data('pools/:poolId', {}, poolDetail),
-  data('pools/:poolId/swaps', PAGED, poolSwaps),
+  data('pools/:poolId/swaps', { fromTime: { type: 'iso' }, toTime: { type: 'iso' }, ...PAGED }, poolSwaps),
   data('pools/:poolId/liquidity', PAGED, poolLiquidity),
   data('pools/:poolId/guard', {}, poolGuard),
   data('positions', { owner, ...PAGED }, listPositions),
