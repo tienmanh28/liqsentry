@@ -19,7 +19,26 @@ declare module 'pg' {
     database?: string;
     connectionTimeoutMillis?: number;
     statement_timeout?: number;
+    query_timeout?: number;
+    idle_in_transaction_session_timeout?: number;
     application_name?: string;
+  }
+  export interface PoolConfig extends ClientConfig {
+    max?: number;
+    idleTimeoutMillis?: number;
+  }
+  export interface PoolClient {
+    query<R extends QueryResultRow = QueryResultRow>(text: string, values?: readonly unknown[]): Promise<QueryResult<R>>;
+    release(destroy?: boolean | Error): void;
+    on(event: 'error', listener: (err: Error) => void): this;
+    removeListener(event: 'error', listener: (err: Error) => void): this;
+  }
+  export class Pool {
+    constructor(config?: PoolConfig);
+    connect(): Promise<PoolClient>;
+    query<R extends QueryResultRow = QueryResultRow>(text: string, values?: readonly unknown[]): Promise<QueryResult<R>>;
+    end(): Promise<void>;
+    on(event: 'error', listener: (err: Error) => void): this;
   }
   export class Client {
     constructor(config?: ClientConfig);

@@ -4,10 +4,13 @@ import type { Client } from 'pg';
 export const h32 = (n: number | bigint): string => `0x${BigInt(n).toString(16).padStart(64, '0')}`;
 export const a20 = (n: number | bigint): string => `0x${BigInt(n).toString(16).padStart(40, '0')}`;
 
+/** a manifest digest whose first bytes are not zero, so a deploymentId built from any other hash is visibly different */
+export const manifestDigestOf = (salt = 0): string => `0xa1b2c3d4${h32(2 + salt * 10).slice(10)}`;
+
 export async function addNamespace(c: Client, status = 'active', salt = 0): Promise<number> {
   const r = await c.query<{ id: string }>(
     'INSERT INTO indexer.namespaces (chain_id, deployment_block, deployment_block_hash, manifest_digest, status) VALUES (31337, 1, $1, $2, $3) RETURNING id',
-    [h32(1 + salt * 10), h32(2 + salt * 10), status],
+    [h32(1 + salt * 10), manifestDigestOf(salt), status],
   );
   return Number((r.rows[0] as { id: string }).id);
 }

@@ -77,6 +77,19 @@ export async function seedDonate(c: Client, ns: number, at: At, o: { pool?: stri
 export const seedTx = (c: Client, ns: number, n: number, from: string, to: string | null = null) =>
   c.query('INSERT INTO indexer.tx_meta (ns, tx_hash, from_addr, to_addr) VALUES ($1,$2,$3,$4)', [ns, tx(n), from, to]);
 
+export type SyncSet = { status?: string; height?: number | null; hash?: number; rev?: number; observed?: number | null; err?: string | null; ageSeconds?: number };
+/** the checkpoint row, written as the owner (the guard on the columns is a privilege, the owner has it); heights are blocks of seedWorld */
+export async function setSync(c: Client, ns: number, o: SyncSet = {}): Promise<void> {
+  const h = o.height === undefined ? 6 : o.height;
+  const observed = o.observed === undefined ? h : o.observed;
+  await c.query('DELETE FROM indexer.sync_state WHERE ns = $1', [ns]);
+  await c.query(
+    `INSERT INTO indexer.sync_state (ns, status, indexed_height, indexed_hash, dataset_revision, observed_head, observed_head_hash, last_error_class, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8, now() - make_interval(secs => $9))`,
+    [ns, o.status ?? 'SYNCING', h, h === null ? null : h32(o.hash ?? h), o.rev ?? 0, observed, observed === null ? null : h32(observed), o.err ?? null, o.ageSeconds ?? 0],
+  );
+}
+
 export type World = { ns: number; staging: number };
 
 /** the world described at the top; the checkpoint is left to the caller (sync_state row). */
