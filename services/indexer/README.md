@@ -50,17 +50,35 @@ Configuration comes from environment variables only (no `.env` file is read):
 | `LIQSENTRY_MAX_LOG_RANGE` | cap of one `eth_getLogs` span (unlimited); a node that refuses a range as too wide/rich gets it bisected |
 | `LIQSENTRY_WINDOW` | reorg window W (64): a reorg up to W deep is repaired, deeper is `RESYNC_REQUIRED` |
 | `LIQSENTRY_MAX_ITERATIONS` | stop after N passes (tests) |
+| `LIQSENTRY_RATE_LIMIT_RETRIES` | extra tries after a rate limit (HTTP 429, "rate limit", "too many requests", Retry-After), default 4, 0..20; waits 1, 2, 4, 8 s (Retry-After honoured, cap 30 s) |
+| `LIQSENTRY_NODE_BEHIND_POLLS` | chain 31337 only: this many polls in a row of "the node is behind our checkpoint" count as an Anvil `evm_revert` (default 3) |
 
 ```bash
 node src/bin/worker.ts            # the loop; SIGINT/SIGTERM stop it cleanly (also between batches)
-node src/bin/retire-namespace.ts --confirm [--reason <a-z0-9_>] [--no-ingest]   # writer role only; reason default operator_resync
+node src/bin/retire-namespace.ts --confirm [--reason <a-z0-9_>] [--no-ingest] [--even-if-healthy]   # writer role only; reason default operator_resync
 ```
 
 `retire-namespace` takes the worker lock (exit 3 if a worker holds it), retires the active namespace and opens a new one that is ingested from the
 start. Old data is kept; the read views show the active namespace only. Without `--confirm` it does nothing (exit 2).
+It only retires a namespace that needs it: `RESYNC_REQUIRED`, or a live namespace of another deployment than the manifest (`namespace_conflict`, e.g. after an
+Anvil reset). A healthy one (SYNCING, DEGRADED) is refused with exit 2 unless `--even-if-healthy`; nothing is changed by a refusal.
+
+### A slow node is not a reorg; a rate limit is not "range too large"
+- **`node_behind`** - the node's head is below our checkpoint but the block it has at ITS head is the very block we stored: it is behind, nothing else.
+  The pass is `DEGRADED` / `node_behind`, nothing is orphaned, `dataset_revision` and `reorg_log` stay as they are, the checkpoint does not move, the next
+  cycle asks again. However far behind (even more than W), it never becomes `RESYNC_REQUIRED`, and it does not feed the reorg-storm guard.
+- **`head_regressed`** - on chain **31337 only**, `LIQSENTRY_NODE_BEHIND_POLLS` (3) polls in a row of `node_behind` are read as an Anvil `evm_revert`: the
+  worker rewinds to the node's head (`reorg_log.reason = 'head_regressed'`, `new_hash` NULL). Other chains never rewind this way. The streak lives in the
+  worker process (a restart starts it again) and any healthy pass resets it. Tools that run one pass (`retire-namespace`) keep no streak.
+- A lower head with ANOTHER hash at that height is a real reorg and is repaired at once (`reason = 'reorg'`). A node whose answer for our tip flaps is
+  `node_flapping` after a few looks, not a reorg.
+- **`rpc_rate_limited`** - a rate-limited `eth_getLogs`/call is retried a bounded number of times with growing waits (no bisection: splitting would only
+  multiply the requests); after that the pass is `DEGRADED` / `rpc_rate_limited` and the checkpoint stays where it was. Only a refusal about SIZE (range,
+  result count, response size) is bisected.
 A reorg never deletes: the blocks above the common ancestor are flagged `canonical = false`, `dataset_revision` goes up by one, in ONE transaction.
 
 Reorg fuzz (seeded, prints the seed and the operation log on failure): `FUZZ_SEED` (20261125), `FUZZ_SEQUENCES` (8), `FUZZ_STEPS` (14), file `test/anvil/reorg-fuzz.anvil.ts`.
+It includes a slow node and a chain that gets shorter, and checks that `reorg_log` rows / `dataset_revision` equal the REAL reorgs (a slow node adds none).
 
 ## Database (schema `indexer`)
 
