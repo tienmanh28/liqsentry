@@ -6,6 +6,8 @@ import { SLIPPAGE_STRINGS } from './strings-slippage.ts';
 import { FOLD_STRINGS } from './strings-fold.ts';
 import { GUARD_STRINGS } from './strings-guard.ts';
 import { GUARD_ERROR_STRINGS } from './strings-guard-errors.ts';
+import { ACTIVITY_STRINGS } from './strings-activity.ts';
+import { LAB_STRINGS } from './strings-lab.ts';
 
 /**
  * UI strings. `en` keeps the existing English copy; `vi` must keep the same meaning (no stronger
@@ -21,6 +23,8 @@ export const STRINGS = {
   ...FOLD_STRINGS,
   ...GUARD_STRINGS,
   ...GUARD_ERROR_STRINGS,
+  ...ACTIVITY_STRINGS,
+  ...LAB_STRINGS,
 
   // ---- copy-to-clipboard (long values: calldata, hashes)
   'copy.btn': { vi: 'Sao chép', en: 'Copy' },

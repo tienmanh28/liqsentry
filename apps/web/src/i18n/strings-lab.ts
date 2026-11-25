@@ -1,0 +1,57 @@
+/** /lab strings: the Security Lab evidence page. Honest wording only: a TEST verdict on one local fixture, never a safety claim. */
+export const LAB_STRINGS = {
+  'lab.title': { vi: 'Lab bằng chứng TradeGuard (11 kịch bản)', en: 'TradeGuard evidence lab (11 scenarios)' },
+  'lab.intro': {
+    vi: 'Trang này đọc MỘT ảnh chụp bằng chứng đã làm sạch, đi kèm bản build web. Không có API nào được gọi và trang không chạy lại kịch bản. Tên, mô tả và tên kiểm tra của kịch bản giữ nguyên tiếng Anh như trong bằng chứng gốc.',
+    en: 'This page reads ONE sanitized evidence snapshot shipped with the web build. No API is called and the page does not rerun the scenarios. Scenario titles, descriptions and check names stay as in the original evidence.',
+  },
+  'lab.loading': { vi: 'Đang tải bằng chứng…', en: 'Loading the evidence…' },
+  'lab.error': { vi: 'Không đọc được bằng chứng Lab ({error}). Không hiển thị kết quả nào.', en: 'The Lab evidence could not be read ({error}). No result is shown.' },
+  'lab.retry': { vi: 'Thử lại', en: 'Retry' },
+  'lab.meta.commit': { vi: 'Commit tạo bằng chứng: {v}', en: 'Evidence commit: {v}' },
+  'lab.meta.runAt': { vi: 'Thời điểm chạy: {v}', en: 'Run at: {v}' },
+  'lab.meta.chain': { vi: 'Chain: {v} (Anvil local)', en: 'Chain: {v} (local Anvil)' },
+  'lab.meta.config': { vi: 'Cấu hình: M = {m} bps, tuổi oracle tối đa {age} giây, tickSpacing {ts}, mức phí hook {tiers} pips', en: 'Config: M = {m} bps, oracle max age {age} s, tickSpacing {ts}, hook fee tiers {tiers} pips' },
+  'lab.meta.tools': { vi: 'Công cụ: {v}', en: 'Tools: {v}' },
+  'lab.validFor': {
+    vi: 'Chỉ có giá trị cho fixture này: một pool, M = {m} bps, oracle giả (mock). Không suy ra được điều gì cho oracle thật, thanh khoản thật hay mạng thật.',
+    en: 'Only valid for this fixture: one pool, M = {m} bps, mock oracle. Nothing follows for a real oracle, real liquidity or a real network.',
+  },
+  'lab.summary': { vi: 'TEST PASS {pass}/{total}', en: 'TEST PASS {pass}/{total}' },
+  'lab.summary.fail': { vi: 'TEST FAIL: {fail} trên {total} kịch bản không khớp kỳ vọng', en: 'TEST FAIL: {fail} of {total} scenarios do not match the expectation' },
+  'lab.notProof': {
+    vi: 'PASS nghĩa là: trên fixture này, kết quả quan sát bằng kết quả kỳ vọng ghi trong kịch bản. Đây không phải chứng minh hệ thống không có lỗi, không phải lời hứa chống được mọi kiểu tấn công, và không nói gì về mạng thật.',
+    en: 'PASS means: on this fixture the observed result equals the expected result written in the scenario. It is not a proof that the system has no defects, not a promise against every attack, and says nothing about a real network.',
+  },
+  'lab.rawNote': { vi: 'Mọi số lượng token ở đây là đơn vị thô của mUSDC/mWETH thử nghiệm, KHÔNG phải USD.', en: 'Every token amount here is raw units of test mUSDC/mWETH, NOT USD.' },
+  'lab.limits.title': { vi: 'Giới hạn đã biết của lớp bảo vệ', en: 'Known limits of the guard' },
+  'lab.limits.intro': { vi: 'Ba kịch bản dưới đây ghi lại giới hạn đã biết. PASS ở đây nghĩa là giới hạn được tái hiện đúng như mô tả, không phải là giới hạn đã được khắc phục.', en: 'The three scenarios below record known limits. PASS there means the limit reproduces as described, not that the limit is fixed.' },
+  'lab.limit.TH-024': {
+    vi: 'TH-024: kẻ tấn công có thể đẩy giá pool lệch khỏi oracle, khiến giao dịch cùng chiều của nạn nhân bị tính mức phí cao hơn (L09). Đây là giới hạn đã biết, chưa được khắc phục.',
+    en: 'TH-024: an attacker can push the pool away from the oracle so a same-direction victim pays a higher fee tier (L09). This is a known limit, not fixed.',
+  },
+  'lab.limit.TH-049': {
+    vi: 'TH-049: một swap cải thiện giá có thể đi quá điểm oracle mà vẫn được cho qua (L10). Đây là giới hạn đã biết, chưa được khắc phục.',
+    en: 'TH-049: one price-improving swap can overshoot the oracle and still be allowed (L10). This is a known limit, not fixed.',
+  },
+  'lab.limit.ADV-P4-02b': {
+    vi: 'ADV-P4-02b: đẩy pool vượt ngưỡng M có thể chặn người bán trong một lúc (griefing) (L11). Đây là giới hạn đã biết, chưa được khắc phục.',
+    en: 'ADV-P4-02b: pushing the pool past M can block sellers for a while (griefing) (L11). This is a known limit, not fixed.',
+  },
+  'lab.scenario.refs': { vi: 'Tham chiếu: {v}', en: 'References: {v}' },
+  'lab.scenario.checks': { vi: 'Kiểm tra: kỳ vọng và thực tế', en: 'Checks: expected and actual' },
+  'lab.col.check': { vi: 'Kiểm tra', en: 'Check' },
+  'lab.col.expected': { vi: 'Kỳ vọng', en: 'Expected' },
+  'lab.col.actual': { vi: 'Thực tế', en: 'Actual' },
+  'lab.col.result': { vi: 'Kết quả', en: 'Result' },
+  'lab.result.pass': { vi: 'TEST PASS', en: 'TEST PASS' },
+  'lab.result.fail': { vi: 'TEST FAIL', en: 'TEST FAIL' },
+  'lab.scenario.receipts': { vi: 'Biên nhận giao dịch (không kèm mã băm)', en: 'Transaction receipts (without hashes)' },
+  'lab.scenario.receiptLine': { vi: '{label}: {status}, khối {block}', en: '{label}: {status}, block {block}' },
+  'lab.scenario.measurements': { vi: 'Số đo (chỉ cho fixture này)', en: 'Measurements (this fixture only)' },
+  'lab.scenario.limits': { vi: 'Giới hạn của phép đo', en: 'Limits of the measurement' },
+  'lab.refresh': {
+    vi: 'Làm mới ảnh chụp: chạy script/local/p6_lab_run.sh trên bản checkout sạch, rồi node apps/web/scripts/lab-snapshot.ts <evidence.json>. Script từ chối commit bẩn, bằng chứng không phải mock hoặc thiếu kịch bản.',
+    en: 'Refresh the snapshot: run script/local/p6_lab_run.sh on a clean checkout, then node apps/web/scripts/lab-snapshot.ts <evidence.json>. The script refuses a dirty commit, a non-mock oracle or a missing scenario.',
+  },
+} as const;
