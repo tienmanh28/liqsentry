@@ -18,6 +18,8 @@ test('READY without a known zero lag is NOT shown as in sync (lag is never faked
   assert.deepEqual([v.kind, v.inSync, v.lag], ['unknown', false, null]);
   assert.equal(view({ worker: { lagBlocks: '3' } }).inSync, false);
   assert.equal(view({ coverage: 'unavailable' }).showData, false);
+  const u = view({ coverage: 'unavailable' }); // READY + lag 0 but the API says coverage is unavailable: not "in sync"
+  assert.deepEqual([u.kind, u.inSync, u.showData], ['unknown', false, false]);
 });
 
 test('CATCHING_UP: info, data shown, lag shown only when known', () => {
@@ -28,6 +30,7 @@ test('CATCHING_UP: info, data shown, lag shown only when known', () => {
 
 test('node_behind = "waiting for node" (info, not an error); node_flapping = warning; DEGRADED = data with an outdated flag', () => {
   assert.deepEqual(pick(view({ syncStatus: 'WAITING_FOR_NODE', worker: { errorClass: 'node_behind', lagBlocks: null } })), ['waiting_for_node', 'info', false, true, 'none']);
+  assert.equal(view({ syncStatus: 'WAITING_FOR_NODE', worker: { errorClass: 'node_behind', lagBlocks: '5' } }).lag, null, 'node_behind: lag is unknown, whatever the row says');
   assert.deepEqual(pick(view({ syncStatus: 'NODE_UNSTABLE', worker: { errorClass: 'node_flapping' } })), ['node_unstable', 'warn', false, true, 'none']);
   assert.deepEqual(pick(view({ syncStatus: 'DEGRADED' })), ['degraded', 'warn', false, true, 'may_be_outdated']);
 });
@@ -49,6 +52,8 @@ test('RESYNC_REQUIRED, BLOCKED_CONFIG, NOT_STARTED: no data shown; resync/blocke
   assert.deepEqual(pick(view({ syncStatus: 'RESYNC_REQUIRED', coverage: 'unavailable' })), ['resync_required', 'error', false, false, 'hidden']);
   assert.deepEqual(pick(view({ syncStatus: 'BLOCKED_CONFIG', coverage: 'unavailable' })), ['blocked_config', 'error', false, false, 'hidden']);
   assert.deepEqual(pick(view({ syncStatus: 'NOT_STARTED', coverage: 'unavailable' })), ['not_started', 'info', false, false, 'hidden']);
+  assert.equal(view({ syncStatus: 'RESYNC_REQUIRED' }).showData, false, 'even if coverage says complete');
+  assert.equal(view({ syncStatus: 'BLOCKED_CONFIG' }).showData, false);
   assert.equal(view({ syncStatus: 'RESYNC_REQUIRED', worker: { ageSeconds: 500 }, coverage: 'unavailable' }).kind, 'resync_required'); // age does not hide the resync need
 });
 

@@ -30,8 +30,9 @@ test('load more appends in order and keeps the same revision; a second LOAD_MORE
   assert.equal(s.status, 'loading_more');
   assert.equal(canLoadMore(s), false);
   assert.equal(pagingReducer(s, { type: 'LOAD_MORE' }), s);
-  s = loaded(s, [{ id: 3 }], null, false);
+  s = pagingReducer(s, { type: 'LOADED', first: false, items: [{ id: 3 }], page: { limit: 2, nextCursor: null }, meta: parseMeta(metaFixture({ datasetRevision: '7', generatedAt: '2026-11-26T09:00:00.000Z' })) });
   assert.deepEqual([s.status, s.items.map((i) => i.id), s.nextCursor], ['ready', [1, 2, 3], null]);
+  assert.equal(s.meta?.generatedAt, '2026-11-26T09:00:00.000Z', 'meta follows the newest page');
 });
 
 test('a later page with ANOTHER dataset revision is not appended: restart from the first page, with a notice', () => {
@@ -52,6 +53,8 @@ test('409 STALE_CURSOR on a later page: same restart (items dropped, first page 
   assert.deepEqual([s.status, s.revision, s.restarts], ['ready', '8', 0], 'a good first page resets the restart counter');
   assert.equal(s.restarted, true, 'and keeps the notice for the user');
 });
+
+test('the restart cap is two in a row', () => assert.equal(MAX_RESTARTS, 2));
 
 test('restart loop guard: after MAX_RESTARTS in a row the failure is shown, not retried forever', () => {
   let s: PagingState<Item> = loaded(pagingReducer(s0, { type: 'LOAD_FIRST' }), [{ id: 1 }], 'c1', true);

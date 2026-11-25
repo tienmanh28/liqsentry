@@ -34,10 +34,9 @@ export function describeSync(meta: Meta | null, o: { elapsedS: number; staleAfte
   const age = w.ageSeconds + Math.max(0, o.elapsedS);
   const base = { ageSeconds: age, asOfBlock: meta.asOf?.number ?? null };
   const hidden = (kind: SyncKind, tone: Tone): SyncView => ({ ...base, kind, tone, inSync: false, showData: false, dataFlag: 'hidden', lag: null });
-  const shown = (kind: SyncKind, tone: Tone, lag: string | null, flag: 'none' | 'may_be_outdated', inSync = false): SyncView => {
-    const showData = meta.coverage === 'completeThroughAsOf';
-    return { ...base, kind, tone, inSync: inSync && showData, showData, dataFlag: showData ? flag : 'hidden', lag };
-  };
+  const showData = meta.coverage === 'completeThroughAsOf';
+  const shown = (kind: SyncKind, tone: Tone, lag: string | null, flag: 'none' | 'may_be_outdated', inSync = false): SyncView =>
+    ({ ...base, kind, tone, inSync, showData, dataFlag: showData ? flag : 'hidden', lag });
   switch (meta.syncStatus) {
     case 'RESYNC_REQUIRED': return hidden('resync_required', 'error');
     case 'BLOCKED_CONFIG': return hidden('blocked_config', 'error');
@@ -50,7 +49,7 @@ export function describeSync(meta: Meta | null, o: { elapsedS: number; staleAfte
     case 'NODE_UNSTABLE': return shown('node_unstable', 'warn', w.lagBlocks, 'none');
     case 'DEGRADED': return shown('degraded', 'warn', w.lagBlocks, 'may_be_outdated');
     case 'CATCHING_UP': return shown('catching_up', 'info', w.lagBlocks, 'none');
-    case 'READY': return w.lagBlocks === '0' ? shown('synced', 'ok', '0', 'none', true) : shown('unknown', 'warn', w.lagBlocks, 'may_be_outdated');
+    case 'READY': return w.lagBlocks === '0' && showData ? shown('synced', 'ok', '0', 'none', true) : shown('unknown', 'warn', w.lagBlocks, 'may_be_outdated');
     default: return NONE;
   }
 }

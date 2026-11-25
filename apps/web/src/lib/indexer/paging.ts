@@ -43,7 +43,7 @@ export function pagingReducer<T>(s: PagingState<T>, a: PagingAction<T>): PagingS
       return { ...s, status: 'loading', items: [], nextCursor: null, revision: null, failure: null, restarted: keep && s.restarted, restarts: keep ? s.restarts : 0 };
     }
     case 'LOAD_MORE': {
-      const retry = s.status === 'error' && s.items.length > 0;
+      const retry = s.status === 'error'; // a failed first page has no cursor, so only a failed later page can be retried
       if ((s.status !== 'ready' && !retry) || s.nextCursor === null) return s;
       return { ...s, status: 'loading_more', failure: null };
     }

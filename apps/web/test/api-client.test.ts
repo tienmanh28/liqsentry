@@ -66,7 +66,8 @@ test('a valid 200 returns validated data, page and meta', async () => {
 
 test('failures: wrong schema, junk body, big body, wrong status/body pairing are bad_response (never partial data)', async () => {
   const odd = [reply(200, { data: [{ nope: 1 }], page: { limit: 1, nextCursor: null }, meta: metaFixture() }), reply(200, 'not json {'), reply(200, '[]'), reply(200, ''), reply(200, 'x'.repeat(2_100_000)),
-    reply(200, errorBodyFixture('INTERNAL', 'x')), reply(400, envelope([swapItem(0)])), reply(404, 'plain text')];
+    reply(200, errorBodyFixture('INTERNAL', 'x')), reply(400, envelope([swapItem(0)])), reply(404, 'plain text'), reply(302, envelope([swapItem(0)]), { location: 'http://127.0.0.1:1/' }),
+    reply(200, JSON.stringify(envelope([swapItem(0)])) + ' '.repeat(2_100_000))];
   for (const res of odd) {
     const h = harness(() => res.clone());
     const f = failureOf(await h.client.poolSwaps(POOL_ID, {}));
@@ -79,10 +80,17 @@ test('409 STALE_CURSOR -> stale_cursor (the caller restarts from the first page)
   assert.equal(failureOf(await h.client.poolSwaps(POOL_ID, { cursor: 'x' })).kind, 'stale_cursor');
 });
 
+test('409 only means stale_cursor with the STALE_CURSOR code', async () => {
+  const h = harness(() => reply(409, errorBodyFixture('NOT_FOUND', 'x')));
+  assert.equal(failureOf(await h.client.pools({})).kind, 'request_rejected');
+});
+
 test('429 -> rate_limited with Retry-After seconds (capped; missing -> null), also when the body is not ours', async () => {
   let h = harness(() => reply(429, errorBodyFixture('RATE_LIMITED', 'slow down', { retryable: true }), { 'retry-after': '7' }));
   let f = failureOf(await h.client.pools({}));
   assert.deepEqual(f, { kind: 'rate_limited', retryAfterSec: 7 });
+  h = harness(() => reply(429, 'Too Many Requests', { 'retry-after': '0' }));
+  assert.deepEqual(failureOf(await h.client.pools({})), { kind: 'rate_limited', retryAfterSec: 1 }, 'never an instant retry loop');
   h = harness(() => reply(429, 'Too Many Requests', { 'retry-after': '99999' }));
   assert.deepEqual(failureOf(await h.client.pools({})), { kind: 'rate_limited', retryAfterSec: 300 });
   h = harness(() => reply(429, '<html>proxy</html>'));

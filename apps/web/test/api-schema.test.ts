@@ -55,7 +55,10 @@ test('fail-closed: an odd envelope or missing/extra/mistyped field is a SchemaEr
   bad('positionHistory', envelope([{ ...historyTransfer(0), kind: 'burn' }]), 'kind');
   bad('positionHistory', envelope([{ ...historyTransfer(0), tickLower: 1 }]));
   bad('poolGuard', single(guardFixture({ blockedSwaps: 0 })), 'blockedSwaps'); // a number there would be an invented figure
+  bad('poolGuard', single(guardFixture({ blockedSwaps: '3' })), 'blockedSwaps'); // text other than "unavailable" is also an invented figure
   bad('poolGuard', single(guardFixture({ deviationBps: 12 })), 'deviationBps');
+  bad('sync', single(syncFixture({ status: 'GREAT' })), 'status');
+  bad('health', single({ ...healthFixture(), worker: 'GREAT' }), 'worker');
   bad('activity', envelope([activityItem(0, { matchRoles: ['admin'] })]), 'matchRoles');
 });
 
@@ -82,6 +85,8 @@ test('meta: the full meta is checked; syncStatus must be a known value', () => {
   // methodology is free text, kept as text
   assert.equal(parseMeta(metaFixture({ methodology: { volume: '<b>x</b>' } })).methodology['volume'], '<b>x</b>');
   assert.throws(() => parseMeta(metaFixture({ methodology: { volume: { nested: 1 } } })), SchemaError);
+  assert.throws(() => parseMeta(metaFixture({ methodology: { volume: 'x'.repeat(2001) } })), SchemaError); // text is capped
+  assert.equal(parseMeta(metaFixture({ methodology: { volume: 'x'.repeat(2000) } })).methodology['volume']?.length, 2000);
 });
 
 test('error bodies: known code, text message, retryable flag; meta may be the bare one or the full one', () => {
