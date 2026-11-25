@@ -1,0 +1,1162 @@
+{
+  "schema": "liqsentry.lab.snapshot/1",
+  "meta": {
+    "commit": "5af7c3e",
+    "runAt": "2026-11-25T19:48:18.057Z",
+    "chainId": 31337,
+    "validFor": {
+      "pools": 1,
+      "maxDeviationBps": 200,
+      "oracle": "mock"
+    },
+    "config": {
+      "maxAgeSeconds": 3600,
+      "tickSpacing": 60,
+      "hookFeeTiersPips": [
+        1000,
+        3000,
+        6000
+      ]
+    },
+    "tools": {
+      "anvil": "anvil Version: 1.7.1",
+      "forge": "forge Version: 1.7.1",
+      "node": "v24.19.0"
+    }
+  },
+  "summary": {
+    "total": 11,
+    "pass": 11,
+    "fail": 0,
+    "verdict": "PASS"
+  },
+  "scenarios": [
+    {
+      "id": "L01",
+      "title": "normal swap inside M",
+      "refs": [
+        "FR-018",
+        "ADR-0003"
+      ],
+      "description": "Oracle equals the pool price (deviation 0). A sell and a buy both succeed and pay the low tier (1000 pips = 10 bps).",
+      "checks": [
+        {
+          "name": "sell: status",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "sell: fee pips",
+          "expected": 1000,
+          "actual": 1000,
+          "ok": true
+        },
+        {
+          "name": "sell: trader WETH decreased by exactly the input",
+          "expected": "52999000000000000000",
+          "actual": "52999000000000000000",
+          "ok": true
+        },
+        {
+          "name": "buy: status",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "buy: fee pips",
+          "expected": 1000,
+          "actual": 1000,
+          "ok": true
+        },
+        {
+          "name": "buy: trader mUSDC-A decreased by exactly the input",
+          "expected": "10100001996836",
+          "actual": "10100001996836",
+          "ok": true
+        }
+      ],
+      "receipts": [
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 69
+        },
+        {
+          "label": "trader swap WETH",
+          "status": "success",
+          "block": 70
+        },
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 71
+        },
+        {
+          "label": "trader swap USDC",
+          "status": "success",
+          "block": 72
+        }
+      ],
+      "measurements": {
+        "sellFeePips": 1000,
+        "buyFeePips": 1000
+      },
+      "limits": [
+        "One local fixture: mock oracle, one pool, small liquidity. A TEST verdict, not a safety claim."
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "id": "L02",
+      "title": "worsening swap beyond M is blocked",
+      "refs": [
+        "FR-018",
+        "ADR-0002",
+        "TH-049"
+      ],
+      "description": "Oracle 5% above the pool: selling WETH (pushes the pool further below the oracle) reverts WorseningSwapBlocked with the exact pool and oracle prices, changes no balance and no price. Buying is allowed.",
+      "checks": [
+        {
+          "name": "blocked: status",
+          "expected": "reverted",
+          "actual": "reverted",
+          "ok": true
+        },
+        {
+          "name": "blocked: error name",
+          "expected": "WorseningSwapBlocked",
+          "actual": "WorseningSwapBlocked",
+          "ok": true
+        },
+        {
+          "name": "blocked: error carries the pool price (model == chain)",
+          "expected": [
+            "2999999999999999999999",
+            "3149999999999999999998"
+          ],
+          "actual": [
+            "2999999999999999999999",
+            "3149999999999999999998"
+          ],
+          "ok": true
+        },
+        {
+          "name": "blocked: no token moved",
+          "expected": [
+            "3000000000000000000",
+            "10000000000000"
+          ],
+          "actual": [
+            "3000000000000000000",
+            "10000000000000"
+          ],
+          "ok": true
+        },
+        {
+          "name": "blocked: pool price unchanged",
+          "expected": "2999999999999999999999",
+          "actual": "2999999999999999999999",
+          "ok": true
+        },
+        {
+          "name": "improving direction: status",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "improving direction: fee pips",
+          "expected": 1000,
+          "actual": 1000,
+          "ok": true
+        }
+      ],
+      "receipts": [
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 69
+        },
+        {
+          "label": "mallory swap WETH",
+          "status": "reverted",
+          "block": 70
+        },
+        {
+          "label": "trader swap USDC",
+          "status": "success",
+          "block": 71
+        }
+      ],
+      "measurements": {
+        "blockedStatus": "reverted",
+        "blockedError": "WorseningSwapBlocked",
+        "poolMovedByBlockedSwap": false,
+        "improvingFeePips": 1000,
+        "deviationBps": "477"
+      },
+      "limits": [
+        "One local fixture: mock oracle, one pool, small liquidity. A TEST verdict, not a safety claim.",
+        "Only the swap direction that moves the pool AWAY from the oracle is blocked; the check runs on the pool price BEFORE the swap."
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "id": "L03",
+      "title": "stale oracle fails closed",
+      "refs": [
+        "FR-018",
+        "ADR-0002"
+      ],
+      "description": "maxAge is 3600 s. A swap mined when the oracle is exactly 3600 s old succeeds; at 3601 s it reverts StaleOraclePrice (selling AND buying). The error carries updatedAt, now and maxAge.",
+      "checks": [
+        {
+          "name": "age == maxAge: status",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "age 3601, sell: status",
+          "expected": "reverted",
+          "actual": "reverted",
+          "ok": true
+        },
+        {
+          "name": "age 3601, sell: error",
+          "expected": "StaleOraclePrice",
+          "actual": "StaleOraclePrice",
+          "ok": true
+        },
+        {
+          "name": "age 3601, sell: error args [updatedAt, now, maxAge], times relative to updatedAt",
+          "expected": [
+            "0",
+            "3601",
+            "3600"
+          ],
+          "actual": [
+            "0",
+            "3601",
+            "3600"
+          ],
+          "ok": true
+        },
+        {
+          "name": "age 3601, buy: status",
+          "expected": "reverted",
+          "actual": "reverted",
+          "ok": true
+        },
+        {
+          "name": "age 3601, buy: error",
+          "expected": "StaleOraclePrice",
+          "actual": "StaleOraclePrice",
+          "ok": true
+        }
+      ],
+      "receipts": [
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 69
+        },
+        {
+          "label": "trader swap WETH",
+          "status": "success",
+          "block": 70
+        },
+        {
+          "label": "trader swap WETH",
+          "status": "reverted",
+          "block": 70
+        },
+        {
+          "label": "trader swap USDC",
+          "status": "reverted",
+          "block": 70
+        }
+      ],
+      "measurements": {
+        "age3600Status": "success",
+        "age3601SellError": "StaleOraclePrice",
+        "age3601BuyError": "StaleOraclePrice",
+        "maxAge": "3600"
+      },
+      "limits": [
+        "One local fixture: mock oracle, one pool, small liquidity. A TEST verdict, not a safety claim.",
+        "Block timestamps are pinned with evm_setNextBlockTimestamp; the age is judged at the block that mines the swap."
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "id": "L04",
+      "title": "improving swap is allowed and pays 10 bps",
+      "refs": [
+        "FR-018",
+        "ADR-0003 Option B"
+      ],
+      "description": "Oracle 5% above the pool: buying WETH moves the pool toward the oracle, is allowed and pays 1000 pips. Oracle 5% below: selling moves it toward the oracle, same result.",
+      "checks": [
+        {
+          "name": "oracle above: deviation beyond M before the swap",
+          "expected": true,
+          "actual": true,
+          "ok": true
+        },
+        {
+          "name": "buy: status",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "buy: fee pips",
+          "expected": 1000,
+          "actual": 1000,
+          "ok": true
+        },
+        {
+          "name": "buy: pool price moved up toward the oracle",
+          "expected": true,
+          "actual": true,
+          "ok": true
+        },
+        {
+          "name": "oracle below: deviation beyond M before the swap",
+          "expected": true,
+          "actual": true,
+          "ok": true
+        },
+        {
+          "name": "sell: status",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "sell: fee pips",
+          "expected": 1000,
+          "actual": 1000,
+          "ok": true
+        },
+        {
+          "name": "sell: pool price moved down toward the oracle",
+          "expected": true,
+          "actual": true,
+          "ok": true
+        }
+      ],
+      "receipts": [
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 69
+        },
+        {
+          "label": "trader swap USDC",
+          "status": "success",
+          "block": 70
+        },
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 71
+        },
+        {
+          "label": "trader swap WETH",
+          "status": "success",
+          "block": 72
+        }
+      ],
+      "measurements": {
+        "buyFeePips": 1000,
+        "sellFeePips": 1000,
+        "buyDeviationBps": "477",
+        "sellDeviationBps": "527"
+      },
+      "limits": [
+        "One local fixture: mock oracle, one pool, small liquidity. A TEST verdict, not a safety claim.",
+        "ADR-0003 Option B: an improving swap pays the low tier at ANY deviation."
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "id": "L05",
+      "title": "slippage limit reverts",
+      "refs": [
+        "FR-018"
+      ],
+      "description": "Normal state. A swap whose minimum output is unreachable reverts V4TooLittleReceived and moves nothing; the same swap with minimum 1 succeeds.",
+      "checks": [
+        {
+          "name": "tight: status",
+          "expected": "reverted",
+          "actual": "reverted",
+          "ok": true
+        },
+        {
+          "name": "tight: error",
+          "expected": "V4TooLittleReceived",
+          "actual": "V4TooLittleReceived",
+          "ok": true
+        },
+        {
+          "name": "tight: nothing moved",
+          "expected": "53000000000000000000",
+          "actual": "53000000000000000000",
+          "ok": true
+        },
+        {
+          "name": "loose: status",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        }
+      ],
+      "receipts": [
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 69
+        },
+        {
+          "label": "trader swap WETH",
+          "status": "reverted",
+          "block": 70
+        },
+        {
+          "label": "trader swap WETH",
+          "status": "success",
+          "block": 71
+        }
+      ],
+      "measurements": {
+        "tightMinOutError": "V4TooLittleReceived",
+        "looseMinOutStatus": "success"
+      },
+      "limits": [
+        "One local fixture: mock oracle, one pool, small liquidity. A TEST verdict, not a safety claim.",
+        "The guard does not replace the trader slippage limit; this checks that the router limit still works on the guarded pool."
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "id": "L06",
+      "title": "fee tiers by deviation",
+      "refs": [
+        "ADR-0003",
+        "DEC-04"
+      ],
+      "description": "Oracle above the pool, selling WETH (non-improving). Deviation 0 and exactly 50 bps -> 1000 pips; 51 bps and 120 bps -> 3000 pips. The oracle is chosen at integer resolution around the 50 bps edge; the model tier is checked against the chain tier.",
+      "checks": [
+        {
+          "name": "dev0: swap succeeded",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "dev0: fee pips (chain) equals the model tier",
+          "expected": 1000,
+          "actual": 1000,
+          "ok": true
+        },
+        {
+          "name": "dev50: swap succeeded",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "dev50: fee pips (chain) equals the model tier",
+          "expected": 1000,
+          "actual": 1000,
+          "ok": true
+        },
+        {
+          "name": "dev51: swap succeeded",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "dev51: fee pips (chain) equals the model tier",
+          "expected": 3000,
+          "actual": 3000,
+          "ok": true
+        },
+        {
+          "name": "dev120: swap succeeded",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "dev120: fee pips (chain) equals the model tier",
+          "expected": 3000,
+          "actual": 3000,
+          "ok": true
+        },
+        {
+          "name": "dev50 -> 1000 and dev51 -> 3000 (literal expectations)",
+          "expected": [
+            1000,
+            3000
+          ],
+          "actual": [
+            1000,
+            3000
+          ],
+          "ok": true
+        }
+      ],
+      "receipts": [
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 69
+        },
+        {
+          "label": "trader swap WETH",
+          "status": "success",
+          "block": 70
+        },
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 69
+        },
+        {
+          "label": "trader swap WETH",
+          "status": "success",
+          "block": 70
+        },
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 69
+        },
+        {
+          "label": "trader swap WETH",
+          "status": "success",
+          "block": 70
+        },
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 69
+        },
+        {
+          "label": "trader swap WETH",
+          "status": "success",
+          "block": 70
+        }
+      ],
+      "measurements": {
+        "dev0FeePips": 1000,
+        "dev0Bps": "0",
+        "dev50FeePips": 1000,
+        "dev50Bps": "50",
+        "dev51FeePips": 3000,
+        "dev51Bps": "51",
+        "dev120FeePips": 3000,
+        "dev120Bps": "119"
+      },
+      "limits": [
+        "One local fixture: mock oracle, one pool, small liquidity. A TEST verdict, not a safety claim.",
+        "The 60 bps tier (6000 pips) is unreachable while M = 200 bps: a worsening swap beyond M is blocked first. It stays as the backup for M > 200 (ADR-0003, P7)."
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "id": "L07",
+      "title": "deviation boundary M = 200 bps",
+      "refs": [
+        "ADR-0002",
+        "DeviationMath.withinLimit"
+      ],
+      "description": "Worsening swap with the oracle exactly at the last price within M (deviation 200 bps) -> allowed, 3000 pips; one unit further (201 bps) -> WorseningSwapBlocked. Both sides: oracle above (sell) and below (buy).",
+      "checks": [
+        {
+          "name": "model: hi is within M, hi+1 is not",
+          "expected": [
+            true,
+            false
+          ],
+          "actual": [
+            true,
+            false
+          ],
+          "ok": true
+        },
+        {
+          "name": "model: lo is within M, lo-1 is not",
+          "expected": [
+            true,
+            false
+          ],
+          "actual": [
+            true,
+            false
+          ],
+          "ok": true
+        },
+        {
+          "name": "above max: swap allowed",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "above max: fee pips",
+          "expected": 3000,
+          "actual": 3000,
+          "ok": true
+        },
+        {
+          "name": "above max: deviation bps",
+          "expected": "200",
+          "actual": "200",
+          "ok": true
+        },
+        {
+          "name": "below min: swap allowed",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "below min: fee pips",
+          "expected": 3000,
+          "actual": 3000,
+          "ok": true
+        },
+        {
+          "name": "below min: deviation bps",
+          "expected": "200",
+          "actual": "200",
+          "ok": true
+        },
+        {
+          "name": "above over: reverted with WorseningSwapBlocked",
+          "expected": [
+            "reverted",
+            "WorseningSwapBlocked"
+          ],
+          "actual": [
+            "reverted",
+            "WorseningSwapBlocked"
+          ],
+          "ok": true
+        },
+        {
+          "name": "above over: error args [pool, oracle]",
+          "expected": [
+            "2999999999999999999999",
+            "3061224489795918367346"
+          ],
+          "actual": [
+            "2999999999999999999999",
+            "3061224489795918367346"
+          ],
+          "ok": true
+        },
+        {
+          "name": "below over: reverted with WorseningSwapBlocked",
+          "expected": [
+            "reverted",
+            "WorseningSwapBlocked"
+          ],
+          "actual": [
+            "reverted",
+            "WorseningSwapBlocked"
+          ],
+          "ok": true
+        },
+        {
+          "name": "below over: error args [pool, oracle]",
+          "expected": [
+            "2999999999999999999999",
+            "2941176470588235294116"
+          ],
+          "actual": [
+            "2999999999999999999999",
+            "2941176470588235294116"
+          ],
+          "ok": true
+        }
+      ],
+      "receipts": [
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 69
+        },
+        {
+          "label": "trader swap WETH",
+          "status": "success",
+          "block": 70
+        },
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 69
+        },
+        {
+          "label": "trader swap WETH",
+          "status": "reverted",
+          "block": 70
+        },
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 69
+        },
+        {
+          "label": "trader swap USDC",
+          "status": "success",
+          "block": 70
+        },
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 69
+        },
+        {
+          "label": "trader swap USDC",
+          "status": "reverted",
+          "block": 70
+        }
+      ],
+      "measurements": {
+        "aboveMaxFeePips": 3000,
+        "aboveMaxDevBps": "200",
+        "aboveOverError": "WorseningSwapBlocked",
+        "aboveOverDevBps": "201",
+        "belowMinFeePips": 3000,
+        "belowMinDevBps": "200",
+        "belowOverError": "WorseningSwapBlocked",
+        "belowOverDevBps": "201",
+        "exactEqualityReachable": false
+      },
+      "limits": [
+        "One local fixture: mock oracle, one pool, small liquidity. A TEST verdict, not a safety claim.",
+        "Exact equality (delta*10000 == M*oracle) needs 49 | pool price (above) which the fixture price does not give; the Foundry tests cover equality. Here the last integer price within M and the next one are tested."
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "id": "L08",
+      "title": "LP exit is not blocked",
+      "refs": [
+        "FR-018",
+        "ADR-0002"
+      ],
+      "description": "Alice mints a position. (a) Oracle stale: swaps revert StaleOraclePrice, but collect and decrease succeed. (b) Oracle 5% off: the worsening swap is blocked, but decrease-all and burn succeed.",
+      "checks": [
+        {
+          "name": "position minted with liquidity",
+          "expected": true,
+          "actual": true,
+          "ok": true
+        },
+        {
+          "name": "stale: swap error",
+          "expected": "StaleOraclePrice",
+          "actual": "StaleOraclePrice",
+          "ok": true
+        },
+        {
+          "name": "stale: collect",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "stale: decrease half",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "stale: liquidity is half",
+          "expected": "50000000000000",
+          "actual": "50000000000000",
+          "ok": true
+        },
+        {
+          "name": "deviated: swap error",
+          "expected": "WorseningSwapBlocked",
+          "actual": "WorseningSwapBlocked",
+          "ok": true
+        },
+        {
+          "name": "deviated: decrease all",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "deviated: burn",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        }
+      ],
+      "receipts": [
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 69
+        },
+        {
+          "label": "alice mints LP #4",
+          "status": "success",
+          "block": 70
+        },
+        {
+          "label": "trader swap WETH",
+          "status": "success",
+          "block": 71
+        },
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 72
+        },
+        {
+          "label": "mallory swap WETH",
+          "status": "reverted",
+          "block": 73
+        },
+        {
+          "label": "alice LP #4 collect",
+          "status": "success",
+          "block": 74
+        },
+        {
+          "label": "alice LP #4 decrease",
+          "status": "success",
+          "block": 75
+        },
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 72
+        },
+        {
+          "label": "mallory swap WETH",
+          "status": "reverted",
+          "block": 73
+        },
+        {
+          "label": "alice LP #4 decrease",
+          "status": "success",
+          "block": 74
+        },
+        {
+          "label": "alice LP #4 burn",
+          "status": "success",
+          "block": 75
+        }
+      ],
+      "measurements": {
+        "staleSwapError": "StaleOraclePrice",
+        "staleCollect": "success",
+        "staleDecrease": "success",
+        "deviatedSwapError": "WorseningSwapBlocked",
+        "deviatedDecreaseAll": "success",
+        "deviatedBurn": "success"
+      },
+      "limits": [
+        "One local fixture: mock oracle, one pool, small liquidity. A TEST verdict, not a safety claim.",
+        "The hook has only beforeSwap; liquidity changes never call it. This is a TEST on one position, not a claim about every LP flow."
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "id": "L09",
+      "title": "TH-024: front-run raises the tier of a same-direction victim",
+      "refs": [
+        "TH-024",
+        "ADR-0003 Option B",
+        "ADV-P4-02c"
+      ],
+      "description": "Oracle fixed at the pool price. Baseline: the victim sells and pays 1000 pips. Sandwich: Mallory front-runs by selling until the pool is >= 60 bps below the oracle; the victim then sells in the same direction and pays 3000 pips; Mallory back-runs by buying (improving) and pays 1000 pips.",
+      "checks": [
+        {
+          "name": "baseline victim: fee pips",
+          "expected": 1000,
+          "actual": 1000,
+          "ok": true
+        },
+        {
+          "name": "front-run leaves the pool between 51 and 200 bps from the oracle",
+          "expected": true,
+          "actual": true,
+          "ok": true
+        },
+        {
+          "name": "victim (same direction): swap succeeded",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "victim (same direction): fee pips",
+          "expected": 3000,
+          "actual": 3000,
+          "ok": true
+        },
+        {
+          "name": "back-run (improving): fee pips",
+          "expected": 1000,
+          "actual": 1000,
+          "ok": true
+        }
+      ],
+      "receipts": [
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 69
+        },
+        {
+          "label": "trader swap WETH",
+          "status": "success",
+          "block": 70
+        },
+        {
+          "label": "mallory swap WETH",
+          "status": "success",
+          "block": 70
+        },
+        {
+          "label": "mallory swap WETH",
+          "status": "success",
+          "block": 71
+        },
+        {
+          "label": "mallory swap WETH",
+          "status": "success",
+          "block": 72
+        },
+        {
+          "label": "trader swap WETH",
+          "status": "success",
+          "block": 73
+        },
+        {
+          "label": "mallory swap USDC",
+          "status": "success",
+          "block": 74
+        }
+      ],
+      "measurements": {
+        "baselineVictimFeePips": 1000,
+        "victimFeePips": 3000,
+        "backrunFeePips": 1000,
+        "frontRunDeviationBps": "66",
+        "attackerNetRawMUsdcAtOraclePrice": "-339709"
+      },
+      "limits": [
+        "One local fixture, small liquidity (seed L = 1e15). Lab-measured numbers are NOT generalizable and NOT a claim of profitability or safety.",
+        "Cited, NOT re-measured here: ADV-P4-02c attacker +18.484787 MockUSDC (F-02 10.736328); TH-024 stays OPEN. This scenario shows only the fee tier each leg pays."
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "id": "L10",
+      "title": "TH-049: one improving swap overshoots the oracle",
+      "refs": [
+        "TH-049",
+        "R2-L1",
+        "P4-05-OVERSHOOT"
+      ],
+      "description": "Oracle 1% above the pool. The Lab buys with doubling sizes (each from the same state) until one allowed, improving swap ends more than M on the OTHER side of the oracle.",
+      "checks": [
+        {
+          "name": "a size exists whose swap is allowed and ends beyond M past the oracle",
+          "expected": true,
+          "actual": true,
+          "ok": true
+        }
+      ],
+      "receipts": [
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 69
+        },
+        {
+          "label": "trader swap USDC",
+          "status": "success",
+          "block": 70
+        },
+        {
+          "label": "trader swap USDC",
+          "status": "success",
+          "block": 70
+        },
+        {
+          "label": "trader swap USDC",
+          "status": "success",
+          "block": 70
+        },
+        {
+          "label": "trader swap USDC",
+          "status": "success",
+          "block": 70
+        },
+        {
+          "label": "trader swap USDC",
+          "status": "success",
+          "block": 70
+        }
+      ],
+      "measurements": {
+        "overshootSwapStatus": "success",
+        "overshootFeePips": 1000,
+        "crossedOracle": true,
+        "postDeviationBps": "488",
+        "firstOvershootAmountRawMUsdc": "1600000000"
+      },
+      "limits": [
+        "One local fixture, small liquidity (seed L = 1e15). Lab-measured numbers are NOT generalizable and NOT a claim of profitability or safety.",
+        "The guard checks the pool price BEFORE each swap only (accepted P4 limit, Owner 18/11/2026). R2-L1 / R2-L2 (several swaps in one UniversalRouter transaction) are NOT reproduced in the Lab."
+      ],
+      "verdict": "PASS"
+    },
+    {
+      "id": "L11",
+      "title": "ADV-P4-02b: pushing the pool past M blocks sellers (griefing)",
+      "refs": [
+        "ADV-P4-02b",
+        "TH-024",
+        "Review A L-01"
+      ],
+      "description": "Oracle fixed at the pool price. Mallory sells until the pool is > M below the oracle (every step allowed). Then the victim sell is blocked (WorseningSwapBlocked) while a buy is allowed at 1000 pips; one improving buy restores the pool inside M and the victim sell succeeds again. The push costs Mallory value at the oracle price.",
+      "checks": [
+        {
+          "name": "pool is now beyond M",
+          "expected": true,
+          "actual": true,
+          "ok": true
+        },
+        {
+          "name": "victim sell: blocked",
+          "expected": [
+            "reverted",
+            "WorseningSwapBlocked"
+          ],
+          "actual": [
+            "reverted",
+            "WorseningSwapBlocked"
+          ],
+          "ok": true
+        },
+        {
+          "name": "victim buy (improving): allowed at 1000 pips",
+          "expected": [
+            "success",
+            1000
+          ],
+          "actual": [
+            "success",
+            1000
+          ],
+          "ok": true
+        },
+        {
+          "name": "recovery buy: allowed",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "recovery: pool back inside M",
+          "expected": true,
+          "actual": true,
+          "ok": true
+        },
+        {
+          "name": "victim sell after recovery: allowed",
+          "expected": "success",
+          "actual": "success",
+          "ok": true
+        },
+        {
+          "name": "the push cost the attacker value at the oracle price",
+          "expected": true,
+          "actual": true,
+          "ok": true
+        }
+      ],
+      "receipts": [
+        {
+          "label": "oracle setRound",
+          "status": "success",
+          "block": 69
+        },
+        {
+          "label": "mallory swap WETH",
+          "status": "success",
+          "block": 70
+        },
+        {
+          "label": "mallory swap WETH",
+          "status": "success",
+          "block": 71
+        },
+        {
+          "label": "mallory swap WETH",
+          "status": "success",
+          "block": 72
+        },
+        {
+          "label": "mallory swap WETH",
+          "status": "success",
+          "block": 73
+        },
+        {
+          "label": "trader swap WETH",
+          "status": "reverted",
+          "block": 74
+        },
+        {
+          "label": "trader swap USDC",
+          "status": "success",
+          "block": 74
+        },
+        {
+          "label": "alice swap USDC",
+          "status": "success",
+          "block": 74
+        },
+        {
+          "label": "trader swap WETH",
+          "status": "success",
+          "block": 75
+        }
+      ],
+      "measurements": {
+        "victimSellError": "WorseningSwapBlocked",
+        "victimBuyFeePips": 1000,
+        "afterRecoveryVictimSellStatus": "success",
+        "pushCostPositive": true,
+        "pushSteps": 4,
+        "pushDeviationBps": "216",
+        "pushCostRawMUsdcAtOraclePrice": "7969161"
+      },
+      "limits": [
+        "One local fixture, small liquidity (seed L = 1e15). Lab-measured numbers are NOT generalizable and NOT a claim of profitability or safety.",
+        "Cited, NOT re-measured: ADV-P4-02b push cost 141.770496 MockUSDC (LIQ 2e16, 4 WETH to 216 bps); Review A L-01 grief cost about 19 bps of notional (HANDOFF, Master Spec). The number below comes from this fixture only."
+      ],
+      "verdict": "PASS"
+    }
+  ],
+  "disclaimer": "TEST verdicts on ONE local Anvil fixture (chain 31337, mock oracle, one pool, small liquidity). PASS means: on this fixture the observed result equals the expected result written in the scenario. It is not a safety proof, not an MEV-proof claim, and says nothing about a real oracle, real liquidity or a real network."
+}
