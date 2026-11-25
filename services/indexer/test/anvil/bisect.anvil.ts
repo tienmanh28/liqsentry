@@ -43,7 +43,7 @@ for (const [name, message, code, limit] of [
   ['block range', 'query exceeds max block range 3', -32000, 3],
   ['result count', 'query returned more than 10000 results', -32005, 5],
   ['response size', 'Log response size exceeded. You can make eth_getLogs requests with up to a 2K block range', -32602, 7],
-  ['limit exceeded', 'limit exceeded', -32005, 1],
+  ['results limit exceeded', 'query results limit exceeded', -32005, 1], // a bare "limit exceeded" is a RATE limit since G4F-R-01a (test_replaced on purpose); naming the results keeps it a size refusal
   ['code only, unknown wording', 'upstream said no', -32005, 4],
 ] as const) {
   test(`node refuses spans > ${limit} (${name}): bisect gives the same data as a straight run, ranges tile the batch exactly`, async () => {

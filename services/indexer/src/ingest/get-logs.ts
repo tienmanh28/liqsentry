@@ -13,11 +13,14 @@ import { isRateLimitError, RpcError, type RpcClient } from './rpc.ts';
 const SIZE_WORDS = /range|too many|more than|exceed|limit|too large|too big|response size/i;
 export const isSizeRefusal = (e: unknown): boolean => e instanceof RpcError && e.kind === 'rpc' && !isRateLimitError(e) && (e.code === -32005 || SIZE_WORDS.test(e.message));
 
+/** Most splits ONE getLogsSplit call may make because the node refused a range: a node that answers every range with a vague refusal must not make us send ~2 requests per block. */
+export const MAX_SPLITS = 64;
 type RangeFilter = { fromBlock: string; toBlock: string };
 
-/** `maxSpan`: never ask for more blocks than this in one call (default: ask for everything, split only when refused). */
-export async function getLogsSplit(rpc: RpcClient, filter: RangeFilter & Record<string, unknown>, from: bigint, to: bigint, maxSpan?: bigint): Promise<unknown[]> {
+/** `maxSpan`: never ask for more blocks than this in one call (default: ask for everything, split only when refused). Those planned cuts are free; only refusal-driven splits count against MAX_SPLITS. */
+export async function getLogsSplit(rpc: RpcClient, filter: RangeFilter & Record<string, unknown>, from: bigint, to: bigint, maxSpan?: bigint, budget: { splits: number } = { splits: 0 }): Promise<unknown[]> {
   const span = to - from + 1n;
+  let refused = false;
   if (maxSpan === undefined || span <= maxSpan) {
     try {
       const part = await rpc.call<unknown>('eth_getLogs', [{ ...filter, fromBlock: `0x${from.toString(16)}`, toBlock: `0x${to.toString(16)}` }]);
@@ -25,8 +28,10 @@ export async function getLogsSplit(rpc: RpcClient, filter: RangeFilter & Record<
       return part;
     } catch (e) {
       if (span <= 1n || !isSizeRefusal(e)) throw e;
+      refused = true;
     }
   }
+  if (refused && ++budget.splits > MAX_SPLITS) throw new RpcError('rpc', `eth_getLogs: node kept refusing ranges as too large; gave up after ${MAX_SPLITS} splits`);
   const mid = from + (span - 1n) / 2n;
-  return [...(await getLogsSplit(rpc, filter, from, mid, maxSpan)), ...(await getLogsSplit(rpc, filter, mid + 1n, to, maxSpan))];
+  return [...(await getLogsSplit(rpc, filter, from, mid, maxSpan, budget)), ...(await getLogsSplit(rpc, filter, mid + 1n, to, maxSpan, budget))];
 }

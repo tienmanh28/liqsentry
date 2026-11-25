@@ -16,9 +16,16 @@ export const MAX_RETRY_AFTER_MS = 30_000;
 
 export type RpcErrorKind = 'unavailable' | 'rpc' | 'rate_limited';
 
-/** Providers word it differently (code 429 / -32005 / -32000 / -32016 / -32097); match the code or the wording, never "range limit". */
-const RATE_WORDS = /rate[ _-]?limit|too many requests|throttl|request rate|request count exceeded|rate exceeded/i;
-export const isRateLimitBody = (code: number | undefined, message: string): boolean => code === 429 || RATE_WORDS.test(message);
+/**
+ * Providers word it differently (code 429 / -32005 / -32000 / -32007 / -32016 / -32097), and many send HTTP 200 with an
+ * error body. STRONG wordings are about asking too often; WEAK ones ("limit exceeded") could also be a size refusal, so
+ * they count only when the message names nothing about size. Never the bare words "range limit" / "exceeded maximum limit".
+ */
+const RATE_STRONG = /rate[ _-]?limit|too many requests|throttl|request rate|request count exceeded|rate exceeded|request limit|\brps\b|per[ -]?(second|minute)|\bquota\b|compute units/i;
+const RATE_WEAK = /limit (has been |was )?(exceeded|reached)|exceeded (the |your )?\w+ limit/i;
+const SIZE_NOUNS = /range|block|result|response|\blogs?\b|too (large|big|wide)|more than|maximum/i;
+export const isRateLimitBody = (code: number | undefined, message: string): boolean =>
+  code === 429 || code === -32007 || RATE_STRONG.test(message) || (RATE_WEAK.test(message) && !SIZE_NOUNS.test(message));
 export const isRateLimitError = (e: unknown): boolean => e instanceof RpcError && (e.kind === 'rate_limited' || (e.kind === 'rpc' && isRateLimitBody(e.code, e.message)));
 export class RpcError extends Error {
   readonly kind: RpcErrorKind;
