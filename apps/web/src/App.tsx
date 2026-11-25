@@ -10,6 +10,9 @@ import { short } from './components/ui.tsx';
 import { SwapView } from './features/swap/SwapView.tsx';
 import { PositionsView } from './features/liquidity/PositionsView.tsx';
 import { RiskActivityView } from './features/risk/RiskActivityView.tsx';
+import { ActivityView } from './features/activity/ActivityView.tsx';
+import { LabView } from './features/lab/LabView.tsx';
+import { pathOfTab, tabFromPath, type Tab } from './app/route.ts';
 import type { RiskFlag } from '../../../packages/sdk/src/index.ts';
 import { PrefsBar, usePrefs } from './i18n/PrefsContext.tsx';
 import { Term } from './components/Term.tsx';
@@ -23,8 +26,6 @@ const WALLET_ERROR_TEXT: Readonly<Record<WalletErrorCode, StringKey>> = {
   SWITCH_REJECTED: 'wallet.err.SWITCH_REJECTED',
   SWITCH_FAILED: 'wallet.err.SWITCH_FAILED',
 };
-
-type Tab = 'swap' | 'positions' | 'risk';
 
 export type Operation = (label: string, plans: { approvals: readonly TransactionPlan[]; main: TransactionPlan }) => Promise<TxSnapshot>;
 
@@ -50,7 +51,20 @@ export function App() {
   const [cfg, setCfg] = useState<RuntimeConfig | undefined>();
   const [cfgError, setCfgError] = useState<string | undefined>();
   const [check, setCheck] = useState<DeploymentCheck | undefined>();
-  const [tab, setTab] = useState<Tab>('swap');
+  const [tab, setTabState] = useState<Tab>(() => tabFromPath(window.location.pathname));
+  const setTab = useCallback((k: Tab) => {
+    setTabState(k);
+    try {
+      if (window.location.pathname !== pathOfTab(k)) window.history.pushState(null, '', pathOfTab(k));
+    } catch {
+      /* no History API (sandboxed frame): the tab still changes */
+    }
+  }, []);
+  useEffect(() => {
+    const onPop = () => setTabState(tabFromPath(window.location.pathname));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [tx, setTx] = useState<TxSnapshot>(idle);
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -152,6 +166,8 @@ export function App() {
               ['swap', t('nav.swap')],
               ['positions', t('nav.positions')],
               ['risk', t('nav.risk')],
+              ['activity', t('nav.activity')],
+              ['lab', t('nav.lab')],
             ] as const
           ).map(([k, v]) => (
             <button key={k} className={`nav ${tab === k ? 'nav-on' : ''}`} onClick={() => setTab(k)} data-testid={`nav-${k}`} aria-current={tab === k}>
@@ -233,6 +249,8 @@ export function App() {
         {tab === 'swap' && <SwapView s={shared} />}
         {tab === 'positions' && <PositionsView s={shared} />}
         {tab === 'risk' && <RiskActivityView s={shared} activity={activity} sessionFlags={sessionFlags} />}
+        {tab === 'activity' && <ActivityView cfg={cfg} account={wallet.account} />}
+        {tab === 'lab' && <LabView />}
       </main>
     </div>
   );

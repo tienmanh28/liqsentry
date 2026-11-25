@@ -52,7 +52,7 @@ export type Failure =
   | { kind: 'server_error' };
 export type Result<K extends RouteKind> = { ok: true; data: DataOf<K>; page: Page | undefined; meta: Meta } | { ok: false; failure: Failure };
 
-export type PageParams = { limit?: number; cursor?: string };
+export type PageParams = { limit?: number | undefined; cursor?: string | undefined };
 export type ClientOptions = { baseUrl: string; fetchFn?: typeof fetch; timeoutMs?: number; scope?: Scope };
 
 const retryAfter = (h: string | null): number | null => (h !== null && /^\d{1,6}$/.test(h) ? Math.min(MAX_RETRY_AFTER_S, Math.max(1, Number(h))) : null);
@@ -131,7 +131,7 @@ export function createClient(o: ClientOptions) {
     sync: () => get('sync', '/v1/sync', {}, false),
     pools: (p: PageParams) => get('pools', '/v1/pools', paged(p), true),
     pool: (poolId: string) => get('poolDetail', `/v1/pools/${enc(poolId)}`, {}, true),
-    poolSwaps: (poolId: string, p: PageParams & { fromTime?: string; toTime?: string }) => get('poolSwaps', `/v1/pools/${enc(poolId)}/swaps`, { ...paged(p), fromTime: p.fromTime, toTime: p.toTime }, true),
+    poolSwaps: (poolId: string, p: PageParams & { fromTime?: string | undefined; toTime?: string | undefined }) => get('poolSwaps', `/v1/pools/${enc(poolId)}/swaps`, { ...paged(p), fromTime: p.fromTime, toTime: p.toTime }, true),
     poolLiquidity: (poolId: string, p: PageParams) => get('poolLiquidity', `/v1/pools/${enc(poolId)}/liquidity`, paged(p), true),
     poolGuard: (poolId: string) => get('poolGuard', `/v1/pools/${enc(poolId)}/guard`, {}, true),
     positions: (owner: string, p: PageParams) => get('positions', '/v1/positions', { owner, ...paged(p) }, true),
