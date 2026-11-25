@@ -165,7 +165,7 @@ script/local/p6_lab_run.sh --out DIR       # evidence dir (inside the repo only 
 - **Evidence**: `out-p6-lab/latest.json` and `evidence-<time>.json` (git-ignored; never commit them). Schema
   `liqsentry.lab.evidence/1`: `meta` (commit, `+uncommitted` if the tree is dirty, command, tools, config, times),
   `summary`, `scenarios[]` with `checks[] {name, expected, actual, ok}`, `measurements`, `receipts` (tx hashes shortened,
-  never 64 hex), `limits` and a `disclaimer`. Two runs are equal except `meta` times / rpc port / blocks.
+  never 64 hex), `limits` and a `disclaimer`. Two runs are equal except `meta` times, rpc port, tool versions and tx hashes (block numbers are equal).
 
 | ID | What it checks (expected) |
 |----|---------------------------|
