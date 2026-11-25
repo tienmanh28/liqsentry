@@ -69,7 +69,13 @@ Anvil reset). A healthy one (SYNCING, DEGRADED) is refused with exit 2 unless `-
   cycle asks again. However far behind (even more than W), it never becomes `RESYNC_REQUIRED`, and it does not feed the reorg-storm guard.
 - **`head_regressed`** - on chain **31337 only**, `LIQSENTRY_NODE_BEHIND_POLLS` (3) polls in a row of `node_behind` are read as an Anvil `evm_revert`: the
   worker rewinds to the node's head (`reorg_log.reason = 'head_regressed'`, `new_hash` NULL). Other chains never rewind this way. The streak lives in the
-  worker process (a restart starts it again) and any healthy pass resets it. Tools that run one pass (`retire-namespace`) keep no streak.
+  worker process (a restart starts it again). It must be K polls IN A ROW: a healthy pass, or a pass that ends for ANOTHER reason (RPC down, rate limit,
+  config mismatch), starts the count over. Tools that run one pass (`retire-namespace`) keep no streak.
+  A **chain-31337 fork** (Hardhat or `anvil --fork-url ...`, chain id 31337 too) can be rewound by the same rule: the indexer cannot tell it from a local
+  Anvil, so point it at a fork only if a rewind on `evm_revert` is what you want. While the node is behind, `sync_state.observed_head` is the node's LOW head
+  and `observed_head_hash` is the node's block at that height (or NULL), never a hash from another height.
+- **Shutdown** stops the waiting too: SIGTERM/SIGINT interrupts a rate-limit wait (Retry-After up to 30 s), an outage backoff and an RPC request in flight
+  (`RpcError` kind `aborted`, no status written); the worker exits 0 within a few seconds.
 - A lower head with ANOTHER hash at that height is a real reorg and is repaired at once (`reason = 'reorg'`). A node whose answer for our tip flaps is
   `node_flapping` after a few looks, not a reorg.
 - **`rpc_rate_limited`** - a rate-limited `eth_getLogs`/call is retried a bounded number of times with growing waits (no bisection: splitting would only
