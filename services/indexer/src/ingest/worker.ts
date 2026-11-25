@@ -104,7 +104,7 @@ async function pass(o: RunOptions, res: RunResult): Promise<RunResult> {
           // A node that is behind (not forked): never repaired, never counted as a reorg, never RESYNC_REQUIRED, however far behind.
           const polls = o.state === undefined ? 0 : ++o.state.behindPolls;
           const revert = o.state !== undefined && cfg.chainId === ANVIL_CHAIN_ID && behind.ancestor !== undefined && polls >= regressPolls;
-          if (!revert) return await stop(o, res, 'DEGRADED', 'node_behind', `node head ${behind.nodeHead} is below the stored tip ${cp.height} and its chain agrees with ours: waiting for the node${o.state && cfg.chainId === ANVIL_CHAIN_ID ? ` (${polls}/${regressPolls} polls)` : ''}`, behind.nodeHead);
+          if (!revert) return await stop(o, res, 'DEGRADED', 'node_behind', `node head ${behind.nodeHead} is below the stored tip ${cp.height} and its chain agrees with ours: waiting for the node${o.state && cfg.chainId === ANVIL_CHAIN_ID ? ` (${polls}/${regressPolls} polls)` : ''}`, behind.nodeHead, behind.nodeHeadHash);
           if (res.reorgs >= maxReorgs) return await stop(o, res, 'DEGRADED', 'reorg_storm', `${res.reorgs} reorgs repaired in one run and the node's chain still moves (head_regressed)`, head);
           (o.state as WorkerState).behindPolls = 0;
           await rewind(db, ns, { ancestor: behind.ancestor as { height: bigint; hash: string }, oldHeight: cp.height, expectHash: cp.hash, expectRevision: cp.revision, newHash: null, reason: 'head_regressed' });
@@ -159,19 +159,26 @@ async function pass(o: RunOptions, res: RunResult): Promise<RunResult> {
   }
 }
 
-async function stop(o: RunOptions, res: RunResult, status: RunStatus, errorClass: string, message: string, head?: bigint): Promise<RunResult> {
-  if (res.ns !== null) await setStatus(o.db, res.ns, status, errorClass, head);
+async function stop(o: RunOptions, res: RunResult, status: RunStatus, errorClass: string, message: string, head?: bigint, headHash?: string): Promise<RunResult> {
+  endStreak(o, errorClass);
+  if (res.ns !== null) await setStatus(o.db, res.ns, status, errorClass, head, headHash);
   return { ...res, status, errorClass, message };
+}
+
+/** "K node_behind polls IN A ROW": a pass that ends for any other reason (outage, rate limit, config, ...) breaks the row. */
+function endStreak(o: RunOptions, errorClass: string): void {
+  if (o.state !== undefined && errorClass !== 'node_behind') o.state.behindPolls = 0;
 }
 
 /** Failure mapping. The checkpoint is never touched here. Anything unexpected is rethrown (no class). */
 async function fail(o: RunOptions, res: RunResult, e: unknown): Promise<RunResult> {
   const msg = (e as Error).message;
-  if (e instanceof ConfigError) return { ...res, status: 'BLOCKED_CONFIG', errorClass: e.code, message: msg };
+  if (e instanceof ConfigError) { endStreak(o, e.code); return { ...res, status: 'BLOCKED_CONFIG', errorClass: e.code, message: msg }; }
   if (e instanceof CasLost) return await stop(o, res, 'DEGRADED', 'cas_lost', msg);
   if (e instanceof StoreConflict) return await stop(o, res, 'RESYNC_REQUIRED', 'lq001_conflict', msg);
   const errorClass = e instanceof RpcError ? (e.kind === 'unavailable' ? 'rpc_unavailable' : e.kind === 'rate_limited' ? 'rpc_rate_limited' : 'rpc_error') : e instanceof IntegrityError ? e.errorClass : e instanceof DecodeError ? 'decode_error' : undefined;
   if (errorClass === undefined) throw e;
+  endStreak(o, errorClass);
   if (res.ns !== null) await setStatus(o.db, res.ns, 'DEGRADED', errorClass);
   return { ...res, status: 'DEGRADED', errorClass, message: msg };
 }

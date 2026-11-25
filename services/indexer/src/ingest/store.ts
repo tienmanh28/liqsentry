@@ -146,10 +146,15 @@ export async function writeBatch(c: Client, ns: number, b: Batch): Promise<void>
 }
 
 /** Status/diagnostic columns only: the checkpoint is never touched here. */
-export async function setStatus(c: Client, ns: number, status: string, errorClass: string | null, observedHead?: bigint): Promise<void> {
+/**
+ * `observedHead` and `observedHeadHash` are ONE pair: given a head, the hash written with it is the node's block there
+ * (or NULL when we do not know it), never the hash left over from another height. Without a head both stay as they were.
+ */
+export async function setStatus(c: Client, ns: number, status: string, errorClass: string | null, observedHead?: bigint, observedHeadHash?: string): Promise<void> {
   await c.query(
-    'UPDATE indexer.sync_state SET status = $2, last_error_class = $3, observed_head = COALESCE($4::bigint, observed_head), updated_at = now() WHERE ns = $1',
-    [ns, status, errorClass, observedHead === undefined ? null : observedHead.toString()],
+    `UPDATE indexer.sync_state SET status = $2, last_error_class = $3, observed_head = COALESCE($4::bigint, observed_head),
+       observed_head_hash = CASE WHEN $4::bigint IS NULL THEN observed_head_hash ELSE $5::text END, updated_at = now() WHERE ns = $1`,
+    [ns, status, errorClass, observedHead === undefined ? null : observedHead.toString(), observedHeadHash?.toLowerCase() ?? null],
   );
 }
 

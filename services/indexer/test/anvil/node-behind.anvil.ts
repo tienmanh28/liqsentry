@@ -202,3 +202,51 @@ test('without a worker state there is no streak: even regressPolls 0 never rewin
   }
   assert.deepEqual(untouched(await state(db)), untouched(before));
 });
+
+// ---- G5 part 0 (G4F review leftovers): the observed head pair, the streak across other errors ----
+
+test('G4F-R-01b: while the node is behind, observed_head and observed_head_hash are ONE consistent pair (the hash is the node\'s block at observed_head) - never the hash of a block above it', async () => {
+  const { db, w } = await e.fresh();
+  await tailWithEvents(e, 3, 9800n);
+  assert.equal((await e.run(w)).caughtUp, true);
+  const real = await head(e);
+  const p = await e.proxy();
+  p.setRule(laggingNode(() => real, () => 3n));
+  const pair = async () => (await e.q(db, 'SELECT observed_head::text AS h, observed_head_hash AS hash FROM indexer.sync_state'))[0] as { h: string; hash: string | null };
+  const hashAt = async (h: string) => ((await (await fetch(e.stack.node.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getBlockByNumber', params: [`0x${BigInt(h).toString(16)}`, false] }) })).json()) as { result: { hash: string } }).result.hash;
+  assert.deepEqual([(await pair()).h, (await pair()).hash === await hashAt((await pair()).h)], [String(real), true], 'a healthy pass: the pair is the real head');
+  const res = await e.run(w, { rpc: e.client(p.url) });
+  assert.equal(res.errorClass, 'node_behind');
+  const after = await pair();
+  assert.equal(after.h, String(real - 3n), 'observed_head is the node\'s low head');
+  assert.equal(after.hash?.toLowerCase(), (await hashAt(after.h)).toLowerCase(), `observed_head_hash ${after.hash} is not the node's block at ${after.h} (the node showed it to us, so it is stored)`);
+});
+
+test('G4F-R-01c: the streak of "node behind" polls starts over when a pass ends for ANOTHER reason (RPC down, rate limited): 2 behind, 1 outage, then 2 behind is still no rewind; the 3rd in a row rewinds', async () => {
+  const { db, w } = await e.fresh();
+  await tailWithEvents(e, 3, 9900n);
+  assert.equal((await e.run(w)).caughtUp, true);
+  const real = await head(e);
+  const p = await e.proxy();
+  const st = newWorkerState();
+  const behind = laggingNode(() => real, () => 2n);
+  const pass = async (rule: ReturnType<typeof laggingNode> | null) => { p.setRule(rule); return e.run(w, { rpc: e.client(p.url), state: st, regressPolls: 3 }); };
+  const interruptions: [string, ReturnType<typeof laggingNode>, string][] = [
+    ['an outage after the namespace is open (our tip cannot be read)', (r) => (r.method === 'eth_getBlockByNumber' && r.params[0] === `0x${real.toString(16)}` ? { fault: 'status500' } : undefined), 'rpc_unavailable'],
+    ['a config mismatch (another chain id)', laggingNode(() => real, () => 2n, 1n), 'chain_id_mismatch'],
+  ];
+  for (const [what, rule, cls] of interruptions) {
+    for (const rule2 of [behind, behind]) assert.equal((await pass(rule2)).errorClass, 'node_behind');
+    const pairBefore = JSON.stringify(await e.q(db, 'SELECT observed_head::text, observed_head_hash FROM indexer.sync_state'));
+    const other = await pass(rule);
+    assert.equal(JSON.stringify(await e.q(db, 'SELECT observed_head::text, observed_head_hash FROM indexer.sync_state')), pairBefore, `${what}: the observed pair is left alone`);
+    assert.equal(other.errorClass, cls, `${what}: ${other.message}`);
+    assert.equal(st.behindPolls, 0, `${what} in between: the count starts over`);
+    for (const i of [1, 2]) { const r = await pass(behind); assert.deepEqual([what, i, r.errorClass, r.reorgs], [what, i, 'node_behind', 0], r.message); }
+    assert.equal((await state(db)).reorgLog, 0, `two behind polls since ${what}: no rewind yet`);
+    st.behindPolls = 0;
+  }
+  for (const rule2 of [behind, behind]) assert.equal((await pass(rule2)).errorClass, 'node_behind');
+  const third = await pass(behind);
+  assert.equal(third.reorgs, 1, `the 3rd in a row rewinds: ${third.message}`);
+});

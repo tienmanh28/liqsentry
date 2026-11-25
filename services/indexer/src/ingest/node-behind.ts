@@ -14,7 +14,8 @@ import { fetchHeader } from './chain-fetch.ts';
 import type { RpcClient } from './rpc.ts';
 import { readCanonicalHeaders } from './store.ts';
 
-export type BehindVerdict = { kind: 'behind'; nodeHead: bigint; ancestor?: { height: bigint; hash: string } } | { kind: 'forked' };
+/** `nodeHeadHash`: the node's block at its own head, when we got to see it (it is the hash that belongs to `nodeHead`). */
+export type BehindVerdict = { kind: 'behind'; nodeHead: bigint; nodeHeadHash?: string; ancestor?: { height: bigint; hash: string } } | { kind: 'forked' };
 
 export const ANVIL_CHAIN_ID = 31337;
 
@@ -23,7 +24,8 @@ export async function classifyBehind(db: Client, rpc: RpcClient, ns: number, che
   if (nodeHead >= checkpointHeight) return { kind: 'behind', nodeHead };
   const mine = (await readCanonicalHeaders(db, ns, nodeHead, nodeHead)).get(nodeHead);
   const theirs = await fetchHeader(rpc, nodeHead);
-  if (mine === undefined || theirs === undefined) return { kind: 'behind', nodeHead };
+  if (theirs === undefined) return { kind: 'behind', nodeHead };
+  if (mine === undefined) return { kind: 'behind', nodeHead, nodeHeadHash: theirs.hash };
   if (mine.hash.toLowerCase() !== theirs.hash.toLowerCase()) return { kind: 'forked' };
-  return { kind: 'behind', nodeHead, ancestor: { height: nodeHead, hash: mine.hash } };
+  return { kind: 'behind', nodeHead, nodeHeadHash: theirs.hash, ancestor: { height: nodeHead, hash: mine.hash } };
 }
