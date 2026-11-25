@@ -40,7 +40,7 @@ export function ActivityView({ cfg, account }: { cfg: RuntimeConfig; account: st
             {t('idx.loading')}
           </p>
         )}
-        {link.baseUrl !== null && link.loaded && link.failure !== null && link.failure.kind !== 'resync_required' && <FailureNotice failure={link.failure} onRetry={link.refresh} testId="sync-failure" />}
+        {link.baseUrl !== null && link.loaded && link.failure !== null && (link.failure.kind !== 'resync_required' || link.meta === null) && <FailureNotice failure={link.failure} onRetry={link.refresh} testId="sync-failure" />}
         {link.baseUrl !== null && link.loaded && (link.meta !== null || link.failure === null) && <SyncBadge link={link} />}
         {link.chainMismatch !== null && (
           <div className="banner banner-bad" role="alert" data-testid="chain-mismatch">
