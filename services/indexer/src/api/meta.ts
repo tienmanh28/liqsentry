@@ -27,7 +27,7 @@ export function classifySync(r: SyncRow, o: ClassifyOptions): Classified {
   const stale = r.ageSeconds > o.staleAfterS;
   const indexed = r.indexedHeight === null ? null : BigInt(r.indexedHeight);
   const behind = r.lastErrorClass === 'node_behind';
-  const observed = r.observedHead === null || behind ? null : BigInt(r.observedHead);
+  const observed = r.observedHead === null || behind || stale ? null : BigInt(r.observedHead);
   const target = observed === null ? null : observed > o.confirmations ? observed - o.confirmations : 0n;
   const lag = target === null || indexed === null || target < indexed ? null : target - indexed;
   const serving = r.status !== 'RESYNC_REQUIRED' && indexed !== null && r.indexedIsCanonical !== false;

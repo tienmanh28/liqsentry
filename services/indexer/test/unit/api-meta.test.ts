@@ -93,3 +93,11 @@ test('coverage is unavailable when the data is not served (RESYNC_REQUIRED) and 
   assert.equal(m['coverage'], 'unavailable');
   assert.deepEqual(m['confirmationPolicy'], { depth: '12', meaning: 'indexing-delay' });
 });
+
+test('a stale worker\'s lag is UNKNOWN (null), never the "0" it last saw: nobody is watching the node any more', () => {
+  const old = classifySync(row({ ageSeconds: 61, observedHead: '10' }), opt);
+  assert.deepEqual([old.syncStatus, old.lagBlocks, old.target], ['STALE', null, null]);
+  const old2 = classifySync(row({ ageSeconds: 600, observedHead: '25' }), opt);
+  assert.deepEqual([old2.lagBlocks, old2.target], [null, null], 'also when the last look showed a gap');
+  assert.equal(classifySync(row({ ageSeconds: 60, observedHead: '10' }), opt).lagBlocks, '0', 'a fresh worker keeps its exact lag');
+});
