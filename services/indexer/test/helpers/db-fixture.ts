@@ -1,7 +1,10 @@
 /**
  * Per-test PostgreSQL database inside the throwaway container: created, migrated with the real
  * runner, dropped at the end (WITH FORCE). The two application roles get a runtime-random password
- * (ALTER ROLE ... LOGIN) so tests connect as them for real. LIQSENTRY_MIGRATIONS_DIR lets the
+ * (ALTER ROLE ... LOGIN) so tests connect as them for real. The roles are CLUSTER-wide: one password per PostgreSQL
+ * server (set again with the same value for every new database), so any
+ * number of databases created at the same time can all log in (before, the last ALTER ROLE won and the other
+ * fixture got "password authentication failed"; see test/db/fixture-roles.pg.ts). LIQSENTRY_MIGRATIONS_DIR lets the
  * mutation runs point at an altered copy of db/migrations without touching the repository.
  */
 import { randomBytes } from 'node:crypto';
@@ -25,14 +28,18 @@ export type TestDb = {
   drop: () => Promise<void>;
 };
 
+const rolePassword = new WeakMap<PgServer, string>();
+
 export async function createDb(pg: PgServer, admin: Client, opts: { migrate?: boolean } = {}): Promise<TestDb> {
+  // Assigned before the first await: databases created at the same time agree on the one password of the cluster.
+  const password = rolePassword.get(pg) ?? randomBytes(18).toString('base64url');
+  rolePassword.set(pg, password);
   const name = `lsq_${randomBytes(5).toString('hex')}`;
   await admin.query(`CREATE DATABASE ${escapeIdentifier(name)}`);
   const config = { ...pg.config, database: name };
   const owner = await connect(config, 'p6-owner');
   const open: Client[] = [owner];
   if (opts.migrate !== false) await applyMigrations(owner, MIGRATIONS_DIR);
-  const password = randomBytes(18).toString('base64url');
   for (const role of ['indexer_writer', 'api_reader'] as const) {
     const exists = await admin.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [role]);
     if (exists.rowCount) await admin.query(`ALTER ROLE ${role} LOGIN PASSWORD ${escapeLiteral(password)}`);
