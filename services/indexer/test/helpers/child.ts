@@ -12,7 +12,7 @@ export type Child = {
   waitFor: (pred: (l: Line) => boolean, ms?: number) => Promise<Line>;
 };
 
-export function runBin(script: 'worker.ts' | 'retire-namespace.ts', args: string[], env: Record<string, string>): Child {
+export function runBin(script: 'worker.ts' | 'retire-namespace.ts' | 'api.ts', args: string[], env: Record<string, string>): Child {
   // nothing from our own environment except PATH: the child sees exactly what the test gives it
   const proc = spawn(process.execPath, [join(SERVICE_ROOT, 'src/bin', script), ...args], { env: { PATH: process.env['PATH'] ?? '', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   const lines: Line[] = [];
