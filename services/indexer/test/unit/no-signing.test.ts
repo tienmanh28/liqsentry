@@ -22,6 +22,9 @@ const FORBIDDEN = ['privateKey' + 'ToAccount', 'mnemonic' + 'ToAccount', 'wallet
 const rel = (p: string): string => relative(ROOT, p).split(sep).join('/');
 /** the ONE file allowed to send: the Anvil helper of the earlier gates (own node, chain 31337, node-unlocked dev accounts, no key) */
 const ANVIL_HELPER = 'test/helpers/anvil.ts';
+/** P6 G6: the Lab's one sender (guarded: loopback + chain 31337, test/unit/lab-send.test.ts) and that test's fake wallet. Nothing else in lab/. */
+const LAB_SENDER = 'lab/anvil-send.ts';
+const SEND_ALLOWED = new Set([ANVIL_HELPER, LAB_SENDER, 'test/unit/lab-send.test.ts']);
 const ANVIL_ONLY = ['send' + 'Transaction', 'eth_send'];
 
 test('nothing in services/indexer (source, tests, scripts, SQL, docs) can sign or send a transaction', () => {
@@ -31,7 +34,7 @@ test('nothing in services/indexer (source, tests, scripts, SQL, docs) can sign o
   for (const f of all) {
     if (rel(f) === 'test/unit/no-signing.test.ts' || rel(f) === 'package-lock.json') continue;
     const text = readFileSync(f, 'utf8');
-    for (const word of FORBIDDEN) if (text.includes(word) && !(rel(f) === ANVIL_HELPER && ANVIL_ONLY.includes(word))) hits.push(`${rel(f)}: ${word}`);
+    for (const word of FORBIDDEN) if (text.includes(word) && !(SEND_ALLOWED.has(rel(f)) && ANVIL_ONLY.includes(word))) hits.push(`${rel(f)}: ${word}`);
   }
   assert.deepEqual(hits, []);
 });
@@ -42,6 +45,21 @@ test('the one allowed sender is Anvil only: it starts its own loopback node on c
   assert.match(text, /'--chain-id', '31337'/);
   assert.match(text, /getChainId\(\)\) === 31337/);
   assert.ok(!/privateKey|mnemonic|\.env/i.test(text), 'no key material');
+});
+
+test('the Lab (lab/) is inside the scan, only lab/anvil-send.ts may send, and it carries no key material and no environment access', () => {
+  const lab = files(join(ROOT, 'lab')).map(rel);
+  assert.ok(lab.length >= 2, `scanned ${lab.length} lab files`);
+  assert.ok(lab.includes(LAB_SENDER));
+  for (const f of lab) {
+    if (f === LAB_SENDER) continue;
+    const text = readFileSync(join(ROOT, f), 'utf8');
+    for (const word of ANVIL_ONLY) assert.ok(!text.includes(word), `${f} must not contain ${word}`);
+  }
+  const sender = readFileSync(join(ROOT, LAB_SENDER), 'utf8');
+  assert.ok(!/privateKey|mnemonic|keystore|\.env|process\.env/i.test(sender), 'no key material, no env');
+  assert.match(sender, /LAB_CHAIN_ID = 31337/);
+  assert.match(sender, /not a loopback node over http/);
 });
 
 test('the scan would catch a violation (sanity: the scanner finds a planted word)', () => {
