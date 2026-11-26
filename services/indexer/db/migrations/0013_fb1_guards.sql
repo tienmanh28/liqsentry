@@ -60,3 +60,68 @@ GRANT EXECUTE ON FUNCTION cas_checkpoint(bigint, hash32, bigint, bigint, hash32,
 -- INSERT (ns) ... ON CONFLICT (ns) DO NOTHING (store.ts openNamespace) still works. UPDATE stays as in 0007.
 REVOKE INSERT ON sync_state FROM indexer_writer;
 GRANT INSERT (ns) ON sync_state TO indexer_writer;
+
+-- B1-04 indexer_writer may flip blocks.canonical (0007, for reorgs) and set sync_state.status (0007): it could hide facts
+-- from every view, or clear RESYNC_REQUIRED, without a trace. Both now leave a row in audit_log (append-only, written only
+-- by the two SECURITY DEFINER trigger functions below; no app role can read, insert or delete it).
+--  * canonical_flip  a flip that its OWN transaction does not explain. Explained (= not logged, so the worker's reorg flow
+--    is not logged twice): TRUE -> FALSE when the same transaction wrote a reorg_log row of that namespace whose ancestor
+--    is below the block (store.rewind); FALSE -> TRUE when the same transaction moved the checkpoint (cas_checkpoint) to
+--    or above the block (store.writeBatch reviving a block of a branch that came back). Checked at COMMIT (deferred), so
+--    the order inside the transaction does not matter and a rolled-back flip leaves nothing.
+--  * resync_cleared  sync_state.status leaving RESYNC_REQUIRED (the worker never does; retire leaves it as it is).
+-- Limit: "same transaction" is the row's xmin; a writer that also touches sync_state (UPDATE status) in that transaction
+-- passes the FALSE -> TRUE test for a block at or below the checkpoint. That gives it nothing new: it may INSERT such a
+-- canonical block outright (0007). Hiding (TRUE -> FALSE) needs a reorg_log row, which is itself the trace.
+CREATE TABLE audit_log (
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  ns         BIGINT NOT NULL REFERENCES namespaces (id),
+  kind       TEXT   NOT NULL CHECK (kind IN ('canonical_flip', 'resync_cleared')),
+  height     BIGINT,
+  block_hash hash32,
+  old_value  TEXT   NOT NULL,
+  new_value  TEXT   NOT NULL,
+  db_user    TEXT   NOT NULL DEFAULT session_user,
+  logged_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK ((kind = 'canonical_flip') = (height IS NOT NULL AND block_hash IS NOT NULL))
+);
+CREATE TRIGGER audit_log_append_only BEFORE UPDATE OR DELETE ON audit_log FOR EACH ROW EXECUTE FUNCTION forbid_mutation();
+REVOKE ALL ON audit_log FROM PUBLIC, indexer_writer, api_reader;
+GRANT INSERT ON audit_log TO indexer_definer;
+GRANT SELECT ON reorg_log TO indexer_definer;
+
+CREATE FUNCTION audit_canonical_flip() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, indexer, pg_temp AS $$
+DECLARE
+  me        xid := pg_current_xact_id()::xid;
+  explained boolean;
+BEGIN
+  IF NEW.canonical THEN
+    explained := EXISTS (SELECT 1 FROM indexer.sync_state s WHERE s.ns = NEW.ns AND s.xmin = me AND s.indexed_height >= NEW.height);
+  ELSE
+    explained := EXISTS (SELECT 1 FROM indexer.reorg_log r WHERE r.ns = NEW.ns AND r.xmin = me AND r.ancestor_height < NEW.height);
+  END IF;
+  IF NOT explained THEN
+    INSERT INTO indexer.audit_log (ns, kind, height, block_hash, old_value, new_value)
+    VALUES (NEW.ns, 'canonical_flip', NEW.height, NEW.hash, OLD.canonical::text, NEW.canonical::text);
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER blocks_canonical_audit AFTER UPDATE OF canonical ON blocks
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.canonical IS DISTINCT FROM NEW.canonical)
+  EXECUTE FUNCTION audit_canonical_flip();
+
+CREATE FUNCTION audit_resync_cleared() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, indexer, pg_temp AS $$
+BEGIN
+  INSERT INTO indexer.audit_log (ns, kind, old_value, new_value) VALUES (NEW.ns, 'resync_cleared', OLD.status::text, NEW.status::text);
+  RETURN NULL;
+END $$;
+CREATE TRIGGER sync_state_resync_cleared AFTER UPDATE OF status ON sync_state
+  FOR EACH ROW WHEN (OLD.status = 'RESYNC_REQUIRED' AND NEW.status IS DISTINCT FROM 'RESYNC_REQUIRED')
+  EXECUTE FUNCTION audit_resync_cleared();
+
+ALTER FUNCTION audit_canonical_flip() OWNER TO indexer_definer;
+ALTER FUNCTION audit_resync_cleared() OWNER TO indexer_definer;
+REVOKE ALL ON FUNCTION audit_canonical_flip() FROM PUBLIC;
+REVOKE ALL ON FUNCTION audit_resync_cleared() FROM PUBLIC;

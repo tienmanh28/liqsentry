@@ -4,6 +4,8 @@
  *         the namespace is active (LQ006); a reorg (revision + 1) may still move it down.
  *  B1-03  indexer_writer may INSERT only the ns column of sync_state: a new row always starts with no checkpoint, revision 0
  *         and the default status; the worker's own path (INSERT (ns) ... ON CONFLICT DO NOTHING) still works.
+ *  B1-04  audit_log: a canonical flip that no reorg_log row / checkpoint move of the SAME transaction explains, and every
+ *         departure from RESYNC_REQUIRED, leave a row (who, what, when); the worker's own reorg flow leaves none.
  */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -11,6 +13,8 @@ import type { Client } from 'pg';
 import { connect, startPg, type PgServer } from '../helpers/pg-harness.ts';
 import { createDb, sqlState, type TestDb } from '../helpers/db-fixture.ts';
 import { addBlock, addNamespace, h32 } from '../helpers/fixtures.ts';
+import { batchOf, bh, cfg, digests, swapIn } from '../helpers/synthetic.ts';
+import { openNamespace, rewind, writeBatch } from '../../src/ingest/store.ts';
 
 let pg: PgServer;
 let admin: Client;
@@ -102,6 +106,69 @@ test('B1-03 sync_state: the writer cannot INSERT a checkpoint, a revision or a s
     const row = (await db.owner.query('SELECT status, indexed_height, indexed_hash, dataset_revision::text AS rev FROM indexer.sync_state WHERE ns = $1', [ns])).rows;
     assert.deepEqual(row, [{ status: 'SYNCING', indexed_height: null, indexed_hash: null, rev: '0' }]);
     assert.equal(await casOf(w, ns)(null, 0, 50, 500, 0), true, 'the checkpoint then moves through cas_checkpoint only');
+  } finally {
+    await db.drop();
+  }
+});
+
+/** the audit trail as rows; no table at all reads as "no trail" (so a missing guard fails at the assertion, not at the query) */
+const audit = async (db: TestDb) =>
+  (await db.owner.query<{ t: string | null }>("SELECT to_regclass('indexer.audit_log')::text AS t")).rows[0]?.t == null ? []
+    : (await db.owner.query('SELECT ns::int, kind, height::int, block_hash, old_value, new_value, db_user FROM indexer.audit_log ORDER BY id')).rows;
+
+test('B1-04 the worker\'s own reorg flow (A -> B -> A with rewind + writeBatch) writes reorg_log rows and NO audit row', async () => {
+  const db = await createDb(pg, admin);
+  try {
+    const w = await db.asRole('indexer_writer');
+    const ns = await openNamespace(w, cfg, digests);
+    await writeBatch(w, ns, batchOf(10, 14, 0, null, 0n, [swapIn(12, 0), swapIn(14, 0)]));
+    await rewind(w, ns, { ancestor: { height: 11n, hash: bh(11) }, oldHeight: 14n, expectHash: bh(14), expectRevision: 0n, newHash: bh(14, 1) });
+    await writeBatch(w, ns, batchOf(12, 14, 1, bh(11), 1n, [swapIn(13, 0, 1)]));
+    await rewind(w, ns, { ancestor: { height: 11n, hash: bh(11) }, oldHeight: 14n, expectHash: bh(14, 1), expectRevision: 1n, newHash: bh(14, 0) });
+    await writeBatch(w, ns, batchOf(12, 14, 0, bh(11), 2n, [swapIn(12, 0), swapIn(14, 0)])); // revives the old blocks (FALSE -> TRUE)
+    assert.equal((await db.owner.query('SELECT count(*)::int AS n FROM indexer.reorg_log')).rows[0]?.['n'], 2);
+    assert.deepEqual(await audit(db), [], 'every flip was explained by its own transaction: no double logging');
+  } finally {
+    await db.drop();
+  }
+});
+
+test('B1-04 a canonical flip outside that flow is audited (hide a block, revive an orphan); a rolled-back flip leaves nothing; the log is append-only and closed to the app roles', async () => {
+  const { db, ns, w } = await world();
+  try {
+    assert.equal(await casOf(w, ns)(null, 0, 13, 130, 0), true);
+    await w.query('BEGIN');
+    await w.query('UPDATE indexer.blocks SET canonical = FALSE WHERE ns = $1 AND hash = $2', [ns, h32(120)]);
+    await w.query('ROLLBACK');
+    assert.deepEqual(await audit(db), [], 'rolled back: nothing');
+    await w.query('UPDATE indexer.blocks SET canonical = FALSE WHERE ns = $1 AND hash = $2', [ns, h32(120)]);
+    await w.query('UPDATE indexer.blocks SET canonical = TRUE WHERE ns = $1 AND hash = $2', [ns, h32(141)]);
+    assert.deepEqual(await audit(db), [
+      { ns, kind: 'canonical_flip', height: 12, block_hash: h32(120), old_value: 'true', new_value: 'false', db_user: 'indexer_writer' },
+      { ns, kind: 'canonical_flip', height: 14, block_hash: h32(141), old_value: 'false', new_value: 'true', db_user: 'indexer_writer' },
+    ]);
+    const r = await db.asRole('api_reader');
+    assert.equal(await sqlState(w.query("INSERT INTO indexer.audit_log (ns, kind, old_value, new_value) VALUES ($1, 'resync_cleared', 'a', 'b')", [ns])), '42501', 'writer cannot forge a row');
+    assert.equal(await sqlState(w.query('DELETE FROM indexer.audit_log')), '42501', 'writer cannot remove one');
+    assert.equal(await sqlState(r.query('SELECT 1 FROM indexer.audit_log')), '42501', 'not readable through the API role');
+    assert.equal(await sqlState(db.owner.query("UPDATE indexer.audit_log SET new_value = 'x'")), 'LQ002', 'append-only for the owner too');
+    assert.equal(await sqlState(db.owner.query('DELETE FROM indexer.audit_log')), 'LQ002');
+  } finally {
+    await db.drop();
+  }
+});
+
+test('B1-04 leaving RESYNC_REQUIRED is audited (who, from, to); entering it is not; retire leaves the status alone and writes nothing', async () => {
+  const { db, ns, w } = await world();
+  try {
+    const status = (st: string) => w.query('UPDATE indexer.sync_state SET status = $2 WHERE ns = $1', [ns, st]);
+    await status('RESYNC_REQUIRED');
+    assert.deepEqual(await audit(db), []);
+    await status('SYNCING');
+    await status('DEGRADED');
+    await status('RESYNC_REQUIRED');
+    await w.query("SELECT indexer.retire_namespace($1, 'test')", [ns]);
+    assert.deepEqual(await audit(db), [{ ns, kind: 'resync_cleared', height: null, block_hash: null, old_value: 'RESYNC_REQUIRED', new_value: 'SYNCING', db_user: 'indexer_writer' }]);
   } finally {
     await db.drop();
   }
