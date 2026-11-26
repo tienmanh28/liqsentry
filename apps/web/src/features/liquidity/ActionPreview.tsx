@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { keccak256 } from 'viem';
 import type { Shared } from '../../App.tsx';
 import type { TokenInfo } from '../../config/runtime.ts';
@@ -11,6 +11,7 @@ import { Term } from '../../components/Term.tsx';
 import { fmt, fmtCeil } from '../../components/ui.tsx';
 import type { Plans } from './types.ts';
 import { useLpPreview } from './useLpPreview.ts';
+import type { AmountPair } from '../../lib/planDrift.ts';
 
 export type LpKind = 'increase' | 'decrease' | 'collect' | 'burn';
 type Built = { approvals: Plans['approvals']; main: Plans['main']; preview: LpPreview };
@@ -27,10 +28,12 @@ type Props = {
   deps: readonly unknown[];
   /** Slippage shown in the summary, e.g. "0.5" (display only; the value reaches the plan via `build`). */
   slipPct: string;
+  /** R-09: told the min / max pair the user can see now (undefined while none is shown), for the click-time drift gate. */
+  onShown?: (shown: AmountPair | undefined) => void;
 };
 
 /** Collapsible calldata preview for increase / decrease / collect / burn (FR-009..011). */
-export function ActionPreview({ s, kind, id, t0, t1, build, inputsOk, deps, slipPct }: Props) {
+export function ActionPreview({ s, kind, id, t0, t1, build, inputsOk, deps, slipPct, onShown }: Props) {
   const { mode, lang, t } = usePrefs();
   const easy = mode === 'easy';
   const [open, setOpen] = useState(false);
@@ -39,6 +42,7 @@ export function ActionPreview({ s, kind, id, t0, t1, build, inputsOk, deps, slip
   const tid = (x: string) => `lp-prev-${kind}-${id}-${x}`;
   const showAmounts = ok !== undefined && ok.info.bound !== 'none';
   const isMax = ok?.info.bound === 'max';
+  useEffect(() => onShown?.(ok === undefined || ok.info.bound === 'none' ? undefined : { amount0: ok.info.amount0, amount1: ok.info.amount1 }), [ok]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       {kind === 'burn' && (

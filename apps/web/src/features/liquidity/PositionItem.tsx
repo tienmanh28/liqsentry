@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { zeroAddress } from 'viem';
 import { LiqSentryError } from '../../../../../packages/sdk/src/index.ts';
 import { parseOrThrow } from '../../lib/amounts.ts';
@@ -14,11 +15,18 @@ import { usePrefs } from '../../i18n/PrefsContext.tsx';
 import type { StringKey } from '../../i18n/strings.ts';
 import { Fold } from '../../components/Fold.tsx';
 import { Term } from '../../components/Term.tsx';
-import { Badge, Row, fmt, short } from '../../components/ui.tsx';
+import { Badge, Row, fmt, fmtCeil, short } from '../../components/ui.tsx';
+import { gateRebuilt, type AmountPair } from '../../lib/planDrift.ts';
 import { RangeBar } from './RangeBar.tsx';
 import { ActionPreview } from './ActionPreview.tsx';
+import type { LpPreview } from '../../app/positions.ts';
 import { riskKey } from '../risk/riskText.ts';
-import type { Act } from './types.ts';
+import type { Act, Plans } from './types.ts';
+
+/** The actions whose plan carries a min / max bound from the pool price (R-09); collect has none. */
+type DriftKind = 'increase' | 'decrease' | 'burn';
+type Built = { approvals: Plans['approvals']; main: Plans['main']; preview: LpPreview };
+type Drift = { readonly shown: AmountPair; readonly rebuilt: AmountPair };
 
 const RANGE_TONE = { IN_RANGE: 'ok', BELOW_RANGE: 'warn', ABOVE_RANGE: 'warn', CLOSED: 'muted', UNKNOWN: 'bad' } as const;
 const RANGE_TITLE: Readonly<Record<RangeStatus, StringKey>> = {
@@ -73,6 +81,60 @@ export function PositionItem({ s, card, account, act, slip, rows }: { s: Shared;
     return planIncrease(client, cfg, account, id, a0, a1, needSlip());
   };
   const buildBurn = () => planBurn(client, cfg, account, id, needSlip());
+  // R-09 (B-I5 of mint, for increase / decrease / burn): the amounts the user can see in the opened preview (or in the
+  // notice they are accepting) are compared with the plan rebuilt at click time. A change above the slippage stops
+  // there: nothing goes to the wallet, the old and new amounts are shown and a second click is required.
+  const shown = useRef<Partial<Record<DriftKind, AmountPair | undefined>>>({});
+  const [drift, setDrift] = useState<Partial<Record<DriftKind, Drift>>>({});
+  const [nonce, setNonce] = useState(0);
+  useEffect(() => setDrift({}), [pct, inc0, inc1, slip.ok ? slip.bps : -1n]);
+  const seenBy = (kind: DriftKind) => (v: AmountPair | undefined) => {
+    shown.current[kind] = v;
+  };
+  const gated = (kind: DriftKind, build: () => Promise<Built>) => async () => {
+    const r = await build();
+    const d = gateRebuilt(drift[kind]?.rebuilt ?? shown.current[kind], r.preview, needSlip());
+    if (d.drifted) {
+      setDrift((m) => ({ ...m, [kind]: { shown: d.shown, rebuilt: d.rebuilt } }));
+      setNonce((n) => n + 1); // the preview re-reads, so it shows the new amounts too
+      return undefined;
+    }
+    setDrift(({ [kind]: _done, ...rest }) => rest);
+    return r;
+  };
+  const driftNotice = (kind: DriftKind) => {
+    const d = drift[kind];
+    if (d === undefined) return null;
+    const f = kind === 'increase' ? fmtCeil : fmt;
+    const tid = `lp-drift-${kind}-${id}`;
+    return (
+      <div className="banner banner-warn" role="alert" data-testid={tid} key={kind}>
+        <strong>{t(kind === 'increase' ? 'lp.drift.title.max' : 'lp.drift.title.min')}</strong>
+        <p className="fine">
+          {t('lp.drift.body', {
+            old0: f(d.shown.amount0, t0.decimals),
+            old1: f(d.shown.amount1, t1.decimals),
+            new0: f(d.rebuilt.amount0, t0.decimals),
+            new1: f(d.rebuilt.amount1, t1.decimals),
+            t0: t0.symbol,
+            t1: t1.symbol,
+          })}
+        </p>
+        {!easy && (
+          <p className="fine mono" data-testid={`${tid}-raw`}>
+            {t('lp.drift.raw', {
+              raw_old0: d.shown.amount0.toString(),
+              raw_old1: d.shown.amount1.toString(),
+              raw_new0: d.rebuilt.amount0.toString(),
+              raw_new1: d.rebuilt.amount1.toString(),
+              slip: slip.ok ? slip.pct : '—',
+            })}
+          </p>
+        )}
+      </div>
+    );
+  };
+  const label = (kind: DriftKind, normal: string) => (drift[kind] !== undefined ? t('lp.act.confirmDrift') : normal);
   const pctOk = slip.ok && /^\d+$/.test(pct.trim()) && Number(pct) >= 1 && Number(pct) <= 100;
   const q0 = inc0.trim() === '' ? undefined : parseTokenAmount(inc0, t0.decimals);
   const q1 = inc1.trim() === '' ? undefined : parseTokenAmount(inc1, t1.decimals);
@@ -174,10 +236,10 @@ export function PositionItem({ s, card, account, act, slip, rows }: { s: Shared;
           <button
             className="btn"
             disabled={!can.decrease}
-            onClick={() => void clearIfOk(act(t('lp.op.decrease', { id, pct }), buildDecrease))}
+            onClick={() => void clearIfOk(act(t('lp.op.decrease', { id, pct }), gated('decrease', buildDecrease)))}
             data-testid={`decrease-${id}`}
           >
-            {t('lp.act.decrease')}
+            {label('decrease', t('lp.act.decrease'))}
           </button>
         </span>
         <span className="inline">
@@ -186,20 +248,21 @@ export function PositionItem({ s, card, account, act, slip, rows }: { s: Shared;
           <button
             className="btn"
             disabled={!can.increase}
-            onClick={() => void clearIfOk(act(t('lp.op.increase', { id }), buildIncrease))}
+            onClick={() => void clearIfOk(act(t('lp.op.increase', { id }), gated('increase', buildIncrease)))}
             data-testid={`increase-${id}`}
           >
-            {t('lp.act.increase')}
+            {label('increase', t('lp.act.increase'))}
           </button>
         </span>
-        <button className="btn btn-danger" disabled={!can.burn} onClick={() => void act(t('lp.op.burn', { id }), buildBurn)} data-testid={`burn-${id}`}>
-          {p.liquidity === 0n ? t('lp.act.burnEmpty') : t('lp.act.burn')}
+        <button className="btn btn-danger" disabled={!can.burn} onClick={() => void act(t('lp.op.burn', { id }), gated('burn', buildBurn))} data-testid={`burn-${id}`}>
+          {label('burn', p.liquidity === 0n ? t('lp.act.burnEmpty') : t('lp.act.burn'))}
         </button>
       </div>
+      {(['increase', 'decrease', 'burn'] as const).map(driftNotice)}
       <ActionPreview s={s} kind="collect" id={id} t0={t0} t1={t1} build={buildCollect} inputsOk deps={[]} slipPct={slip.ok ? slip.pct : '—'} />
-      <ActionPreview s={s} kind="decrease" id={id} t0={t0} t1={t1} build={buildDecrease} inputsOk={pctOk} deps={[pct, bps]} slipPct={slip.ok ? slip.pct : '—'} />
-      <ActionPreview s={s} kind="increase" id={id} t0={t0} t1={t1} build={buildIncrease} inputsOk={incOk} deps={[inc0, inc1, bps]} slipPct={slip.ok ? slip.pct : '—'} />
-      <ActionPreview s={s} kind="burn" id={id} t0={t0} t1={t1} build={buildBurn} inputsOk={slip.ok} deps={[bps]} slipPct={slip.ok ? slip.pct : '—'} />
+      <ActionPreview s={s} kind="decrease" id={id} t0={t0} t1={t1} build={buildDecrease} inputsOk={pctOk} deps={[pct, bps, nonce]} slipPct={slip.ok ? slip.pct : '—'} onShown={seenBy('decrease')} />
+      <ActionPreview s={s} kind="increase" id={id} t0={t0} t1={t1} build={buildIncrease} inputsOk={incOk} deps={[inc0, inc1, bps, nonce]} slipPct={slip.ok ? slip.pct : '—'} onShown={seenBy('increase')} />
+      <ActionPreview s={s} kind="burn" id={id} t0={t0} t1={t1} build={buildBurn} inputsOk={slip.ok} deps={[bps, nonce]} slipPct={slip.ok ? slip.pct : '—'} onShown={seenBy('burn')} />
       {easy && (
         <Fold title={t('fold.actionsHelp')} testId={`actions-help-fold-${id}`}>
           <p className="fine" data-testid={`actions-help-${id}`}>

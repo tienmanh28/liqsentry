@@ -124,6 +124,17 @@ export const LIQUIDITY_STRINGS = {
     vi: 'Tối đa (đơn vị nhỏ nhất): trước {raw_old0} / {raw_old1}, nay {raw_new0} / {raw_new1}; ngưỡng so sánh = slippage {slip}%.',
     en: 'Maxima (smallest units): before {raw_old0} / {raw_old1}, now {raw_new0} / {raw_new1}; comparison threshold = slippage {slip}%.',
   },
+  'lp.drift.title.max': { vi: 'Số token tối đa đã đổi', en: 'The maximum amounts changed' },
+  'lp.drift.title.min': { vi: 'Số token tối thiểu bạn nhận đã đổi', en: 'The minimum amounts you receive changed' },
+  'lp.drift.body': {
+    vi: 'Giá trong pool vừa thay đổi, nên số trong giao dịch khác với bản xem trước: trước {old0} {t0} + {old1} {t1}, nay {new0} {t0} + {new1} {t1}. Chưa gửi gì tới ví. Nếu đồng ý với số mới, bấm lại nút.',
+    en: 'The pool price just moved, so the amounts in the transaction differ from the preview: before {old0} {t0} + {old1} {t1}, now {new0} {t0} + {new1} {t1}. Nothing was sent to your wallet. If you accept the new amounts, press the button again.',
+  },
+  'lp.drift.raw': {
+    vi: 'Đơn vị nhỏ nhất: trước {raw_old0} / {raw_old1}, nay {raw_new0} / {raw_new1}; ngưỡng so sánh = slippage {slip}%.',
+    en: 'Smallest units: before {raw_old0} / {raw_old1}, now {raw_new0} / {raw_new1}; comparison threshold = slippage {slip}%.',
+  },
+  'lp.act.confirmDrift': { vi: 'Đồng ý số mới & gửi', en: 'Accept new amounts & send' },
   'mint.summary': {
     vi: 'Bạn gửi tối đa {max0} {t0} và {max1} {t1} (slippage {slip}%) vào khoảng giá ≈ {lower} – {upper} {unit} (giá hiện tại ≈ {current}). Bạn nhận 1 LP NFT; giao dịch hết hạn sau {minutes} phút kể từ lúc bấm.',
     en: 'You deposit at most {max0} {t0} and {max1} {t1} (slippage {slip}%) into the price range ≈ {lower} – {upper} {unit} (current price ≈ {current}). You receive 1 LP NFT; the transaction expires {minutes} minutes after you press the button.',
