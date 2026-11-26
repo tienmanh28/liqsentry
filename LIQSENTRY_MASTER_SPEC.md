@@ -231,6 +231,7 @@
 | 19/11/2026 | **v2.44-DRAFT** | docs-16: ghi quyết định Owner 19/11/2026 (lệnh trực tiếp) — PASS P5 (giao diện UX: Swap, Thanh khoản, Rủi ro & Hoạt động, hai chế độ Dễ hiểu/Chuyên sâu, VI/EN, TradeGuard UI) trên Anvil local, dựa trên test tự động (unit 113/113, e2e 55/55, verify.sh PASS), test ví thật MetaMask 4/4, lỗi hạn chót kiểm chứng trên ví thật, Lighthouse Accessibility 6/6. Thêm §11.34 (phạm vi, KHÔNG nằm trong PASS, backlog, việc trước P7); chuyển P5 PASS_CANDIDATE → PASS ở header, roadmap §1, §11.2, §11.33, §3.M. Chỉ tài liệu, không đổi code | **Owner quyết định (lệnh trực tiếp) 19/11/2026** |
 | 26/11/2026 | **v2.45-DRAFT** | docs-17: ghi hiện trạng P6 (indexer, API chỉ-đọc, Security Lab, `/activity`, `/lab`) trên nhánh `feat/p6-indexer`, Anvil local. Thêm §9.12 (as built: thành phần, lệch so với §9.1..§9.11, rủi ro/giới hạn đã biết) và §10.7 (truy vết yêu cầu → test, số test hiện tại). Hai lệch lớn (không projection generation, cursor không ký, swap bị chặn = unavailable) và C=0/W=64 là quyết định QĐ-3/QĐ-4 của Owner ngày 20/11/2026; tên route khác §9.7, vài con số vận hành và bộ phụ thuộc là lựa chọn khi cài đặt, ghi lại để Owner biết, KHÔNG phải thiết kế mới; §9.1..§9.11 giữ nguyên. Mọi mục P6 chỉ ở mức PASS_CANDIDATE (tự review, không độc lập; chưa Owner PASS; chưa push; job `indexer-anvil.yml` chưa chạy trên GitHub; chưa đo Lighthouse). Bảng trạng thái §11.2 (dòng Phase 6) chưa đổi: cập nhật khi Owner quyết định. Chỉ tài liệu, không đổi code | PASS_CANDIDATE; Owner review pending |
 | 26/11/2026 | **v2.46-DRAFT** | docs-18 (P6 FB-1): ghi 8 bản sửa finding review B1/B2 (commit `p6-84`..`p6-91`, nhánh `feat/p6-indexer`): B2-01 `/v1/positions` đọc theo block của cursor; B1-02 `cas_checkpoint` từ chối LQ004/LQ005/LQ006; B1-03 writer chỉ INSERT `sync_state(ns)`; B2-02 cursor ngoài int4/int8 → 400; B1-01 `head_regressed` chỉ khi head KHÔNG tăng trong K = 3 poll; B1-04 `audit_log`; B1-05 chặn TRUNCATE; B2-03 header bảo mật cho 431/400 thô. Mọi thay đổi DB nằm trong migration mới 0013 (0001..0012 giữ nguyên). Sửa §7.5.4 (ghi chú FB-1), §9.12.1, §9.12.3, §10.7 (số test mới). Chỉ phần P6; §9.1..§9.11 giữ nguyên. Chỉ tài liệu | PASS_CANDIDATE (tự review, không độc lập); Owner review pending |
+| 26/11/2026 | **v2.46-DRAFT (bổ sung FB-2)** | docs P6 FB-2 (chỉ §0.4 và §8.7.1; số phiên bản ở header giữ nguyên): truy vết các bản sửa SDK/test của review A2/A (commit `p6-93`..`p6-100`): TH-042 chụp tham số swap một lần (A2-01/02); TH-006 hook là recipient bị cấm (A2-05); TH-001 quoter kiểm mặc định (A2-03), Permit2 chỉ ràng qua `PositionManager.permit2()` — Permit2 của UniversalRouter là `internal immutable`, không ràng được (D2/A-06), test Anvil Permit2 sai (A-05/D3); TH-016 vector ghost độc lập (A-01). CI: push chỉ trên main, concurrency theo head_ref, path filter (B2-04/05). Không sửa hook, không đổi trạng thái threat | **PASS_CANDIDATE (Claude, tự review — không phải review độc lập); Owner review pending** |
 
 ### 0.5 Các vấn đề quan trọng đang mở
 
@@ -3667,12 +3668,12 @@ P05-T là **test family / evidence contract**, không test files đã tồn tạ
 
 | Threat ID | ADR coverage | Existing scenarios | Responsibility / outstanding proof |
 |---|---|---|---|
-| TH-001 | ADR-0004/0005 | ADV-009/035 | App approval/builder/manifest; P05-T08/14/15; compromised FE residual |
+| TH-001 | ADR-0004/0005 | ADV-009/035 | App approval/builder/manifest; P05-T08/14/15; compromised FE residual. **P6 FB-2 (26/11/2026):** `verifyDeployment` ràng Permit2 CHỈ qua `PositionManager.permit2()` (test Anvil p6-97: bản sao Permit2 cùng bytecode ở địa chỉ khác bị từ chối); Permit2 của UniversalRouter là `internal immutable`, không có getter → KHÔNG ràng buộc được bằng đọc on-chain, vẫn là residual (review A2 D2/A-06). Quoter được kiểm mặc định (code + `poolManager()`, p6-95); contract giả trả đúng `poolManager()` vẫn qua |
 | TH-002 | ADR-0004 | ADV-010 | App cap/revoke/race; P05-T08; spend đã có quyền không hồi tố |
 | TH-003 | ADR-0001/0004 | ADV-009 | UPSTREAM_TRUST Permit2 check + app casts/expiry; P05-T08 |
 | TH-004 | ADR-0004/0005 | ADV-010/035 | V1 excluded signature paths, prove absence P05-T08/15; future replay extension chưa covered |
 | TH-005 | ADR-0001/0004/0005 | ADV-008/011 | Token/upstream transfer trust + allowlist/actual deltas; P05-T02/13/18 |
-| TH-006 | ADR-0004 | ADV-015/020 | App payer/recipient/operator mapping; P05-T11/13 |
+| TH-006 | ADR-0004 | ADV-015/020 | App payer/recipient/operator mapping; P05-T11/13. **P6 FB-2:** hook của pool là recipient bị cấm cho swap/mint/decrease/collect/burn, kể cả khi đã xác nhận (A2-05, p6-94) |
 | TH-007 | ADR-0004 | ADV-012/021/032 | UPSTREAM_TRUST runtime limits + app overload/bounds/races; P05-T11/13/15 |
 | TH-008 | ADR-0004 | ADV-013 | Fixed-input SOURCE_INFERRED; required P05-T09, chưa runtime proof |
 | TH-009 | ADR-0001/0004 | ADV-014 | UPSTREAM_TRUST Router full-fill; app graph/actual target P05-T10 |
@@ -3682,7 +3683,7 @@ P05-T là **test family / evidence contract**, không test files đã tồn tạ
 | TH-013 | ADR-0001/0002/0005 | ADV-007 | UPSTREAM_TRUST bits/selector + custom deployment; P05-T02/14 |
 | TH-014 | ADR-0002/0005 | ADV-006 | Full supported key/manager; no initialize/LP guarantee, P05-T05/14 |
 | TH-015 | ADR-0001/0002 | ADV-008/037 | UPSTREAM_TRUST unlock model; custom stateless/nested safety P05-T05/18; B conditional |
-| TH-016 | ADR-0002/0003 | ADV-016/018 | Custom math/direction/quantization; P05-T03/05/06 |
+| TH-016 | ADR-0002/0003 | ADV-016/018 | Custom math/direction/quantization; P05-T03/05/06. **P6 FB-2:** 240 vector độc lập (BigInt hữu tỉ chính xác, ngoài mã hook) so với `beforeSwap` thật và bản sao ghost model (A-01, p6-96); không sửa hook |
 | TH-017 | ADR-0002/0005 | ADV-002/003 | Custom adapter validity/order/error handling; P05-T04 |
 | TH-018 | ADR-0002/0005 | ADV-001/003/023 | Intentional fail-closed outage; P05-T04/13/15; liveness risk còn |
 | TH-019 | ADR-0002/0005 | ADV-004/035 | Source/updater/proxy TRUST, P05-T04/14/18 limitation witness; không thể prove giá luôn đúng |
@@ -3708,7 +3709,7 @@ P05-T là **test family / evidence contract**, không test files đã tồn tạ
 | TH-039 | ADR-0003/0004/0005 | ADV-029/034 | Derived metrics/evidence honesty P05-T06/12/15/16; no USD/reject-rate invention |
 | TH-040 | ADR-0004/0005 | ADV-031 | Wallet boundary + app session/job P05-T12/15; prompt cancel limitation |
 | TH-041 | ADR-0001/0002/0005 | ADV-006/035 | UPSTREAM permissionless init + manifest/seed/runtime bounds P05-T02/13/14 |
-| TH-042 | ADR-0004 | ADV-032 | App async quote/approval race P05-T08/15 |
+| TH-042 | ADR-0004 | ADV-032 | App async quote/approval race P05-T08/15. **P6 FB-2:** `prepareExact*Swap`/`buildExact*Single` đọc tham số một lần và dựng plan từ quote đã kiểm (A2-01 Medium có điều kiện, A2-02; p6-93) |
 | TH-043 | ADR-0004/0005 | ADV-033 | Chain observation trust + app nonce/hash/canonicality P05-T12 |
 | TH-044 | ADR-0004 | ADV-034/015 | UPSTREAM wrappers + app decode/receipt truth P05-T11/12 |
 | TH-045 | ADR-0001/0004/0005 | ADV-035 | App release/build trust P05-T14/15/18; arbitrary compromised origin residual |
