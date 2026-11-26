@@ -12,8 +12,9 @@ permissions:
   contents: read
 
 concurrency:
-  # head_ref (PR source branch) when set, so the runs of one PR share a group; ref otherwise.
-  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  # R-18: the PR number when set (runs of one PR share a group; two PRs never do, even with the same
+  # branch name from different forks), the ref otherwise (push on main, workflow_dispatch).
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:

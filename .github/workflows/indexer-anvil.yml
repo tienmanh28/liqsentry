@@ -66,9 +66,9 @@ on:
 permissions:
   contents: read
 
-# Cancels older runs of the same PR branch (head_ref) or ref (same pattern as ci.yml and indexer.yml, own group name).
+# Cancels older runs of the same PR (R-18: PR number, never the branch name, which two forks can share) or ref (same pattern as ci.yml and indexer.yml, own group name).
 concurrency:
-  group: indexer-anvil-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: indexer-anvil-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
