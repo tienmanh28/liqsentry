@@ -7,16 +7,20 @@ name: Indexer Anvil + Security Lab (P6)
 # test/anvil/*.anvil.ts), NOT a guess:
 #   services/indexer/**                         the code under test, the Lab, the Anvil tests
 #   apps/web/scripts/**, apps/web/src/lib/tradeguardErrors.ts, apps/web/package*.json   Lab + tests import the devstack (and its npm ci)
+#   apps/web/src/lib/lab/**                    the sanitizer step (apps/web/scripts/lab-snapshot.ts) imports src/lib/lab/snapshot.ts (B2-05)
 #   packages/sdk/src/**, packages/sdk/test/anvil-harness.ts, packages/sdk/package*.json  devstack imports the SDK (and its npm ci)
 #   src/**, script/local/**, test/integration/v4/helpers/**, foundry.toml, remappings.txt, lib/**, .gitmodules   contracts the devstack deploys
 #   script/ci/bootstrap.sh, script/ci/staged_build.sh, script/local/p6_lab_run.sh, infra/docker/**             how it is built and run
 # Contract tests under test/** are not listed: ci.yml `verify` builds and runs them on every push.
+# B2-04: `push` only on main (with the path filter); branches run through `pull_request`.
 on:
   push:
+    branches: [main]
     paths:
       - "services/indexer/**"
       - "apps/web/scripts/**"
       - "apps/web/src/lib/tradeguardErrors.ts"
+      - "apps/web/src/lib/lab/**"
       - "apps/web/package.json"
       - "apps/web/package-lock.json"
       - "packages/sdk/src/**"
@@ -39,6 +43,7 @@ on:
       - "services/indexer/**"
       - "apps/web/scripts/**"
       - "apps/web/src/lib/tradeguardErrors.ts"
+      - "apps/web/src/lib/lab/**"
       - "apps/web/package.json"
       - "apps/web/package-lock.json"
       - "packages/sdk/src/**"
@@ -61,9 +66,9 @@ on:
 permissions:
   contents: read
 
-# Cancels older runs of the same ref (same pattern as ci.yml and indexer.yml, own group name).
+# Cancels older runs of the same PR branch (head_ref) or ref (same pattern as ci.yml and indexer.yml, own group name).
 concurrency:
-  group: indexer-anvil-${{ github.workflow }}-${{ github.ref }}
+  group: indexer-anvil-${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:

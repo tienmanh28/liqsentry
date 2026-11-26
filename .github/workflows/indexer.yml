@@ -2,15 +2,25 @@ name: Indexer (P6)
 
 # Separate workflow on purpose: a path filter in ci.yml would also restrict the existing `verify` job.
 # script/ci/verify.sh does not cover services/indexer; this job is its only automated check.
+# B2-04: `push` only on main (with the path filter); branches run through `pull_request`.
 on:
   push:
+    branches: [main]
     paths:
       - "services/indexer/**"
+      # B2-05: tsc reads the SDK and web types (Anvil helpers import packages/sdk/src and apps/web/scripts),
+      # and test/db/web-contract.pg.ts imports apps/web/src/lib/indexer/schema.ts + apps/web/test/fixtures.
+      - "packages/sdk/**"
+      - "apps/web/**"
       - "infra/docker/**"
       - ".github/workflows/indexer.yml"
   pull_request:
     paths:
       - "services/indexer/**"
+      # B2-05: tsc reads the SDK and web types (Anvil helpers import packages/sdk/src and apps/web/scripts),
+      # and test/db/web-contract.pg.ts imports apps/web/src/lib/indexer/schema.ts + apps/web/test/fixtures.
+      - "packages/sdk/**"
+      - "apps/web/**"
       - "infra/docker/**"
       - ".github/workflows/indexer.yml"
   workflow_dispatch:
@@ -18,9 +28,9 @@ on:
 permissions:
   contents: read
 
-# Cancels older runs of the same ref (same pattern as ci.yml, own group name).
+# Cancels older runs of the same PR branch (head_ref) or ref (same pattern as ci.yml, own group name).
 concurrency:
-  group: indexer-${{ github.workflow }}-${{ github.ref }}
+  group: indexer-${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:

@@ -1,7 +1,10 @@
 name: Foundry Lab and v4 integration
 
+# B2-04: `push` only on main; branches run through `pull_request`. Before, a PR commit ran twice
+# (push ref refs/heads/x and PR ref refs/pull/N/merge are different concurrency groups).
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -9,7 +12,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # head_ref (PR source branch) when set, so the runs of one PR share a group; ref otherwise.
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
