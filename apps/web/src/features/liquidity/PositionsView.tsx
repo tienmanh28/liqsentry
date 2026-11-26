@@ -10,7 +10,7 @@ import { Card, TxStatus } from '../../components/ui.tsx';
 import { parseLpSlippage, LP_SLIPPAGE_DEFAULT } from '../../lib/slippage.ts';
 import { MintForm } from './MintForm.tsx';
 import { PositionItem } from './PositionItem.tsx';
-import { SlippageField } from './SlippageField.tsx';
+import { SlippageField } from '../../components/SlippageField.tsx';
 import { useRowInputs } from './useRowInputs.ts';
 import type { Act } from './types.ts';
 

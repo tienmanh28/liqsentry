@@ -36,15 +36,6 @@ export function parseTokenAmount(text: string, decimals: number): AmountParse {
   return { ok: true, value: v };
 }
 
-/** Slippage text in percent -> basis points (0.01 % steps, 0..10 %). */
-export function parseSlippage(text: string): AmountParse {
-  const t = text.trim();
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return { ok: false, error: 'slippage like 0.5 (percent)' };
-  const bps = parseUnits(t, 2);
-  if (bps > 1_000n) return { ok: false, error: 'slippage above 10% is refused' };
-  return { ok: true, value: bps };
-}
-
 export async function balanceOf(client: ReadClient, token: Address, owner: Address): Promise<bigint> {
   return client.readContract({ address: token, abi: erc20Abi, functionName: 'balanceOf', args: [owner] });
 }

@@ -4,11 +4,13 @@ import { errorText, explainError } from '../../lib/errors.ts';
 import { feePercent } from '../../lib/format.ts';
 import type { Shared } from '../../App.tsx';
 import { tokenOf, type PoolConfig } from '../../config/runtime.ts';
-import { DEFAULT_TTL_SECONDS, parseSlippage, parseTokenAmount, planSwap } from '../../app/swap.ts';
+import { DEFAULT_TTL_SECONDS, parseTokenAmount, planSwap } from '../../app/swap.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
 import { translateParseError } from '../../i18n/strings.ts';
 import { Badge, Card, Row, TxStatus, fmt, fmtCeil, short } from '../../components/ui.tsx';
 import { Term } from '../../components/Term.tsx';
+import { SlippageField } from '../../components/SlippageField.tsx';
+import { SLIPPAGE_DEFAULT, parseSwapSlippage } from '../../lib/slippage.ts';
 import { useSwapQuote } from './useSwapQuote.ts';
 import { RawDetails } from './RawDetails.tsx';
 import { PoolInfo } from './PoolInfo.tsx';
@@ -32,7 +34,7 @@ export function SwapView({ s }: { s: Shared }) {
   const [inIsCurrency0, setInIsCurrency0] = useState(true);
   const [mode, setMode] = useState<'EXACT_INPUT' | 'EXACT_OUTPUT'>('EXACT_INPUT');
   const [amountText, setAmountText] = useState('');
-  const [slipText, setSlipText] = useState('0.5');
+  const [slipText, setSlipText] = useState(SLIPPAGE_DEFAULT);
   const [error, setError] = useState<string | undefined>();
 
   const tokenIn: Address = inIsCurrency0 ? pool.key.currency0 : pool.key.currency1;
@@ -41,7 +43,7 @@ export function SwapView({ s }: { s: Shared }) {
   const tout = tokenOf(cfg, tokenOut);
   const amountToken = mode === 'EXACT_INPUT' ? tin : tout;
   const amount = parseTokenAmount(amountText, amountToken.decimals);
-  const slip = parseSlippage(slipText);
+  const slip = parseSwapSlippage(slipText);
 
   const { quote, setQuote, quoteErr, quoteRevert, head, balances, preview, stale, isOutdatedNow, fetchQuote } = useSwapQuote({
     s,
@@ -157,18 +159,7 @@ export function SwapView({ s }: { s: Shared }) {
               {translateParseError(lang, amount.error)}
             </div>
           )}
-          <label className="field">
-            {t('swap.slippage')}
-            <input inputMode="decimal" value={slipText} onChange={(e) => setSlipText(e.target.value)} data-testid="slippage" />
-          </label>
-          <p className="fine terms">
-            <Term k="slippage" />
-          </p>
-          {!slip.ok && (
-            <div className="err" role="alert">
-              {translateParseError(lang, slip.error)}
-            </div>
-          )}
+          <SlippageField scope="swap" text={slipText} onText={setSlipText} slip={slip} />
           <button className="btn" onClick={() => void fetchQuote()} disabled={!amount.ok || !slip.ok} data-testid="get-quote">
             {quote === undefined ? t('swap.getQuote') : t('swap.refreshQuote')}
           </button>

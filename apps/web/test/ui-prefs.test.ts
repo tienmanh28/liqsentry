@@ -5,7 +5,7 @@ import { join, relative } from 'node:path';
 import { GLOSSARY, isGlossaryKey } from '../src/i18n/glossary.ts';
 import { STRINGS, translate, translateParseError } from '../src/i18n/strings.ts';
 import { DEFAULT_PREFS, PREF_KEYS, browserStore, loadPrefs, savePrefs, type KeyValueStore } from '../src/i18n/prefs.ts';
-import { parseSlippage, parseTokenAmount } from '../src/app/swap.ts';
+import { parseTokenAmount } from '../src/app/swap.ts';
 
 const WEB = join(import.meta.dirname, '..');
 const SRC = join(WEB, 'src');
@@ -97,8 +97,6 @@ test('strings: placeholders are filled; parse errors are translated, unknown one
     assert.equal(translateParseError('vi', prec.error), 'tối đa 6 chữ số thập phân');
     assert.equal(translateParseError('en', prec.error), prec.error);
   }
-  const s = parseSlippage('11');
-  if (!s.ok) assert.equal(translateParseError('vi', s.error), 'slippage trên 10% bị từ chối');
   assert.equal(translateParseError('vi', 'some new message'), 'some new message');
 });
 

@@ -5,7 +5,8 @@ import { checkDeployment, parseRuntimeConfig } from '../src/config/runtime.ts';
 import { executeOperation, type ActivityEntry, type ExecutorDeps } from '../src/app/executor.ts';
 import { canStart, idle, txReducer, TxTransitionError, type TxSnapshot } from '../src/app/txMachine.ts';
 import { classifyWalletError, firstAccount, parseChainId } from '../src/wallet/eip1193.ts';
-import { isQuoteStale, parseSlippage, parseTokenAmount } from '../src/app/swap.ts';
+import { isQuoteStale, parseTokenAmount } from '../src/app/swap.ts';
+import { parseSwapSlippage } from '../src/lib/slippage.ts';
 import { presetTicks } from '../src/app/positions.ts';
 import { STRINGS } from '../src/i18n/strings.ts';
 import type { TransactionPlan } from '../../../packages/sdk/src/index.ts';
@@ -122,9 +123,8 @@ test('deployment identity: wrong chain, restarted node and unreachable RPC are d
 test('amount and slippage parsing: no zero, no junk, no excess precision, bounded slippage', () => {
   assert.deepEqual(parseTokenAmount('1.5', 18), { ok: true, value: 1_500_000_000_000_000_000n });
   for (const bad of ['', '0', '0.0', '-1', '1e3', 'abc', '1.1234567']) assert.equal(parseTokenAmount(bad, 6).ok, false, bad);
-  assert.deepEqual(parseSlippage('0.5'), { ok: true, value: 50n });
-  assert.equal(parseSlippage('11').ok, false);
-  assert.equal(parseSlippage('0.001').ok, false);
+  assert.deepEqual(parseSwapSlippage('0.5'), { ok: true, bps: 50n, pct: '0.5', high: false });
+  for (const bad of ['11', '5.01', '0.001', '0', '0.09']) assert.equal(parseSwapSlippage(bad).ok, false, bad);
   const q = { blockNumber: 100n, blockTimestamp: 1_000n } as never;
   assert.equal(isQuoteStale(q, { number: 102n, timestamp: 1_030n }), false);
   assert.equal(isQuoteStale(q, { number: 104n, timestamp: 1_030n }), true);
