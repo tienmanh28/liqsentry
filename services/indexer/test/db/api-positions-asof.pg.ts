@@ -52,3 +52,30 @@ test('/positions first page ignores rows above the checkpoint (indexed block not
   const r = await get(`/v1/positions?owner=${U2}&${SCOPE}`);
   assert.deepEqual(tokens(r), ['8', '3'], 'the transfer at block 8 is above the checkpoint (7): not served yet');
 });
+
+test('R-13 /positions/:tokenId and its history read as of the checkpoint, like the list (rows above it are not served)', async () => {
+  // State left by the tests above: checkpoint 7; block 8 is stored but above it, with token 8 moving U2 -> U1.
+  // Add above the checkpoint as well: +77 liquidity on token 8, and a token (11) that exists only at block 8.
+  await seedModify(t.owner, t.w.ns, { height: 8, logIndex: 1, tx: 21 }, { delta: '77', token: 8 });
+  await seedTransfer(t.owner, t.w.ns, { height: 8, logIndex: 2, tx: 21 }, { from: ZERO, to: U1, token: 11 });
+
+  const list = await get(`/v1/positions?owner=${U2}&${SCOPE}`);
+  const inList = list.body.data.find((e: Json) => e.tokenId === '8');
+  const detail = await get(`/v1/positions/8?${SCOPE}`);
+  assert.equal(detail.status, 200);
+  assert.deepEqual(
+    [detail.body.data.owner, detail.body.data.liquidity, detail.body.data.lastBlock],
+    [U2, inList.liquidity, inList.lastBlock],
+    'the detail of token 8 is the list row as of the checkpoint (owner U2), not the transfer / liquidity at block 8',
+  );
+  assert.ok(Number(detail.body.data.lastBlock) <= 7, 'lastBlock never above the checkpoint');
+
+  for (const p of [`/v1/positions/11?${SCOPE}`, `/v1/positions/11/history?${SCOPE}`]) {
+    const r = await get(p);
+    assert.notEqual(r.status, 200, `${p}: token 11 exists only above the checkpoint`);
+    assert.ok(['NOT_FOUND', 'INDEX_INCOMPLETE'].includes(r.body.error?.code), `${p}: ${JSON.stringify(r.body.error)}`);
+  }
+  const hist = await get(`/v1/positions/8/history?${SCOPE}`);
+  assert.equal(hist.status, 200);
+  assert.ok(hist.body.data.every((e: Json) => Number(e.block.number) <= 7), 'history stops at the checkpoint');
+});

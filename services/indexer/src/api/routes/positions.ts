@@ -72,8 +72,16 @@ export async function listPositions(c: Ctx): Promise<Reply> {
   return { data: kept.map(positionItem), page: { limit, nextCursor }, methodology: POSITION_METHOD };
 }
 
+/**
+ * One position AS OF the checkpoint (R-13): the same rebuild as the list's first page, so the detail, the existence check of the
+ * history and the list never disagree, and a Transfer / ModifyLiquidity stored above the checkpoint is not served yet.
+ */
 async function findPosition(c: Ctx): Promise<Row> {
-  const hit = (await c.s.q(`SELECT ${POSITION_COLS} FROM indexer.v_positions x WHERE x.token_id = $1::numeric`, [(c.p['tokenId'] as bigint).toString()]))[0];
+  const { s } = c;
+  const asOf = s.requireAsOf();
+  const p = new Params();
+  const from = positionsAsOf(p.add(String(s.row.ns), '::bigint'), p.add(asOf.height.toString(), '::bigint'));
+  const hit = (await s.q(`SELECT ${POSITION_COLS} FROM ${from} WHERE x.token_id = ${p.add((c.p['tokenId'] as bigint).toString(), '::numeric')}`, p.values))[0];
   return hit ?? missing(c.s, 'position_manager', 'the position');
 }
 
