@@ -172,3 +172,67 @@ test('A2-01: exact-out amountOut changed while the quote is awaited -> plan uses
   assert.equal(d.takeAmount, 10n);
   assert.equal(d.swap.limit, 101n); // ceil(100 * 1.005)
 });
+
+// FB-3 R-05 (Review R, PoC R-SDK1): the snapshot was shallow. `deployment` (not frozen by
+// defineDeployment), `poolKey` and the `allowedHookedPools` entries stayed the caller's objects, so
+// changing them IN PLACE while prepare* awaits changed what was checked or built. prepare* now copies
+// them deeply on entry; the caller's objects are never frozen or modified.
+const EVIL = getAddress('0x00000000000000000000000000000000000e0111');
+const HOOK = getAddress('0x6f39075f8ff660fa3a2b37625bd2640a73ec4080'); // low 14 bits 0x0080 (TradeGuard)
+/** stubClient, plus `early` run inside getCode (the quoter check: before the pool key is validated). */
+function stubClientEarly(quoted: bigint, onQuote: () => void, early: () => void) {
+  return {
+    ...stubClient(quoted, onQuote),
+    getCode: async () => {
+      early();
+      return '0x60' as Hex;
+    },
+  };
+}
+
+test('R-05 PoC R-SDK1: deployment.universalRouter changed in place while the quote is awaited -> plan.to is still the router of the entry', async () => {
+  for (const prepare of ['in', 'out'] as const) {
+    const dep = { ...deployment };
+    const client = stubClient(990n, () => {
+      dep.universalRouter = EVIL;
+      dep.permit2 = EVIL;
+    });
+    const base = { client: client as never, deployment: dep, quoter, poolKey: key, tokenIn: A, caller: C, slippageBps: 50n, ttlSeconds: 60n };
+    const r = prepare === 'in' ? await prepareExactInputSwap({ ...base, amountIn: 1000n }) : await prepareExactOutputSwap({ ...base, amountOut: 10n });
+    assert.equal(r.plan.to, deployment.universalRouter, `${prepare}: plan.to is the router that was configured on entry`);
+    assert.equal(dep.universalRouter, EVIL, 'the caller object itself is not frozen or restored');
+  }
+});
+
+test('R-05: deployment.poolManager changed in place before the quoter check -> the check uses the entry value', async () => {
+  const dep = { ...deployment };
+  const client = stubClientEarly(990n, () => {}, () => {
+    dep.poolManager = EVIL;
+  });
+  const r = await prepareExactInputSwap({ client: client as never, deployment: dep, quoter, poolKey: key, tokenIn: A, caller: C, slippageBps: 50n, ttlSeconds: 60n, amountIn: 1000n });
+  assert.equal(r.plan.to, deployment.universalRouter);
+});
+
+test('R-05: poolKey fields changed in place before validation -> quote and plan use the key of the entry', async () => {
+  const k: { -readonly [F in keyof PoolKey]: PoolKey[F] } = { ...key };
+  const client = stubClientEarly(990n, () => {}, () => {
+    k.fee = 500;
+    k.tickSpacing = 10;
+  });
+  const r = await prepareExactInputSwap({ client: client as never, deployment, quoter, poolKey: k, tokenIn: A, caller: C, slippageBps: 50n, ttlSeconds: 60n, amountIn: 1000n });
+  const d = decodePlan(r.plan.data);
+  assert.deepEqual([r.quote.poolKey.fee, d.swap.poolKey.fee, d.swap.poolKey.tickSpacing], [3000, 3000, 60]);
+});
+
+test('R-05: an allowedHookedPools entry changed in place before validation -> the allowlist of the entry still applies', async () => {
+  const hooked: PoolKey = { currency0: key.currency0, currency1: key.currency1, fee: 0x800000, tickSpacing: 60, hooks: HOOK };
+  const entry: { -readonly [F in keyof PoolKey]: PoolKey[F] } = { ...hooked };
+  const client = stubClientEarly(990n, () => {}, () => {
+    entry.tickSpacing = 10;
+  });
+  const r = await prepareExactInputSwap({
+    client: client as never, deployment, quoter, poolKey: hooked, tokenIn: A, caller: C, slippageBps: 50n, ttlSeconds: 60n, amountIn: 1000n,
+    allowedHookedPools: [entry],
+  });
+  assert.equal(decodePlan(r.plan.data).swap.poolKey.hooks, HOOK);
+});

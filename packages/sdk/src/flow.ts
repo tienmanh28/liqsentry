@@ -2,7 +2,7 @@ import type { Address } from 'viem';
 import type { Deployment, ReadClient } from './config.ts';
 import { assertDeadline } from './math.ts';
 import type { TransactionPlan } from './plan.ts';
-import { hookedPoolOptions, type PoolKey } from './pool.ts';
+import { hookedPoolOptions, type PoolKey, type PoolKeyOptions } from './pool.ts';
 import { quoteExactInputSingle, quoteExactOutputSingle, type QuoteResult } from './quoter.ts';
 import { simulatePlan, type SimulationResult } from './simulation.ts';
 import { buildExactInputSingle, buildExactOutputSingle } from './swap.ts';
@@ -37,18 +37,46 @@ type Common = {
  * quoting and building, so a getter or a params object the caller mutates meanwhile must not change
  * what is built. The plan is then built from the QUOTE's validated pool key, input currency and
  * amount, so its min/max always belongs to the amount and pool that were actually quoted.
+ * R-05 (Review R): the copy is DEEP for the plain-data objects (deployment, poolKey, every
+ * allowedHookedPools entry). A shallow copy kept the caller's objects, so changing them in place while
+ * the quote is awaited changed what was checked or built (e.g. plan.to = another router). Each field
+ * is read once here; a value that is not an object is passed on unchanged so validation rejects it
+ * exactly as before. The caller's objects are neither frozen nor modified.
  */
 function snapshot(p: Common) {
   return {
     client: p.client,
-    deployment: p.deployment,
+    deployment: copyDeployment(p.deployment),
     quoter: p.quoter,
-    poolKey: p.poolKey,
+    poolKey: copyPoolKey(p.poolKey),
     tokenIn: p.tokenIn,
     caller: p.caller,
     slippageBps: p.slippageBps,
     ttlSeconds: p.ttlSeconds,
-    hooked: hookedPoolOptions(p),
+    hooked: copyHooked(hookedPoolOptions(p)),
+  };
+}
+
+const isObject = (v: unknown): v is object => typeof v === 'object' && v !== null;
+
+function copyDeployment(d: Deployment): Deployment {
+  if (!isObject(d)) return d;
+  const { chainId, poolManager, positionManager, permit2, universalRouter, stateView } = d;
+  return { chainId, poolManager, positionManager, permit2, universalRouter, stateView };
+}
+
+function copyPoolKey(k: PoolKey): PoolKey {
+  if (!isObject(k)) return k;
+  const { currency0, currency1, fee, tickSpacing, hooks } = k;
+  return { currency0, currency1, fee, tickSpacing, hooks };
+}
+
+/** Keeps the own-property rule of hookedPoolOptions: absent stays absent, a non-array stays as given. */
+function copyHooked(o: PoolKeyOptions): PoolKeyOptions {
+  if (!Object.hasOwn(o, 'allowedHookedPools')) return o;
+  const list: unknown = o.allowedHookedPools;
+  return {
+    allowedHookedPools: (Array.isArray(list) ? list.map((e: PoolKey) => copyPoolKey(e)) : list) as readonly PoolKey[],
   };
 }
 
