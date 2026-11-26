@@ -24,6 +24,14 @@ export function intEnv(env: Env, name: string, dflt: number | undefined, min: nu
   return n;
 }
 
+/** The one browser origin the read API's CORS allows. Default = the web dev server's address (apps/web: 5317 dev, 5318 preview). */
+export const DEFAULT_API_ORIGIN = 'http://127.0.0.1:5317';
+export function resolveApiOrigin(env: Env): string {
+  const origin = env['LIQSENTRY_API_ORIGIN'] ?? DEFAULT_API_ORIGIN;
+  if (!/^https?:\/\/[A-Za-z0-9.[\]:-]+$/.test(origin)) throw new UsageError(`LIQSENTRY_API_ORIGIN: an origin like ${DEFAULT_API_ORIGIN} expected`);
+  return origin;
+}
+
 export type Tools = { cfg: IndexerConfig; rpc: RpcClient; db: Client };
 export async function openTools(env: Env = process.env, signal?: AbortSignal): Promise<Tools> {
   const databaseUrl = need(env, 'LIQSENTRY_DATABASE_URL');

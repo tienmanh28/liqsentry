@@ -5,7 +5,7 @@
  *   LIQSENTRY_API_DATABASE_URL        postgres://api_reader:...@host:port/db                (required)
  *   LIQSENTRY_CHAIN_ID                default 31337
  *   LIQSENTRY_API_HOST / _PORT        default 127.0.0.1 / 8787 (port 0 = any free port)
- *   LIQSENTRY_API_ORIGIN              the one browser origin allowed by CORS, default http://127.0.0.1:5173
+ *   LIQSENTRY_API_ORIGIN              the one browser origin allowed by CORS, default http://127.0.0.1:5317 (web dev; preview is 5318)
  *   LIQSENTRY_API_CONFIRMATIONS       indexing delay C the worker is run with, default 0 (Anvil)
  *   LIQSENTRY_WINDOW                  reorg window W shown by /v1/sync, default 64 (use the worker's value)
  *   LIQSENTRY_API_STALE_AFTER_S       a worker silent for longer than this is reported STALE, default 60
@@ -17,7 +17,7 @@ import { ApiDb } from '../api/db.ts';
 import { createApiServer, stopServer } from '../api/http.ts';
 import { TokenBuckets } from '../api/ratelimit.ts';
 import { handleApi } from '../api/router.ts';
-import { intEnv, UsageError } from './env.ts';
+import { intEnv, resolveApiOrigin, UsageError } from './env.ts';
 
 const out = (o: Record<string, unknown>): void => {
   process.stdout.write(`${JSON.stringify({ ts: new Date().toISOString(), ...o })}\n`);
@@ -27,8 +27,7 @@ async function main(): Promise<number> {
   const env = process.env;
   const url = env['LIQSENTRY_API_DATABASE_URL'];
   if (url === undefined || url === '') throw new UsageError('LIQSENTRY_API_DATABASE_URL is required');
-  const origin = env['LIQSENTRY_API_ORIGIN'] ?? 'http://127.0.0.1:5173';
-  if (!/^https?:\/\/[A-Za-z0-9.[\]:-]+$/.test(origin)) throw new UsageError('LIQSENTRY_API_ORIGIN: an origin like http://127.0.0.1:5173 expected');
+  const origin = resolveApiOrigin(env);
   const n = (name: string, d: number, min: number, max: number): number => intEnv(env, name, d, min, max) as number;
   const chainId = BigInt(n('LIQSENTRY_CHAIN_ID', 31337, 1, 2 ** 31 - 1));
   const confirmations = BigInt(n('LIQSENTRY_API_CONFIRMATIONS', 0, 0, 10_000));
