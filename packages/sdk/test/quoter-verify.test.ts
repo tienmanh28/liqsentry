@@ -110,3 +110,27 @@ test('A2-03: only `unsafeSkipQuoterVerification: true` skips the check (test-onl
   });
   await rejectsCode(quoteExactInputSingle(stub({ ...GOOD, poolManager: OTHER_PM }).client, deployment, inherited), 'INVALID_INPUT');
 });
+
+// FB-3 R-16 (Review R, mutant M2 / PoC R-SDK3): the "inherited flag" test above stays green even if
+// quote() drops `Object.hasOwn`, because quoteExact*Single spreads `{...p}` and so loses a private
+// prototype. A polluted Object.prototype is NOT lost by a spread: every object literal inherits it.
+// Only the own-property check keeps the default verification on; this test pins it for all 4 flows.
+for (const [name, run] of FLOWS) {
+  test(`R-16 ${name}: Object.prototype.unsafeSkipQuoterVerification = true does not skip the quoter check`, async () => {
+    const proto = Object.prototype as Record<string, unknown>;
+    assert.equal(Object.hasOwn(proto, 'unsafeSkipQuoterVerification'), false, 'test starts unpolluted');
+    proto['unsafeSkipQuoterVerification'] = true;
+    try {
+      assert.equal(({} as Record<string, unknown>)['unsafeSkipQuoterVerification'], true, 'pollution is active');
+      const wrongPm = stub({ ...GOOD, poolManager: OTHER_PM });
+      await rejectsCode(run(wrongPm.client), 'INVALID_INPUT');
+      assert.equal(wrongPm.seen.quoteCalls, 0, 'a quoter bound to another PoolManager is never asked');
+      const noCode = stub({ ...GOOD, code: '0x' });
+      await rejectsCode(run(noCode.client), 'MISSING_REQUIRED_DATA');
+      assert.equal(noCode.seen.quoteCalls, 0, 'an address without code is never asked');
+    } finally {
+      delete proto['unsafeSkipQuoterVerification'];
+    }
+    assert.equal(Object.hasOwn(proto, 'unsafeSkipQuoterVerification'), false, 'pollution removed');
+  });
+}
