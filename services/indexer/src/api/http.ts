@@ -25,14 +25,19 @@ export type ServerOptions = {
 /** a path is at most ~100 characters; this leaves room for it on top of the longest query the validator accepts */
 export const MAX_URL_CHARS = MAX_QUERY_BYTES + 256;
 
-const SECURITY: Record<string, string> = {
+/**
+ * The one source of the security headers (B2-03): every answer gets exactly these, the ones `send` writes and the raw ones the
+ * clientError path writes on the socket (431 / malformed 400), so the two can no longer drift apart.
+ */
+const SECURITY: Readonly<Record<string, string>> = Object.freeze({
   'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
-};
+});
+export const securityHeaders = (): Record<string, string> => ({ ...SECURITY });
 
 function send(res: ServerResponse, status: number, body: unknown, extra: Record<string, string>): void {
   const text = JSON.stringify(body, (_k, v) => (typeof v === 'bigint' ? v.toString() : v));
-  res.writeHead(status, { ...extra, ...SECURITY, 'Content-Length': Buffer.byteLength(text) });
+  res.writeHead(status, { ...extra, ...securityHeaders(), 'Content-Length': Buffer.byteLength(text) });
   res.end(text);
 }
 
@@ -48,7 +53,8 @@ export function createApiServer(o: ServerOptions): Server {
     const big = err.code === 'HPE_HEADER_OVERFLOW';
     const e = big ? reject('HEADERS_TOO_LARGE', 'the request headers are too large') : reject('INVALID_INPUT', 'the request is not valid HTTP', { field: 'request', reason: 'malformed' });
     const body = JSON.stringify(errorBody(e, randomUUID(), bareMeta('NOT_CHECKED')));
-    socket.end(`HTTP/1.1 ${httpStatus(e.code)} ${big ? 'Request Header Fields Too Large' : 'Bad Request'}\r\nContent-Type: ${SECURITY['Content-Type']}\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`);
+    const head = Object.entries({ ...securityHeaders(), 'Content-Length': String(Buffer.byteLength(body)), Connection: 'close' }).map(([k, v]) => `${k}: ${v}\r\n`).join('');
+    socket.end(`HTTP/1.1 ${httpStatus(e.code)} ${big ? 'Request Header Fields Too Large' : 'Bad Request'}\r\n${head}\r\n${body}`);
   });
   return server;
 }

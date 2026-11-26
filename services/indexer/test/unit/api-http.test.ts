@@ -243,3 +243,20 @@ test('stopping closes an idle keep-alive connection at once instead of waiting f
   assert.ok(Date.now() - t0 < 1_000, `stop took ${Date.now() - t0} ms`);
   c.destroy();
 });
+
+test('B2-03: the answers node gives itself (431 headers too large, 400 malformed HTTP, both via clientError) carry the SAME security headers as every other answer', async () => {
+  const t = await boot();
+  const KEYS = ['content-type', 'x-content-type-options', 'cache-control', 'x-frame-options', 'referrer-policy', 'content-security-policy'];
+  const pick = (h: Record<string, string | string[] | undefined>) => Object.fromEntries(KEYS.map((k) => [k, h[k]]));
+  const want = pick((await call(t.port)).headers);
+  assert.ok(KEYS.every((k) => typeof want[k] === 'string' && want[k] !== ''), `a normal answer has them all: ${JSON.stringify(want)}`);
+  const big = await call(t.port, { headers: { 'X-Big': 'a'.repeat(20_000) } });
+  assert.equal(big.status, 431);
+  assert.deepEqual(pick(big.headers), want, '431');
+  const { data } = await rawExchange(t.port, 'THIS IS NOT HTTP\r\n\r\n');
+  const head = data.slice(0, data.indexOf('\r\n\r\n')).split('\r\n');
+  assert.match(head[0] ?? '', /^HTTP\/1\.1 400 /);
+  const raw: Record<string, string> = {};
+  for (const line of head.slice(1)) { const i = line.indexOf(':'); raw[line.slice(0, i).trim().toLowerCase()] = line.slice(i + 1).trim(); }
+  assert.deepEqual(pick(raw), want, '400 malformed');
+});
