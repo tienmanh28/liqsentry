@@ -16,6 +16,31 @@ const positionItem = (r: Row) => ({
 
 const POSITION_METHOD = { positions: 'candidates from the indexed PositionManager events (owner = latest Transfer, liquidity = PositionManager-sent ModifyLiquidity deltas); confirm on chain before acting' };
 
+/**
+ * v_positions rebuilt AS OF block `$h` (B2-01): only the Transfer / ModifyLiquidity events at heights <= the bound count, so every
+ * page of one cursor sees the owners and liquidity of the SAME block (the event routes bound by `x.height <= bound` the same way).
+ * Without it, a Transfer indexed between page 1 and page 2 (same dataset revision, no reorg) made a token vanish or slip in.
+ */
+const positionsAsOf = (ns: string, h: string) => `(
+  WITH liq AS (
+    SELECT indexer.salt_to_token_id(c.salt) AS token_id, c.pool_id, c.tick_lower, c.tick_upper, sum(c.liquidity_delta) AS liquidity, max(c.height) AS last_height
+      FROM indexer.v_liquidity_changes c
+      JOIN indexer.v_indexed_contracts ic ON ic.ns = c.ns AND ic.role = 'position_manager' AND ic.address = c.event_sender
+     WHERE c.ns = ${ns} AND c.height <= ${h}
+     GROUP BY indexer.salt_to_token_id(c.salt), c.pool_id, c.tick_lower, c.tick_upper
+  ), own AS (
+    SELECT DISTINCT ON (t.token_id) t.token_id, t.to_addr AS owner, t.height AS owner_height
+      FROM indexer.v_nft_transfers t
+      JOIN indexer.v_indexed_contracts ic ON ic.ns = t.ns AND ic.role = 'position_manager' AND ic.address = t.emitter
+     WHERE t.ns = ${ns} AND t.height <= ${h}
+     ORDER BY t.token_id, t.height DESC, t.tx_index DESC, t.log_index DESC
+  )
+  SELECT COALESCE(l.token_id, o.token_id) AS token_id, l.pool_id, l.tick_lower, l.tick_upper, l.liquidity,
+         o.owner, COALESCE(o.owner = '0x0000000000000000000000000000000000000000', FALSE) AS burned,
+         GREATEST(l.last_height, o.owner_height) AS last_height
+    FROM liq l FULL JOIN own o ON o.token_id = l.token_id
+) x`;
+
 /** by token id, newest token first; the cursor carries the last token id as a number (PositionManager ids count up from 1) */
 export async function listPositions(c: Ctx): Promise<Reply> {
   const { s } = c;
@@ -24,15 +49,18 @@ export async function listPositions(c: Ctx): Promise<Reply> {
   const asOf = s.requireAsOf();
   const digest = scopeDigest('positions', { owner });
   const p = new Params();
-  const where = [`x.owner = ${p.add(owner)}`];
   let bound = { height: asOf.height.toString(), hash: asOf.hash };
+  let below: number | null = null;
   if (typeof c.q['cursor'] === 'string') {
     const b = decodeCursor(c.q['cursor'], { ns: String(s.row.ns), scope: digest });
     await s.checkCursor(b);
     bound = { height: b.asOfHeight, hash: b.asOfHash };
-    where.push(`x.token_id < ${p.add(b.last[0], '::numeric')}`);
+    below = b.last[0];
   }
-  const rows = await s.q(`SELECT ${POSITION_COLS} FROM indexer.v_positions x WHERE ${where.join(' AND ')} ORDER BY x.token_id DESC LIMIT ${p.add(limit + 1, '::integer')}`, p.values);
+  const from = positionsAsOf(p.add(String(s.row.ns), '::bigint'), p.add(bound.height, '::bigint'));
+  const where = [`x.owner = ${p.add(owner)}`];
+  if (below !== null) where.push(`x.token_id < ${p.add(below, '::numeric')}`);
+  const rows = await s.q(`SELECT ${POSITION_COLS} FROM ${from} WHERE ${where.join(' AND ')} ORDER BY x.token_id DESC LIMIT ${p.add(limit + 1, '::integer')}`, p.values);
   const kept = rows.slice(0, limit);
   const last = kept[kept.length - 1];
   let nextCursor: string | null = null;
