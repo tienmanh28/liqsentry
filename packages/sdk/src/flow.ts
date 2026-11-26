@@ -32,56 +32,80 @@ type Common = {
   readonly allowedHookedPools?: readonly PoolKey[];
 };
 
-export async function prepareExactInputSwap(p: Common & { readonly amountIn: bigint }): Promise<PreparedSwap> {
-  const quote = await quoteExactInputSingle(p.client, p.deployment, {
+/**
+ * Copies the caller's params ONCE (Review A2-01, same rule as B-I1). The quote is awaited between
+ * quoting and building, so a getter or a params object the caller mutates meanwhile must not change
+ * what is built. The plan is then built from the QUOTE's validated pool key, input currency and
+ * amount, so its min/max always belongs to the amount and pool that were actually quoted.
+ */
+function snapshot(p: Common) {
+  return {
+    client: p.client,
+    deployment: p.deployment,
     quoter: p.quoter,
     poolKey: p.poolKey,
     tokenIn: p.tokenIn,
-    amountIn: p.amountIn,
+    caller: p.caller,
     slippageBps: p.slippageBps,
-    ...hookedPoolOptions(p),
+    ttlSeconds: p.ttlSeconds,
+    hooked: hookedPoolOptions(p),
+  };
+}
+
+export async function prepareExactInputSwap(p: Common & { readonly amountIn: bigint }): Promise<PreparedSwap> {
+  const amountIn = p.amountIn;
+  const s = snapshot(p);
+  const quote = await quoteExactInputSingle(s.client, s.deployment, {
+    quoter: s.quoter,
+    poolKey: s.poolKey,
+    tokenIn: s.tokenIn,
+    amountIn,
+    slippageBps: s.slippageBps,
+    ...s.hooked,
   });
   const now = quote.blockTimestamp;
-  const deadline = now + p.ttlSeconds;
+  const deadline = now + s.ttlSeconds;
   assertDeadline(deadline, now);
   const minAmountOut = 'minAmountOut' in quote.limit ? quote.limit.minAmountOut : 0n;
   const plan = buildExactInputSingle({
-    deployment: p.deployment,
-    poolKey: p.poolKey,
-    tokenIn: p.tokenIn,
-    amountIn: p.amountIn,
+    deployment: s.deployment,
+    poolKey: quote.poolKey,
+    tokenIn: quote.currencyIn,
+    amountIn: quote.specifiedAmount,
     minAmountOut,
-    caller: p.caller,
+    caller: s.caller,
     deadline,
     now,
-    ...hookedPoolOptions(p),
+    ...s.hooked,
   });
-  return { quote, plan, simulation: await simulatePlan(p.client, plan) };
+  return { quote, plan, simulation: await simulatePlan(s.client, plan) };
 }
 
 export async function prepareExactOutputSwap(p: Common & { readonly amountOut: bigint }): Promise<PreparedSwap> {
-  const quote = await quoteExactOutputSingle(p.client, p.deployment, {
-    quoter: p.quoter,
-    poolKey: p.poolKey,
-    tokenIn: p.tokenIn,
-    amountOut: p.amountOut,
-    slippageBps: p.slippageBps,
-    ...hookedPoolOptions(p),
+  const amountOut = p.amountOut;
+  const s = snapshot(p);
+  const quote = await quoteExactOutputSingle(s.client, s.deployment, {
+    quoter: s.quoter,
+    poolKey: s.poolKey,
+    tokenIn: s.tokenIn,
+    amountOut,
+    slippageBps: s.slippageBps,
+    ...s.hooked,
   });
   const now = quote.blockTimestamp;
-  const deadline = now + p.ttlSeconds;
+  const deadline = now + s.ttlSeconds;
   assertDeadline(deadline, now);
   const maxAmountIn = 'maxAmountIn' in quote.limit ? quote.limit.maxAmountIn : 0n;
   const plan = buildExactOutputSingle({
-    deployment: p.deployment,
-    poolKey: p.poolKey,
-    tokenIn: p.tokenIn,
-    amountOut: p.amountOut,
+    deployment: s.deployment,
+    poolKey: quote.poolKey,
+    tokenIn: quote.currencyIn,
+    amountOut: quote.specifiedAmount,
     maxAmountIn,
-    caller: p.caller,
+    caller: s.caller,
     deadline,
     now,
-    ...hookedPoolOptions(p),
+    ...s.hooked,
   });
-  return { quote, plan, simulation: await simulatePlan(p.client, plan) };
+  return { quote, plan, simulation: await simulatePlan(s.client, plan) };
 }
