@@ -53,3 +53,10 @@ END $$;
 ALTER FUNCTION cas_checkpoint(bigint, hash32, bigint, bigint, hash32, bigint) OWNER TO indexer_definer;
 REVOKE ALL ON FUNCTION cas_checkpoint(bigint, hash32, bigint, bigint, hash32, bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cas_checkpoint(bigint, hash32, bigint, bigint, hash32, bigint) TO indexer_writer;
+
+-- B1-03 indexer_writer had INSERT on every column of sync_state (0007), so it could create a row with any checkpoint,
+-- revision or status and skip cas_checkpoint(). Smallest change that keeps the worker running: INSERT on the ns column
+-- only. A new row then always starts from the column defaults (no checkpoint, revision 0, SYNCING); the worker's
+-- INSERT (ns) ... ON CONFLICT (ns) DO NOTHING (store.ts openNamespace) still works. UPDATE stays as in 0007.
+REVOKE INSERT ON sync_state FROM indexer_writer;
+GRANT INSERT (ns) ON sync_state TO indexer_writer;

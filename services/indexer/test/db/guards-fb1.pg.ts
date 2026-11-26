@@ -2,6 +2,8 @@
  * P6 FB-1 (review B1): defence-in-depth guards of migration 0013, each on its own fresh database.
  *  B1-02  cas_checkpoint(): same revision never moves the checkpoint down (LQ004), the target block is canonical (LQ005),
  *         the namespace is active (LQ006); a reorg (revision + 1) may still move it down.
+ *  B1-03  indexer_writer may INSERT only the ns column of sync_state: a new row always starts with no checkpoint, revision 0
+ *         and the default status; the worker's own path (INSERT (ns) ... ON CONFLICT DO NOTHING) still works.
  */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -78,6 +80,28 @@ test('B1-02 cas_checkpoint: the namespace must be active (LQ006): retired and st
     await addBlock(db.owner, staged, { hash: 10, height: 1, parent: 0 });
     await db.owner.query('INSERT INTO indexer.sync_state (ns) VALUES ($1)', [staged]);
     assert.equal(await sqlState(casOf(w, staged)(null, 0, 1, 10, 0)), 'LQ006', 'staging');
+  } finally {
+    await db.drop();
+  }
+});
+
+test('B1-03 sync_state: the writer cannot INSERT a checkpoint, a revision or a status; INSERT (ns) ON CONFLICT DO NOTHING still works', async () => {
+  const db = await createDb(pg, admin);
+  try {
+    const ns = await addNamespace(db.owner);
+    await addBlock(db.owner, ns, { hash: 500, height: 50, parent: 490 });
+    const w = await db.asRole('indexer_writer');
+    const ins = (cols: string, vals: string, params: unknown[]) => w.query(`INSERT INTO indexer.sync_state (${cols}) VALUES (${vals})`, params);
+    assert.equal(await sqlState(ins('ns, indexed_height, indexed_hash, dataset_revision', '$1, 50, $2, 77', [ns, h32(500)])), '42501', 'checkpoint + revision');
+    assert.equal(await sqlState(ins('ns, dataset_revision', '$1, 77', [ns])), '42501', 'revision alone');
+    assert.equal(await sqlState(ins("ns, status", "$1, 'DEGRADED'", [ns])), '42501', 'status');
+    assert.equal(await sqlState(ins('ns, updated_at', '$1, now()', [ns])), '42501', 'updated_at');
+    assert.equal((await db.owner.query('SELECT 1 FROM indexer.sync_state WHERE ns = $1', [ns])).rowCount, 0, 'nothing was written');
+    // the worker's path (store.ts openNamespace), twice: the second is a no-op
+    for (let i = 0; i < 2; i++) assert.equal(await sqlState(w.query('INSERT INTO indexer.sync_state (ns) VALUES ($1) ON CONFLICT (ns) DO NOTHING', [ns])), null);
+    const row = (await db.owner.query('SELECT status, indexed_height, indexed_hash, dataset_revision::text AS rev FROM indexer.sync_state WHERE ns = $1', [ns])).rows;
+    assert.deepEqual(row, [{ status: 'SYNCING', indexed_height: null, indexed_hash: null, rev: '0' }]);
+    assert.equal(await casOf(w, ns)(null, 0, 50, 500, 0), true, 'the checkpoint then moves through cas_checkpoint only');
   } finally {
     await db.drop();
   }
