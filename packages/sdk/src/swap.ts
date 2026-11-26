@@ -1,4 +1,4 @@
-import { concatHex, encodeAbiParameters, encodeFunctionData, numberToHex, type Hex } from 'viem';
+import { concatHex, encodeAbiParameters, encodeFunctionData, numberToHex, zeroAddress, type Hex } from 'viem';
 import { poolKeyComponents, universalRouterAbi } from './abis.ts';
 import { checksum, type Deployment } from './config.ts';
 import { Actions, ActionConstants, Commands } from './constants.ts';
@@ -104,7 +104,8 @@ function prepare(p: SwapCommon) {
     recipientCheck: p.recipientCheck,
     acknowledgeContractRecipient: p.acknowledgeContractRecipient,
     deployment: p.deployment,
-    forbidden: [key.currency0, key.currency1],
+    // The pool's hook is never a recipient (A2-05): it has no path to return funds it is sent.
+    forbidden: [key.currency0, key.currency1, ...(key.hooks === zeroAddress ? [] : [key.hooks])],
   });
   return { key, caller, dir, recipient, warnings };
 }
