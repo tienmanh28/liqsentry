@@ -150,3 +150,35 @@ import { parseMeta } from '../src/lib/indexer/schema.ts';
 function metaFixtureParsed(over: Record<string, unknown> = {}) {
   return parseMeta(metaFixture(over));
 }
+
+// FB-2 item 7 (mutant C6): the read API never receives the user's cookies or HTTP auth, and answers are not cached.
+test('requests go out without credentials (credentials: omit), uncached, GET only', async () => {
+  const inits: (RequestInit | undefined)[] = [];
+  const fetchFn = ((_input: string | URL | Request, init?: RequestInit) => {
+    inits.push(init);
+    return Promise.resolve(reply(200, single(syncFixture())));
+  }) as typeof fetch;
+  const c = createClient({ baseUrl: 'http://127.0.0.1:8787', fetchFn, timeoutMs: 2000, scope: { chainId: CHAIN_ID, deploymentId: DEPLOYMENT_ID } });
+  await c.sync();
+  await c.pools({});
+  assert.equal(inits.length, 2);
+  for (const init of inits) {
+    assert.equal(init?.credentials, 'omit', 'credentials must be omit');
+    assert.equal(init?.cache, 'no-store');
+    assert.equal(init?.method, 'GET');
+  }
+});
+
+// FB-2 item 7 (mutant C3): the deadline timer is cleared once the answer is in, so a finished request's signal is never
+// aborted later (and no timer per request is left pending until the deadline).
+test('a finished request does not abort its signal at the old deadline', async () => {
+  const signals: (AbortSignal | null | undefined)[] = [];
+  const h = harness((_u, signal) => {
+    signals.push(signal);
+    return reply(200, envelope([]));
+  }, 30);
+  assert.equal((await h.client.pools({})).ok, true);
+  await new Promise((r) => setTimeout(r, 120)); // well past the 30 ms deadline
+  assert.equal(signals.length, 1);
+  assert.equal(signals[0]?.aborted, false, 'signal aborted after the request had finished: the deadline timer was not cleared');
+});

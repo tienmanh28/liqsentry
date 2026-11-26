@@ -106,3 +106,14 @@ test('error bodies: known code, text message, retryable flag; meta may be the ba
 test('size caps: a response with absurdly many items is rejected, not half rendered', () => {
   bad('poolSwaps', envelope(Array.from({ length: 1001 }, (_, i) => swapItem(i % 50))), 'data');
 });
+
+// FB-2 item 7 (mutant W6): the API writes decimals as canonical BigInt text, so a sign other than a leading '-' and
+// leading zeros are a different encoding, not the same number: rejected, for signed (intStr) and unsigned (uintStr) fields.
+test('decimal text is canonical: no "+", no leading zeros, no spaces (signed and unsigned fields)', () => {
+  for (const v of ['+1000000', '01000000', '-01', '00', ' 1', '1 ', '--1']) {
+    bad('poolSwaps', envelope([{ ...swapItem(0), amount0: v }]), 'amount0');
+    bad('poolSwaps', envelope([{ ...swapItem(0), liquidity: v }]), 'liquidity');
+  }
+  for (const v of ['0', '-1', '1000000', `-${'9'.repeat(78)}`]) assert.equal(ok('poolSwaps', envelope([{ ...swapItem(0), amount0: v }])).data[0]?.amount0, v);
+  bad('poolSwaps', envelope([{ ...swapItem(0), amount0: `-${'9'.repeat(79)}` }]), 'amount0'); // > 78 digits: not a 256-bit value
+});
