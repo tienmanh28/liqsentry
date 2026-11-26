@@ -113,6 +113,36 @@ test('REAL evm_revert on chain 31337: K=3 passes in a row of "node behind" chang
   assert.deepEqual([(await e.run(w, { state: st })).batches, st.behindPolls], [0, 0], 'a later pass is a plain no-op and the count starts over');
 });
 
+test('B1-01: a SLOW node on 31337 that is catching up (its head rises every poll, still below ours) is never taken for evm_revert: 6 polls with K=3, no rewind, no orphan, no reorg_log, no revision bump; a head that stops rising then counts again', async () => {
+  const { db, w } = await e.fresh();
+  await tailWithEvents(e, 3, 9800n);
+  assert.equal((await e.run(w)).caughtUp, true);
+  const real = await head(e);
+  const before = await state(db);
+  const p = await e.proxy();
+  const st = newWorkerState();
+  let lag = 0n;
+  p.setRule(laggingNode(() => real, () => lag));
+  const pass = () => e.run(w, { rpc: e.client(p.url), state: st, regressPolls: 3 });
+  for (const l of [7n, 6n, 5n, 4n, 3n, 2n]) {
+    lag = l;
+    const r = await pass();
+    assert.deepEqual([`lag ${l}`, r.status, r.errorClass, r.reorgs], [`lag ${l}`, 'DEGRADED', 'node_behind', 0], r.message);
+    assert.deepEqual(untouched(await state(db)), untouched(before), `lag ${l}: nothing written`);
+  }
+  // the head stops rising (lag 2 again, twice): those are polls 1..2 of a new streak, still no rewind; the 3rd rewinds
+  for (const i of [1, 2]) assert.deepEqual([i, (await pass()).reorgs], [i, 0]);
+  assert.equal((await state(db)).reorgLog, 0, 'two polls without the head rising: still nothing');
+  assert.equal(st.behindPolls, 2, 'the streak counts only the polls in which the head did not rise');
+  lag = 0n;
+  p.setRule(null);
+  const healed = await e.run(w, { state: st });
+  assert.equal(healed.caughtUp, true, healed.message);
+  const m = await assertMatchesNode(e, db);
+  assert.deepEqual([m.height, m.revision], [real, 0n], 'the healed node: same tip, revision 0');
+  assert.deepEqual([(await state(db)).reorgLog, await orphans(e, db)], [0, before.orphans]);
+});
+
 test('regressPolls is honoured (5), and a healthy pass in between starts the count over (3 behind, 1 healthy, 3 behind = still no rewind; the 5th in a row rewinds)', async () => {
   const { db, w } = await e.fresh();
   await tailWithEvents(e, 3, 9700n);

@@ -37,8 +37,13 @@ export type RunResult = {
   /** reorgs repaired in this run: REAL ones only (a node that is merely behind, or answers differently once, is not counted) */
   reorgs: number;
 };
-/** Memory of ONE worker process between passes (the loop owns one): how many passes in a row saw a node behind our tip. */
-export type WorkerState = { behindPolls: number };
+/**
+ * Memory of ONE worker process between passes (the loop owns one). `behindPolls`: passes in a row that saw a node behind
+ * our tip WITHOUT its head rising since the previous one; `behindHead`: the node head seen by the last of them.
+ * B1-01: a slow node that is catching up (head below ours but rising) is not an evm_revert, so a poll whose head rose
+ * starts the streak over (0). A revert leaves the head where it is (or lower) until we see it K times.
+ */
+export type WorkerState = { behindPolls: number; behindHead?: bigint };
 export const newWorkerState = (): WorkerState => ({ behindPolls: 0 });
 export type RunOptions = {
   cfg: IndexerConfig; rpc: RpcClient; db: Client;
@@ -56,7 +61,7 @@ export type RunOptions = {
   signal?: AbortSignal;
   /** shared by the passes of one worker process; without it a node that is behind is never treated as a revert */
   state?: WorkerState;
-  /** chain 31337 only: consecutive passes with a node behind our tip (same hash at its head) before it counts as evm_revert (default 3) */
+  /** chain 31337 only: consecutive passes with a node behind our tip (same hash at its head) and its head NOT rising before it counts as evm_revert (default 3) */
   regressPolls?: number;
 };
 
@@ -96,17 +101,17 @@ async function pass(o: RunOptions, res: RunResult): Promise<RunResult> {
       const tip = await fetchHeader(rpc, cp.height);
       const v = checkLink({ number: cp.height, hash: cp.hash, parentHash: '' }, tip);
       if (v.kind === 'linked') {
-        if (o.state) o.state.behindPolls = 0;
+        if (o.state) resetStreak(o.state);
       } else {
         const why = v.kind === 'head-behind' ? 'head_behind' : 'tip_hash_changed';
         const behind = v.kind === 'head-behind' ? await classifyBehind(db, rpc, ns, cp.height) : undefined;
         if (behind?.kind === 'behind') {
           // A node that is behind (not forked): never repaired, never counted as a reorg, never RESYNC_REQUIRED, however far behind.
-          const polls = o.state === undefined ? 0 : ++o.state.behindPolls;
+          const polls = o.state === undefined ? 0 : countBehind(o.state, behind.nodeHead);
           const revert = o.state !== undefined && cfg.chainId === ANVIL_CHAIN_ID && behind.ancestor !== undefined && polls >= regressPolls;
-          if (!revert) return await stop(o, res, 'DEGRADED', 'node_behind', `node head ${behind.nodeHead} is below the stored tip ${cp.height} and its chain agrees with ours: waiting for the node${o.state && cfg.chainId === ANVIL_CHAIN_ID ? ` (${polls}/${regressPolls} polls)` : ''}`, behind.nodeHead, behind.nodeHeadHash);
+          if (!revert) return await stop(o, res, 'DEGRADED', 'node_behind', `node head ${behind.nodeHead} is below the stored tip ${cp.height} and its chain agrees with ours: waiting for the node${o.state && cfg.chainId === ANVIL_CHAIN_ID ? ` (${polls}/${regressPolls} polls without the head rising)` : ''}`, behind.nodeHead, behind.nodeHeadHash);
           if (res.reorgs >= maxReorgs) return await stop(o, res, 'DEGRADED', 'reorg_storm', `${res.reorgs} reorgs repaired in one run and the node's chain still moves (head_regressed)`, head);
-          (o.state as WorkerState).behindPolls = 0;
+          resetStreak(o.state as WorkerState);
           await rewind(db, ns, { ancestor: behind.ancestor as { height: bigint; hash: string }, oldHeight: cp.height, expectHash: cp.hash, expectRevision: cp.revision, newHash: null, reason: 'head_regressed' });
           res.reorgs++;
           res.indexedHeight = behind.ancestor?.height ?? null;
@@ -167,7 +172,20 @@ async function stop(o: RunOptions, res: RunResult, status: RunStatus, errorClass
 
 /** "K node_behind polls IN A ROW": a pass that ends for any other reason (outage, rate limit, config, ...) breaks the row. */
 function endStreak(o: RunOptions, errorClass: string): void {
-  if (o.state !== undefined && errorClass !== 'node_behind') o.state.behindPolls = 0;
+  if (o.state !== undefined && errorClass !== 'node_behind') resetStreak(o.state);
+}
+
+function resetStreak(st: WorkerState): void {
+  st.behindPolls = 0;
+  delete st.behindHead;
+}
+
+/** B1-01: one more "node behind" poll. A head above the previous poll's is a node syncing: the streak starts over (0). */
+function countBehind(st: WorkerState, nodeHead: bigint): number {
+  const rose = st.behindHead !== undefined && nodeHead > st.behindHead;
+  st.behindHead = nodeHead;
+  st.behindPolls = rose ? 0 : st.behindPolls + 1;
+  return st.behindPolls;
 }
 
 /** Failure mapping. The checkpoint is never touched here. Anything unexpected is rethrown (no class). */

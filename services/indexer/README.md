@@ -67,10 +67,14 @@ Anvil reset). A healthy one (SYNCING, DEGRADED) is refused with exit 2 unless `-
 - **`node_behind`** - the node's head is below our checkpoint but the block it has at ITS head is the very block we stored: it is behind, nothing else.
   The pass is `DEGRADED` / `node_behind`, nothing is orphaned, `dataset_revision` and `reorg_log` stay as they are, the checkpoint does not move, the next
   cycle asks again. However far behind (even more than W), it never becomes `RESYNC_REQUIRED`, and it does not feed the reorg-storm guard.
-- **`head_regressed`** - on chain **31337 only**, `LIQSENTRY_NODE_BEHIND_POLLS` (3) polls in a row of `node_behind` are read as an Anvil `evm_revert`: the
-  worker rewinds to the node's head (`reorg_log.reason = 'head_regressed'`, `new_hash` NULL). Other chains never rewind this way. The streak lives in the
-  worker process (a restart starts it again). It must be K polls IN A ROW: a healthy pass, or a pass that ends for ANOTHER reason (RPC down, rate limit,
-  config mismatch), starts the count over. Tools that run one pass (`retire-namespace`) keep no streak.
+- **`head_regressed`** - on chain **31337 only**, `LIQSENTRY_NODE_BEHIND_POLLS` (3) polls in a row of `node_behind` **in which the node's head did not
+  rise** are read as an Anvil `evm_revert`: the worker rewinds to the node's head (`reorg_log.reason = 'head_regressed'`, `new_hash` NULL). Other chains
+  never rewind this way. The streak lives in the worker process (a restart starts it again). It must be K polls IN A ROW: a healthy pass, or a pass that
+  ends for ANOTHER reason (RPC down, rate limit, config mismatch), starts the count over, and so does a `node_behind` poll whose head is ABOVE the previous
+  one (FB-1 B1-01: a slow node that is catching up is not a revert; before FB-1 three such polls were enough to rewind it). The comment in migration
+  0011 ("for several polls in a row") predates this and is left as applied; this paragraph is the rule. How to read a `head_regressed` row: a node
+  head that stayed at or below the same height for K polls, with our very blocks below it; a row for a node you know was only slow means the node stalled
+  for K polls - the data is re-read from the ancestor, nothing is lost. Tools that run one pass (`retire-namespace`) keep no streak.
   A **chain-31337 fork** (Hardhat or `anvil --fork-url ...`, chain id 31337 too) can be rewound by the same rule: the indexer cannot tell it from a local
   Anvil, so point it at a fork only if a rewind on `evm_revert` is what you want. While the node is behind, `sync_state.observed_head` is the node's LOW head
   and `observed_head_hash` is the node's block at that height (or NULL), never a hash from another height.
