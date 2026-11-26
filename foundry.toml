@@ -26,7 +26,11 @@ compilation_restrictions = [
     { paths = "test/tradeguard/**", via_ir = true, optimizer_runs = 200 },
 ]
 # P2-02: tests may only read the separately built official Permit2 artifact.
-fs_permissions = [{ access = "read", path = "./out-permit2/Permit2.sol/Permit2.json" }]
+# FB-2 (A-01): plus, read-only, the generated ghost-model fixture (ghost_vectors.mjs).
+fs_permissions = [
+    { access = "read", path = "./out-permit2/Permit2.sol/Permit2.json" },
+    { access = "read", path = "./test/tradeguard/vectors/ghost-model.json" },
+]
 
 [profile.default.fuzz]
 runs = 256
