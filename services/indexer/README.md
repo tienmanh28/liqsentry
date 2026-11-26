@@ -1,10 +1,10 @@
-# @liqsentry/indexer (P6, Gate 6: reorg, worker loop, retire, read-only API, Security Lab)
+# @liqsentry/indexer (P6: ingest worker, reorg handling, retire, read-only API, Security Lab)
 
 Read-model indexer for LiqSentry. It reads Uniswap v4 PoolManager, PositionManager and
 MockOracle events into PostgreSQL 17, and is reorg-safe (block hash + parentHash, window W).
 Normative design lives in `LIQSENTRY_MASTER_SPEC.md` and the P6 plan, not here.
 
-Gate 2 added the PostgreSQL schema, a hand-written migration runner and the DB roles; Gates 3-4 the ingest worker; Gate 5 the read-only API.
+Gate 2 added the PostgreSQL schema, a hand-written migration runner and the DB roles; Gates 3-4 the ingest worker and reorg handling; Gate 5 the read-only API; Gate 6 the Security Lab (`lab/`); Gate 7 the web pages that read them (`apps/web`). What is built, and where it differs from the design, is in `LIQSENTRY_MASTER_SPEC.md` §9.12.
 
 ## Layout
 
