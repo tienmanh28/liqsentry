@@ -27,7 +27,8 @@ const WALLET_ERROR_TEXT: Readonly<Record<WalletErrorCode, StringKey>> = {
   SWITCH_FAILED: 'wallet.err.SWITCH_FAILED',
 };
 
-export type Operation = (label: string, plans: { approvals: readonly TransactionPlan[]; main: TransactionPlan }) => Promise<TxSnapshot>;
+/** `riskAck` = the key of the HIGH risk the user confirmed (R-10); the executor refuses a HIGH plan without it. */
+export type Operation = (label: string, plans: { approvals: readonly TransactionPlan[]; main: TransactionPlan; riskAck?: string | undefined }) => Promise<TxSnapshot>;
 
 export type Shared = {
   cfg: RuntimeConfig;

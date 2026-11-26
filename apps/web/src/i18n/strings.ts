@@ -8,6 +8,7 @@ import { GUARD_STRINGS } from './strings-guard.ts';
 import { GUARD_ERROR_STRINGS } from './strings-guard-errors.ts';
 import { ACTIVITY_STRINGS } from './strings-activity.ts';
 import { LAB_STRINGS } from './strings-lab.ts';
+import { PLAN_RISK_STRINGS } from './strings-plan-risk.ts';
 
 /**
  * UI strings. `en` keeps the existing English copy; `vi` must keep the same meaning (no stronger
@@ -25,6 +26,7 @@ export const STRINGS = {
   ...GUARD_ERROR_STRINGS,
   ...ACTIVITY_STRINGS,
   ...LAB_STRINGS,
+  ...PLAN_RISK_STRINGS,
 
   // ---- copy-to-clipboard (long values: calldata, hashes)
   'copy.btn': { vi: 'Sao chép', en: 'Copy' },

@@ -55,6 +55,10 @@ nav { display: flex; flex-direction: column; gap: 4px; }
 .banner { border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 0.9rem; }
 .banner-bad { background: rgba(248, 113, 113, 0.1); border: 1px solid rgba(248, 113, 113, 0.4); }
 .banner-warn { background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.35); }
+.plan-risk { min-width: 0; overflow-wrap: anywhere; }
+.plan-risk-list { margin: 6px 0 0; padding-left: 18px; }
+.plan-risk-ack { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; cursor: pointer; }
+.plan-risk-ack input { flex: none; margin-top: 3px; }
 
 .grid { display: grid; gap: 16px; max-width: 560px; }
 .grid-2 { max-width: 1180px; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }

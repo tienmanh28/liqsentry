@@ -17,6 +17,8 @@ import { Fold } from '../../components/Fold.tsx';
 import { Term } from '../../components/Term.tsx';
 import { Badge, Row, fmt, fmtCeil, short } from '../../components/ui.tsx';
 import { gateRebuilt, type AmountPair } from '../../lib/planDrift.ts';
+import { riskGate, type PlanRisk } from '../../lib/planRisk.ts';
+import { riskLocked } from '../../components/PlanRiskBanner.tsx';
 import { RangeBar } from './RangeBar.tsx';
 import { ActionPreview } from './ActionPreview.tsx';
 import type { LpPreview } from '../../app/positions.ts';
@@ -25,6 +27,7 @@ import type { Act, Plans } from './types.ts';
 
 /** The actions whose plan carries a min / max bound from the pool price (R-09); collect has none. */
 type DriftKind = 'increase' | 'decrease' | 'burn';
+type RiskKind = DriftKind | 'collect';
 type Built = { approvals: Plans['approvals']; main: Plans['main']; preview: LpPreview };
 type Drift = { readonly shown: AmountPair; readonly rebuilt: AmountPair };
 
@@ -71,7 +74,7 @@ export function PositionItem({ s, card, account, act, slip, rows }: { s: Shared;
   const price = p.pool.initialized ? formatRatio(priceOf(p.pool, p.poolKey.currency0, { [p.poolKey.currency0]: t0.decimals, [p.poolKey.currency1]: t1.decimals }), 6) : '—';
   const base = lpActions({ ready: s.ready, busy: s.busy, liquidity: p.liquidity });
   // Only the actions that take a slippage are gated by it; collect never is (FR-010/011).
-  const can = { ...base, decrease: base.decrease && slip.ok, increase: base.increase && slip.ok, burn: base.burn && slip.ok };
+  const slipCan = { ...base, decrease: base.decrease && slip.ok, increase: base.increase && slip.ok, burn: base.burn && slip.ok };
   // The preview and the button run the SAME builders (the click rebuilds at the latest block).
   const buildCollect = () => planCollect(client, cfg, account, id);
   const buildDecrease = () => planDecrease(client, cfg, account, id, Number(pct), needSlip());
@@ -88,6 +91,32 @@ export function PositionItem({ s, card, account, act, slip, rows }: { s: Shared;
   const [drift, setDrift] = useState<Partial<Record<DriftKind, Drift>>>({});
   const [nonce, setNonce] = useState(0);
   useEffect(() => setDrift({}), [pct, inc0, inc1, slip.ok ? slip.bps : -1n]);
+  // R-10: per action, the risk of the plan the user sees (opened preview, or the plan rebuilt at click time) and the
+  // risk the user confirmed. A HIGH risk keeps that action's button locked until it is confirmed; a row input change
+  // drops every confirmation.
+  const [seenRisk, setSeenRisk] = useState<Partial<Record<RiskKind, PlanRisk>>>({});
+  const [riskAck, setRiskAck] = useState<Partial<Record<RiskKind, string>>>({});
+  useEffect(() => setRiskAck({}), [pct, inc0, inc1, slip.ok ? slip.bps : -1n]);
+  const riskBy = (kind: RiskKind) => (r: PlanRisk | undefined) =>
+    setSeenRisk((m) => (m[kind]?.key === r?.key ? m : { ...m, [kind]: r }));
+  const ackBy = (kind: RiskKind) => (key: string | undefined) => setRiskAck((m) => ({ ...m, [kind]: key }));
+  const lockedBy = (kind: RiskKind) => riskLocked(seenRisk[kind], riskAck[kind]);
+  /** The plan actually sent is checked, not the preview: a HIGH risk the user did not confirm stops the click. */
+  const riskChecked = <T extends Plans>(kind: RiskKind, r: T): T | undefined => {
+    const g = riskGate(r, riskAck[kind]);
+    if (!g.ok) {
+      setSeenRisk((m) => ({ ...m, [kind]: g.risk }));
+      return undefined;
+    }
+    return { ...r, riskAck: riskAck[kind] };
+  };
+  const can = {
+    ...slipCan,
+    collect: slipCan.collect && !lockedBy('collect'),
+    decrease: slipCan.decrease && !lockedBy('decrease'),
+    increase: slipCan.increase && !lockedBy('increase'),
+    burn: slipCan.burn && !lockedBy('burn'),
+  };
   const seenBy = (kind: DriftKind) => (v: AmountPair | undefined) => {
     shown.current[kind] = v;
   };
@@ -100,7 +129,7 @@ export function PositionItem({ s, card, account, act, slip, rows }: { s: Shared;
       return undefined;
     }
     setDrift(({ [kind]: _done, ...rest }) => rest);
-    return r;
+    return riskChecked(kind, r);
   };
   const driftNotice = (kind: DriftKind) => {
     const d = drift[kind];
@@ -134,7 +163,7 @@ export function PositionItem({ s, card, account, act, slip, rows }: { s: Shared;
       </div>
     );
   };
-  const label = (kind: DriftKind, normal: string) => (drift[kind] !== undefined ? t('lp.act.confirmDrift') : normal);
+  const label = (kind: DriftKind, normal: string) => (lockedBy(kind) ? t('plan.risk.locked') : drift[kind] !== undefined ? t('lp.act.confirmDrift') : normal);
   const pctOk = slip.ok && /^\d+$/.test(pct.trim()) && Number(pct) >= 1 && Number(pct) <= 100;
   const q0 = inc0.trim() === '' ? undefined : parseTokenAmount(inc0, t0.decimals);
   const q1 = inc1.trim() === '' ? undefined : parseTokenAmount(inc1, t1.decimals);
@@ -228,8 +257,8 @@ export function PositionItem({ s, card, account, act, slip, rows }: { s: Shared;
         </>
       )}
       <div className="actions">
-        <button className="btn" disabled={!can.collect} onClick={() => void act(t('lp.op.collect', { id }), buildCollect)} data-testid={`collect-${id}`}>
-          {t('lp.act.collect')}
+        <button className="btn" disabled={!can.collect} onClick={() => void act(t('lp.op.collect', { id }), async () => riskChecked('collect', await buildCollect()))} data-testid={`collect-${id}`}>
+          {lockedBy('collect') ? t('plan.risk.locked') : t('lp.act.collect')}
         </button>
         <span className="inline">
           <input className="small" value={pct} onChange={(e) => setPct(e.target.value)} aria-label={t('lp.act.pct')} data-testid={`decrease-pct-${id}`} />%
@@ -259,10 +288,10 @@ export function PositionItem({ s, card, account, act, slip, rows }: { s: Shared;
         </button>
       </div>
       {(['increase', 'decrease', 'burn'] as const).map(driftNotice)}
-      <ActionPreview s={s} kind="collect" id={id} t0={t0} t1={t1} build={buildCollect} inputsOk deps={[]} slipPct={slip.ok ? slip.pct : '—'} />
-      <ActionPreview s={s} kind="decrease" id={id} t0={t0} t1={t1} build={buildDecrease} inputsOk={pctOk} deps={[pct, bps, nonce]} slipPct={slip.ok ? slip.pct : '—'} onShown={seenBy('decrease')} />
-      <ActionPreview s={s} kind="increase" id={id} t0={t0} t1={t1} build={buildIncrease} inputsOk={incOk} deps={[inc0, inc1, bps, nonce]} slipPct={slip.ok ? slip.pct : '—'} onShown={seenBy('increase')} />
-      <ActionPreview s={s} kind="burn" id={id} t0={t0} t1={t1} build={buildBurn} inputsOk={slip.ok} deps={[bps, nonce]} slipPct={slip.ok ? slip.pct : '—'} onShown={seenBy('burn')} />
+      <ActionPreview risk={seenRisk.collect} riskAck={riskAck.collect} onRisk={riskBy('collect')} onAck={ackBy('collect')} s={s} kind="collect" id={id} t0={t0} t1={t1} build={buildCollect} inputsOk deps={[]} slipPct={slip.ok ? slip.pct : '—'} />
+      <ActionPreview risk={seenRisk.decrease} riskAck={riskAck.decrease} onRisk={riskBy('decrease')} onAck={ackBy('decrease')} s={s} kind="decrease" id={id} t0={t0} t1={t1} build={buildDecrease} inputsOk={pctOk} deps={[pct, bps, nonce]} slipPct={slip.ok ? slip.pct : '—'} onShown={seenBy('decrease')} />
+      <ActionPreview risk={seenRisk.increase} riskAck={riskAck.increase} onRisk={riskBy('increase')} onAck={ackBy('increase')} s={s} kind="increase" id={id} t0={t0} t1={t1} build={buildIncrease} inputsOk={incOk} deps={[inc0, inc1, bps, nonce]} slipPct={slip.ok ? slip.pct : '—'} onShown={seenBy('increase')} />
+      <ActionPreview risk={seenRisk.burn} riskAck={riskAck.burn} onRisk={riskBy('burn')} onAck={ackBy('burn')} s={s} kind="burn" id={id} t0={t0} t1={t1} build={buildBurn} inputsOk={slip.ok} deps={[bps, nonce]} slipPct={slip.ok ? slip.pct : '—'} onShown={seenBy('burn')} />
       {easy && (
         <Fold title={t('fold.actionsHelp')} testId={`actions-help-fold-${id}`}>
           <p className="fine" data-testid={`actions-help-${id}`}>

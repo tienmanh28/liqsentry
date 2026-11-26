@@ -18,6 +18,8 @@ import { GuardPanel } from './GuardPanel.tsx';
 import { useGuardPreview } from './useGuardPreview.ts';
 import { GuardRevert } from './GuardRevert.tsx';
 import { hookRevertOfData } from '../../lib/tradeguardErrors.ts';
+import { planRiskOf, riskGate, type PlanRisk } from '../../lib/planRisk.ts';
+import { PlanRiskBanner, riskLocked, useRiskAck } from '../../components/PlanRiskBanner.tsx';
 
 /**
  * Swap page (Master Spec §3.M). The display mode and language only change labels, explanations
@@ -58,6 +60,14 @@ export function SwapView({ s }: { s: Shared }) {
   const guard = useGuardPreview({ s, pool, tokenIn, mode, amount: amount.ok ? amount.value : undefined, headNumber: head?.number });
   // The same input/account changes also clear a previous submit error.
   useEffect(() => setError(undefined), [poolIdx, inIsCurrency0, mode, amountText, slipText, s.account]);
+  // R-10: the risk of the plan the user sees (the preview, or the plan rebuilt at click time when it differs); a HIGH
+  // risk keeps the button locked until the user ticks the box for that very risk. A new input or quote drops the tick.
+  const riskDeps = [poolIdx, inIsCurrency0, mode, amountText, slipText, s.account, quote];
+  const [riskAck, setRiskAck] = useRiskAck(riskDeps);
+  const [clickRisk, setClickRisk] = useState<PlanRisk | undefined>();
+  useEffect(() => setClickRisk(undefined), riskDeps); // eslint-disable-line react-hooks/exhaustive-deps
+  const risk = clickRisk ?? (preview !== undefined && 'plans' in preview ? planRiskOf(preview.plans) : undefined);
+  const locked = riskLocked(risk, riskAck);
 
   const insufficient =
     quote !== undefined && balances !== undefined && (mode === 'EXACT_INPUT' ? quote.specifiedAmount : 'maxAmountIn' in quote.limit ? quote.limit.maxAmountIn : 0n) > balances.in;
@@ -70,14 +80,17 @@ export function SwapView({ s }: { s: Shared }) {
     try {
       const b = await client.getBlock({ blockTag: 'latest' });
       const { approvals, main } = await planSwap(client, cfg, s.account, quote, { number: b.number, timestamp: b.timestamp });
-      await s.run(`Swap ${tin.symbol} → ${tout.symbol}`, { approvals, main });
+      // R-10: the plan actually sent is checked, not the preview: a HIGH risk the user did not confirm stops here.
+      const gate = riskGate({ approvals, main }, riskAck);
+      if (!gate.ok) return void setClickRisk(gate.risk);
+      await s.run(`Swap ${tin.symbol} → ${tout.symbol}`, { approvals, main, riskAck });
       setQuote(undefined);
     } catch (e) {
       setError(errorText(e, 'swap failed'));
     }
   };
 
-  const canSwap = s.ready && !s.busy && quote !== undefined && !stale && !insufficient;
+  const canSwap = s.ready && !s.busy && quote !== undefined && !stale && !insufficient && !locked;
   const canRequote = s.ready && !s.busy && quote !== undefined && stale && amount.ok && slip.ok;
   const submitText = !s.ready
     ? s.wallet === 'WRONG_CHAIN'
@@ -91,7 +104,9 @@ export function SwapView({ s }: { s: Shared }) {
         ? t('quote.btn.requote')
         : quote === undefined
           ? t('swap.btn.needQuote')
-          : t('swap.btn.go');
+          : locked
+            ? t('plan.risk.locked')
+            : t('swap.btn.go');
   const ttlMinutes = Number(DEFAULT_TTL_SECONDS / 60n);
   const approvalsKnown = preview !== undefined && 'plans' in preview ? preview.plans.approvals.length : undefined;
 
@@ -248,6 +263,7 @@ export function SwapView({ s }: { s: Shared }) {
               {t('swap.insufficient', { symbol: tin.symbol })}
             </div>
           )}
+          <PlanRiskBanner risk={stale ? undefined : risk} ack={riskAck} onAck={setRiskAck} testId="swap-risk" />
           <button className="btn btn-primary" onClick={() => void swap()} disabled={!(canSwap || canRequote)} data-testid="swap-submit" data-outdated={stale ? 'true' : 'false'}>
             {submitText}
           </button>
