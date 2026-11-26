@@ -206,7 +206,11 @@ test('checkpoint CAS: advances only when the expected hash and revision match', 
 });
 
 test('two writers racing on the same expected checkpoint: exactly one wins', async () => {
-  const ns2 = await addNamespace(db.owner, 'staging', 1);
+  // an ACTIVE namespace (cas_checkpoint refuses staging/retired since 0013, LQ006); one active per chain, so another chain id
+  const ns2 = Number((await db.owner.query<{ id: string }>(
+    "INSERT INTO indexer.namespaces (chain_id, deployment_block, deployment_block_hash, manifest_digest, status) VALUES (31338, 1, $1, $2, 'active') RETURNING id",
+    [h32(11), h32(0x5eed)],
+  )).rows[0]?.id);
   await addBlock(db.owner, ns2, { hash: 300, height: 30, parent: 1 });
   await addBlock(db.owner, ns2, { hash: 301, height: 31, parent: 300 });
   await db.owner.query('INSERT INTO indexer.sync_state (ns) VALUES ($1)', [ns2]);
