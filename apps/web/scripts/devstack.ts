@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import type { Address } from 'viem';
 import { amountsForLiquidity, buildMintPosition, chainNow, createPoolKey, readPoolState } from '../../../packages/sdk/src/index.ts';
 import { approveForPosm, deployGuardPool } from './devstack-guard.ts';
-import { ROOT, deployQuoterAddOn, deployStack, execute, startNode, type Node } from '../../../packages/sdk/test/anvil-harness.ts';
+import { broadcastFile, deployQuoterAddOn, deployStack, execute, startNode, type Node } from '../../../packages/sdk/test/anvil-harness.ts';
 
 export type DevStack = { node: Node; config: Record<string, unknown>; stop: () => void };
 
@@ -23,7 +23,7 @@ export async function startDevStack(opts: { fromPort: number; outFiles: readonly
     const stack = deployStack(node);
     const { quoter, usdcB } = deployQuoterAddOn(node, stack);
     const d = stack.deployment;
-    const bc = JSON.parse(readFileSync(join(ROOT, 'broadcast/P302LocalLp.s.sol/31337/run-latest.json'), 'utf8')) as {
+    const bc = JSON.parse(readFileSync(broadcastFile(node, 'P302LocalLp.s.sol'), 'utf8')) as {
       receipts: { blockNumber: string }[];
     };
     const deploymentBlock = BigInt(bc.receipts[0]?.blockNumber ?? '0x0');
