@@ -126,8 +126,10 @@ Two read-only pages next to the trading UI. They never sign or send anything.
 - Easy/Expert and VI/EN change only the amount of detail and the language, never the requests, the warnings or the checks.
 - The pages are addressed by path (`/activity`, `/lab`) through the History API; no router library.
 - **API address:** `VITE_LIQSENTRY_API_URL`, default `http://127.0.0.1:8787` (the address the API binds to by default).
-  The API allows one browser origin through `LIQSENTRY_API_ORIGIN` (default `http://127.0.0.1:5173`); the web app runs on
-  `5317` (dev) and `5318` (preview), so start the API with `LIQSENTRY_API_ORIGIN=http://127.0.0.1:5317` for a local session.
+  The API allows one browser origin through `LIQSENTRY_API_ORIGIN` (default `http://127.0.0.1:5317`, the web dev server).
+  The preview server (`vite preview`) is on `5318`: start the API with `LIQSENTRY_API_ORIGIN=http://127.0.0.1:5318` to use it.
+- **Deploy web and API together.** The web schemas are strict: a response with a key the web does not know is refused, not
+  ignored. So a new API key needs a new web build at the same time; the contract test above is the early warning.
 - **Refresh the Lab snapshot** (the page is only as new as this file): on a clean checkout run
   `script/local/p6_lab_run.sh`, then `node apps/web/scripts/lab-snapshot.ts out-p6-lab/latest.json`
   and commit `apps/web/public/lab-snapshot.json`. The tool drops the command line, rpc port, accounts and receipt hashes.

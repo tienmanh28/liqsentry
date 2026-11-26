@@ -98,7 +98,7 @@ Configuration is environment variables only; no `.env` file is read or created b
 | `LIQSENTRY_API_DATABASE_URL` | `postgres://api_reader:...@127.0.0.1:port/db` (required) |
 | `LIQSENTRY_CHAIN_ID` | default 31337 |
 | `LIQSENTRY_API_HOST`, `LIQSENTRY_API_PORT` | default `127.0.0.1`, 8787 (0 = any free port; the `start` log line prints it) |
-| `LIQSENTRY_API_ORIGIN` | the one browser origin CORS allows, default `http://127.0.0.1:5173` |
+| `LIQSENTRY_API_ORIGIN` | the one browser origin CORS allows, default `http://127.0.0.1:5317` (web dev; preview is `http://127.0.0.1:5318`). The web schema is strict (unknown keys are refused), so web and API are deployed together; `test/db/web-contract.pg.ts` is the early warning. Refreshing `apps/web/public/lab-snapshot.json`: see the root README |
 | `LIQSENTRY_API_CONFIRMATIONS`, `LIQSENTRY_WINDOW` | use the worker's values (default 0 and 64) |
 | `LIQSENTRY_API_STALE_AFTER_S` | a worker silent for longer is `STALE` (60) |
 | `LIQSENTRY_API_RATE_PER_MIN`, `LIQSENTRY_API_BURST` | per-client token bucket, per TCP peer (60, 10); `X-Forwarded-For` is ignored |
