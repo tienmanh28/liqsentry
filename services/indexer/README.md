@@ -193,9 +193,20 @@ Not covered: several swaps in one UniversalRouter transaction (R2-L1/L2), a real
 
 - Facts are append-only. Same key + same content is a silent no-op; same key + different content
   raises SQLSTATE `LQ001`; UPDATE/DELETE on facts (and any change of a block other than `canonical`)
-  raises `LQ002`.
+  raises `LQ002`, and so does TRUNCATE of any append-only table, for the owner too (0013, FB-1 B1-05).
 - The checkpoint (`indexed_height`, `indexed_hash`, `dataset_revision`) moves only through
-  `cas_checkpoint(...)`, which returns false when the caller's expected values are stale.
+  `cas_checkpoint(...)`, which returns false when the caller's expected values are stale. Since 0013 (FB-1 B1-02) it also
+  refuses: the same revision moving down or sideways (`LQ004`), a stored block that is not canonical (`LQ005`), a namespace
+  that is not active (`LQ006`). The writer may INSERT only `sync_state(ns)` (B1-03): a new row starts with no checkpoint.
+- `audit_log` (0013, B1-04, owner-only, append-only): a `canonical` flip that its own transaction does not explain (no
+  `reorg_log` row / checkpoint move in that transaction) and any departure from `RESYNC_REQUIRED`, with `db_user` and time.
+  The worker's reorg flow writes none, so a row there means someone or something else changed the data. Read it as the owner:
+  `SELECT * FROM indexer.audit_log ORDER BY id`.
+- **Known limits.** These guards hold against the writer and API roles and against mistakes, NOT against the table owner or
+  a superuser: either can `SET session_replication_role = replica`, `ALTER TABLE ... DISABLE TRIGGER` or drop a trigger
+  (a test keeps this limit visible). Run migrations with a dedicated owner role and keep the superuser out of daily use.
+  A writer that also touches `sync_state` in the same transaction can revive (FALSE -> TRUE) a block at or below the
+  checkpoint without an audit row; that adds nothing to what it may already INSERT.
 - All reads go through `v_*` views, which show canonical blocks only.
 - Roles (created NOLOGIN by migration 0007): `indexer_writer` (insert, flip `canonical`, CAS) and
   `api_reader` (SELECT on views only). LOGIN and password are set out of band by the operator;

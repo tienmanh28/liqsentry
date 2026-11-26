@@ -125,3 +125,22 @@ ALTER FUNCTION audit_canonical_flip() OWNER TO indexer_definer;
 ALTER FUNCTION audit_resync_cleared() OWNER TO indexer_definer;
 REVOKE ALL ON FUNCTION audit_canonical_flip() FROM PUBLIC;
 REVOKE ALL ON FUNCTION audit_resync_cleared() FROM PUBLIC;
+
+-- B1-05 LQ002 guarded rows (BEFORE UPDATE/DELETE ... FOR EACH ROW) but not TRUNCATE, which fires no row trigger: the owner
+-- (the migration role) could empty a fact table. Every table that has a forbid_mutation() trigger now also has a BEFORE
+-- TRUNCATE ... FOR EACH STATEMENT one (the same function: LQ002 '<table> is append-only: TRUNCATE rejected'); with
+-- TRUNCATE ... CASCADE the first such table stops the whole statement. The writer and the API roles never had TRUNCATE.
+-- Known limit (not fixable inside the database): a superuser or the table owner can still SET session_replication_role =
+-- replica, ALTER TABLE ... DISABLE TRIGGER or DROP the trigger. These guards protect against the writer/API roles and
+-- against mistakes, NOT against the owner or a superuser; run the migrations with a dedicated owner role and keep the
+-- superuser out of day-to-day use.
+DO $$
+DECLARE t text;
+BEGIN
+  FOR t IN
+    SELECT DISTINCT c.relname FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid JOIN pg_proc p ON p.oid = g.tgfoid
+     WHERE c.relnamespace = 'indexer'::regnamespace AND p.proname = 'forbid_mutation' AND NOT g.tgisinternal ORDER BY 1
+  LOOP
+    EXECUTE format('CREATE TRIGGER %I BEFORE TRUNCATE ON indexer.%I FOR EACH STATEMENT EXECUTE FUNCTION indexer.forbid_mutation()', t || '_no_truncate', t);
+  END LOOP;
+END $$;

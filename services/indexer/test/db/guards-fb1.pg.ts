@@ -6,6 +6,8 @@
  *         and the default status; the worker's own path (INSERT (ns) ... ON CONFLICT DO NOTHING) still works.
  *  B1-04  audit_log: a canonical flip that no reorg_log row / checkpoint move of the SAME transaction explains, and every
  *         departure from RESYNC_REQUIRED, leave a row (who, what, when); the worker's own reorg flow leaves none.
+ *  B1-05  every append-only table (the ones LQ002 guards row by row) also refuses TRUNCATE, for the owner too. Known limit,
+ *         tested so the docs stay honest: a superuser (or the table owner) with session_replication_role = replica skips it.
  */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -169,6 +171,40 @@ test('B1-04 leaving RESYNC_REQUIRED is audited (who, from, to); entering it is n
     await status('RESYNC_REQUIRED');
     await w.query("SELECT indexer.retire_namespace($1, 'test')", [ns]);
     assert.deepEqual(await audit(db), [{ ns, kind: 'resync_cleared', height: null, block_hash: null, old_value: 'RESYNC_REQUIRED', new_value: 'SYNCING', db_user: 'indexer_writer' }]);
+  } finally {
+    await db.drop();
+  }
+});
+
+/** the tables whose rows LQ002 guards (a trigger calls forbid_mutation): the append-only ones */
+const appendOnly = async (db: TestDb) =>
+  (await db.owner.query<{ t: string }>(`SELECT DISTINCT c.relname AS t FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid JOIN pg_proc p ON p.oid = g.tgfoid
+     WHERE c.relnamespace = 'indexer'::regnamespace AND p.proname = 'forbid_mutation' AND NOT g.tgisinternal ORDER BY 1`)).rows.map((r) => r.t);
+
+test('B1-05 TRUNCATE of every append-only table is refused with LQ002, for the owner too (CASCADE included); the rows stay', async () => {
+  const { db, ns } = await world();
+  try {
+    const tables = await appendOnly(db);
+    for (const t of ['audit_log', 'blocks', 'namespaces', 'raw_logs', 'reorg_log', 'swaps', 'tx_meta']) assert.ok(tables.includes(t), `${t} is append-only`);
+    for (const t of tables) {
+      assert.equal(await sqlState(db.owner.query(`TRUNCATE indexer.${t} CASCADE`)), 'LQ002', `owner TRUNCATE ${t}`);
+    }
+    assert.equal((await db.owner.query('SELECT count(*)::int AS n FROM indexer.blocks WHERE ns = $1', [ns])).rows[0]?.['n'], 5, 'nothing was emptied');
+    const w = await db.asRole('indexer_writer');
+    assert.equal(await sqlState(w.query('TRUNCATE indexer.swaps')), '42501', 'the writer never had TRUNCATE');
+  } finally {
+    await db.drop();
+  }
+});
+
+test('B1-05 known limit (documented, not a guard): the owner/superuser with session_replication_role = replica skips the triggers, TRUNCATE included', async () => {
+  const { db } = await world();
+  try {
+    await db.owner.query('BEGIN');
+    await db.owner.query('SET LOCAL session_replication_role = replica');
+    assert.equal(await sqlState(db.owner.query('TRUNCATE indexer.blocks CASCADE')), null, 'replica mode: no trigger fires');
+    await db.owner.query('ROLLBACK');
+    assert.equal((await db.owner.query('SELECT count(*)::int AS n FROM indexer.blocks')).rows[0]?.['n'], 5, 'rolled back');
   } finally {
     await db.drop();
   }
