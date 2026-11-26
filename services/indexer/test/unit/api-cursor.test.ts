@@ -62,3 +62,47 @@ test('only the canonical encoding is accepted (no alternative spellings of the s
   assert.ok(padded.length > MAX_CURSOR_CHARS);
   expectCode(() => decodeCursor(padded, { ns: '7', scope: body().scopeDigest }), 'INVALID_INPUT');
 });
+
+// ---- B2-02 (FB-1): every cursor field the SQL casts must fit its column type, or the request is 400, never a 500 ----
+const INT4_MAX = 2 ** 31 - 1;
+const INT8_MAX = 2n ** 63n - 1n;
+const OK = { ns: '7', scope: scopeDigest('swaps', { poolId: H }) };
+const encRaw = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+
+test('B2-02: tx_index / log_index beyond int4 and asOfHeight beyond int8 are INVALID_INPUT; the largest values that fit are accepted', () => {
+  for (const last of [[4, 2 ** 31, 0], [4, 0, 2 ** 40], [4, Number.MAX_SAFE_INTEGER, 0], [4, 0, 2 ** 31]]) {
+    expectCode(() => decodeCursor(encRaw({ ...body(), last }), OK), 'INVALID_INPUT');
+  }
+  expectCode(() => decodeCursor(encRaw({ ...body(), asOfHeight: (INT8_MAX + 1n).toString() }), OK), 'INVALID_INPUT');
+  expectCode(() => decodeCursor(encRaw({ ...body(), asOfHeight: '9999999999999999999' }), OK), 'INVALID_INPUT');
+  const edge = body({ last: [Number.MAX_SAFE_INTEGER, INT4_MAX, INT4_MAX], asOfHeight: INT8_MAX.toString() });
+  assert.deepEqual(decodeCursor(encodeCursor(edge), OK), edge);
+});
+
+test('B2-02 fuzz (seed 20261126, 20000 cursors): a decoded cursor always fits the SQL types; everything else is INVALID_INPUT', () => {
+  let seed = 20261126;
+  const r = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const POOL: unknown[] = [0, 1, 5, INT4_MAX, 2 ** 31, 2 ** 32, 2 ** 40, 2 ** 53 - 1, 2 ** 53, 1e30, -1, 1.5, '1', null];
+  const pick = (): unknown => (r() < 0.6 ? POOL[Math.floor(r() * POOL.length)] : Math.floor(r() * 2 ** (1 + Math.floor(r() * 53))));
+  const height = (): string => (r() < 0.5 ? String(Math.floor(r() * 1e6)) : Array.from({ length: 1 + Math.floor(r() * 19) }, () => String(Math.floor(r() * 10))).join(''));
+  let accepted = 0;
+  for (let i = 0; i < 20_000; i++) {
+    const c = encRaw({ ...body(), last: [pick(), pick(), pick()], asOfHeight: height() });
+    try {
+      const b = decodeCursor(c, OK);
+      accepted++;
+      assert.ok(Number.isSafeInteger(b.last[0]) && b.last[0] >= 0, `last[0] ${b.last[0]}`);
+      assert.ok(b.last[1] >= 0 && b.last[1] <= INT4_MAX && b.last[2] >= 0 && b.last[2] <= INT4_MAX, `last ${JSON.stringify(b.last)} fits int4`);
+      assert.ok(BigInt(b.asOfHeight) <= INT8_MAX, `asOfHeight ${b.asOfHeight} fits int8`);
+    } catch (e) {
+      if (e instanceof assert.AssertionError) throw e;
+      assert.ok(e instanceof ApiError && e.code === 'INVALID_INPUT', String(e));
+    }
+  }
+  assert.ok(accepted > 500 && accepted < 20_000, `both outcomes exercised (${accepted} accepted)`);
+});

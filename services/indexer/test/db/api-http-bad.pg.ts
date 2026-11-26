@@ -94,7 +94,7 @@ test('hostile values in every parameter of every route: only 400 / 404 / 414 wit
   assert.equal((await api.get(`/v1/pools/${P1}/swaps?${SCOPE}`)).status, 200, 'and the API still answers');
 });
 
-test('a forged cursor, field by field: never 200, never 500 (400 for a malformed or foreign one, 409 for one from another revision)', async () => {
+test('a forged cursor, field by field: never 200, never 500 (400 for a malformed, out-of-range (int4 tx/log index, int8 height) or foreign one, 409 for one from another revision), on /swaps and /activity', async () => {
   const api = await serve(t.open());
   const first = await api.get(`/v1/pools/${P1}/swaps?${SCOPE}&limit=1`);
   const cursor = first.json.page.nextCursor as string;
@@ -102,12 +102,19 @@ test('a forged cursor, field by field: never 200, never 500 (400 for a malformed
   const enc = (o: unknown): string => Buffer.from(JSON.stringify(o)).toString('base64url');
   const forged: Array<[string, string]> = [['plain text', 'notacursor'], ['empty json', enc({})], ['array', enc([1, 2, 3])], ['null', enc(null)]];
   for (const [k, v] of [['ns', '1 OR 1=1'], ['ns', '999'], ['scopeDigest', '0'.repeat(16)], ['scopeDigest', "'; DROP TABLE x; --"], ['rev', '-1'], ['rev', '99'], ['asOfHeight', '99999999999999999999999'],
-    ['asOfHeight', '1; SELECT 1'], ['asOfHash', '0x' + '1'.repeat(64)], ['asOfHash', "' OR ''='"], ['last', [-1, 0, 0]], ['last', ["1 OR 1=1", 0, 0]], ['last', [1e30, 0, 0]], ['last', [1, 2]], ['last', 'x'], ['v', 2], ['extra', 1]] as Array<[string, unknown]>) {
+    ['asOfHeight', '1; SELECT 1'], ['asOfHash', '0x' + '1'.repeat(64)], ['asOfHash', "' OR ''='"], ['last', [-1, 0, 0]], ['last', ["1 OR 1=1", 0, 0]], ['last', [1e30, 0, 0]], ['last', [1, 2]], ['last', 'x'], ['v', 2], ['extra', 1],
+    ['last', [4, 2 ** 31, 0]], ['last', [4, 0, 2 ** 40]], ['last', [4, 2 ** 53 - 1, 0]], ['asOfHeight', '9223372036854775808']] as Array<[string, unknown]>) {
     forged.push([`${k}=${JSON.stringify(v).slice(0, 30)}`, enc({ ...good, [k]: v })]);
   }
   for (const [name, c] of forged) {
     const r = await api.get(`/v1/pools/${P1}/swaps?${SCOPE}&limit=1&cursor=${c}`);
     assert.ok([400, 409].includes(r.status), `${name}: ${r.status}`);
+  }
+  // B2-02: the same int4 overflow on another keyset route (its own scope)
+  const act = JSON.parse(Buffer.from((await api.get(`/v1/activity?${SCOPE}&limit=1`)).json.page.nextCursor as string, 'base64url').toString()) as Record<string, unknown>;
+  for (const last of [[4, 2 ** 31, 0], [4, 0, 2 ** 31], [4, 2 ** 53 - 1, 0]]) {
+    const r = await api.get(`/v1/activity?${SCOPE}&limit=1&cursor=${enc({ ...act, last })}`);
+    assert.deepEqual([r.status, r.json.error?.code], [400, 'INVALID_INPUT'], `activity last=${JSON.stringify(last)}`);
   }
   const lost = await api.get(`/v1/pools/${P1}/swaps?${SCOPE}&limit=1&cursor=${enc({ ...good, last: [0, 0, 0] })}`);
   assert.equal(lost.status, 200, 'a well-formed cursor of this scope just continues (here: nothing older than height 0)');
