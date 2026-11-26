@@ -26,6 +26,12 @@ function quoterClient(result: { amount: bigint } | { revert: Hex }, chainId = de
   return {
     getChainId: async () => chainId,
     getBlock: async () => ({ number: 100n, timestamp: 5_000n, hash: '0x01' }),
+    // A genuine quoter: code present and bound to this deployment's PoolManager (default check, A2-03).
+    getCode: async ({ address }: { address: string }) => (address === quoter ? '0x60' : '0x'),
+    readContract: async ({ address, functionName }: { address: string; functionName: string }) => {
+      assert.deepEqual([address, functionName], [quoter, 'poolManager']);
+      return deployment.poolManager;
+    },
     call: async ({ to }: { to: string }) => {
       assert.equal(to, quoter);
       if ('revert' in result) {
