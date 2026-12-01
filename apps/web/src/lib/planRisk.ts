@@ -105,6 +105,12 @@ const KNOWN: readonly (readonly [RegExp, StringKey, readonly string[]])[] = [
   [new RegExp(`^position has subscriber ${ADDR}: `), 'plan.warn.subscriber', ['who']],
   [/^slippage 0: /, 'plan.warn.slippageZero', []],
   [/^quoted amount is 0$/, 'plan.warn.quoteZero', []],
+  // R2-03: planNftApprove / planNftOperator (setApprovalForAll)
+  [new RegExp(`^${ADDR} can decrease/collect/burn NFT #(\\d+) and send the tokens to any address$`), 'plan.warn.nftApproveControl', ['who', 'id']],
+  [/^the grant is cleared automatically when the NFT is transferred; revoke with approve\(0\) after use$/, 'plan.warn.nftApproveCleared', []],
+  [new RegExp(`^${ADDR} will control every current AND future LP NFT you own, including NFTs that come back to you later$`), 'plan.warn.operatorAll', ['who']],
+  [/^the grant survives transfers; revoke explicitly when done$/, 'plan.warn.operatorSurvives', []],
+  [/^reason given: (.*)$/s, 'plan.warn.operatorReason', ['reason']],
 ];
 export const PLAN_WARNING_KEYS: readonly StringKey[] = KNOWN.map(([, k]) => k);
 
