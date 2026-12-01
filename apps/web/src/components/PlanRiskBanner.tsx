@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { usePrefs } from '../i18n/PrefsContext.tsx';
-import { explainPlanWarning, type PlanRisk } from '../lib/planRisk.ts';
+import { explainPlanWarning, planRiskOf, riskAckFor, riskAtClick, riskConfirmIn, type PlanRisk, type RiskConfirm, type RiskScope, type RiskSend, type RiskSteps } from '../lib/planRisk.ts';
 
 /**
  * R-10: the SDK risk level and warnings of the operation about to be sent. LOW without warnings shows nothing.
@@ -43,11 +43,29 @@ export function PlanRiskBanner({ risk, ack, onAck, testId }: { risk: PlanRisk | 
   );
 }
 
-/** A confirmation that is dropped whenever one of `resetDeps` changes (another amount, pool, quote...). */
-export function useRiskAck(resetDeps: readonly unknown[]) {
-  const [ack, setAck] = useState<string | undefined>();
-  useEffect(() => setAck(undefined), resetDeps); // eslint-disable-line react-hooks/exhaustive-deps
-  return [ack, setAck] as const;
+/**
+ * R2-01: the ONE confirmation helper of Swap, Mint and the LP rows. `scope` = what the user sees (preview plans, account,
+ * refresh key, page inputs incl. the quote); the state is read through riskConfirmIn on every render, so a new preview,
+ * quote or account drops the confirmation and the plan awaiting it in that very render (no effect, no stale frame).
+ * `risk` is the plan rebuilt at click time awaiting confirmation, else the preview's; `check` runs at click time with the
+ * rebuilt plan and returns what may go to the wallet (with its `riskAck`), or undefined (held, shown for confirmation).
+ */
+export function useRiskConfirm(scope: RiskScope) {
+  const [raw, setRaw] = useState<RiskConfirm | undefined>();
+  const c = riskConfirmIn(raw, scope);
+  const shown = useMemo(() => (scope.preview === undefined ? undefined : planRiskOf(scope.preview)), [scope.preview]);
+  const risk = c.pending?.risk ?? shown;
+  return {
+    risk,
+    ack: c.ack,
+    locked: riskLocked(risk, c.ack),
+    onAck: (key: string | undefined) => setRaw(riskAckFor(c, key)),
+    check: (rebuilt: RiskSteps): RiskSend | undefined => {
+      const r = riskAtClick(c, rebuilt);
+      setRaw(r.next);
+      return r.send;
+    },
+  };
 }
 
 /** True when the send button must stay locked: a HIGH risk the user has not confirmed. */
