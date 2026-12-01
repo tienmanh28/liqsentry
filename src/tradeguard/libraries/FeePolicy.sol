@@ -2,7 +2,8 @@
 pragma solidity 0.8.26;
 
 /// @title FeePolicy — direction-aware deviation-tiered LP fee (F-02, p4-13; ADR-0003 Option B,
-///        chosen by the Owner 17/11/2026 and recorded in Master Spec §8.3; ADR still PROPOSED)
+///        chosen by the Owner 17/11/2026 and recorded in Master Spec §8.3; ADR ACCEPTED by the
+///        Owner 18/11/2026 for the P4/Anvil scope only, its P7 fee calibration still PROPOSED)
 /// @notice Input is DeviationMath.deviationBps (rounded UP), output is a v4 LP fee in pips
 ///         (1e-6 units, 1 bps = 100 pips; LPFeeLibrary.sol:19 MAX_LP_FEE = 1_000_000).
 ///         IMPROVING swap (first wei moves P toward O): 10 bps at ANY deviation, including a

@@ -24,7 +24,8 @@ interface IERC20Decimals {
     function decimals() external view returns (uint8);
 }
 
-/// @title LiqSentryHook — TradeGuard v1, beforeSwap only (ADR-0002 option A, PROPOSED)
+/// @title LiqSentryHook — TradeGuard v1, beforeSwap only (ADR-0002 option A; ACCEPTED by the
+///        Owner 18/11/2026 for the P4/Anvil scope only, its P7 part is still PROPOSED)
 /// @notice For ONE WETH/quote pool with a dynamic LP fee, before every swap:
 ///           1. caller must be the PoolManager            (NotPoolManager)
 ///           2. the full PoolKey must be the configured one (UnsupportedPool)
