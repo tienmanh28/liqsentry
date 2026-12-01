@@ -89,23 +89,30 @@ export async function positionDetail(c: Ctx): Promise<Reply> {
   return { data: positionItem(await findPosition(c)), methodology: POSITION_METHOD };
 }
 
-const PM_JOIN = "JOIN indexer.v_indexed_contracts ic ON ic.role = 'position_manager' AND ic.address = ";
+/**
+ * The PositionManager of the SAME namespace as the event (R2-04): one database may hold several chains (one active namespace per
+ * chain id), and a CREATE2 PositionManager has the same address on each, so a join on the address alone duplicates every row.
+ */
+const pmJoin = (alias: string, addrCol: string): string =>
+  `JOIN indexer.v_indexed_contracts ic ON ic.ns = ${alias}.ns AND ic.role = 'position_manager' AND ic.address = ${alias}.${addrCol}`;
 
 export async function positionHistory(c: Ctx): Promise<Reply> {
   await findPosition(c);
   const token = (c.p['tokenId'] as bigint).toString();
   const p = new Params();
+  const ns = p.add(String(c.s.row.ns), '::bigint');
   const tok = p.add(token, '::numeric');
+  // every event and the owner lookup are read in the served namespace only (R2-04)
   const from = `(
     SELECT 'transfer' AS kind, t.height, t.tx_index, t.log_index, t.block_hash, t.block_time, t.tx_hash, t.from_addr::text AS from_addr, t.to_addr::text AS to_addr,
            NULL::integer AS tick_lower, NULL::integer AS tick_upper, NULL::numeric AS liquidity_delta
-      FROM indexer.v_nft_transfers t ${PM_JOIN}t.emitter WHERE t.token_id = ${tok}
+      FROM indexer.v_nft_transfers t ${pmJoin('t', 'emitter')} WHERE t.ns = ${ns} AND t.token_id = ${tok}
     UNION ALL
     SELECT 'modify_liquidity', m.height, m.tx_index, m.log_index, m.block_hash, m.block_time, m.tx_hash, NULL::text, NULL::text, m.tick_lower, m.tick_upper, m.liquidity_delta
-      FROM indexer.v_liquidity_changes m ${PM_JOIN}m.event_sender WHERE indexer.salt_to_token_id(m.salt) = ${tok}
+      FROM indexer.v_liquidity_changes m ${pmJoin('m', 'event_sender')} WHERE m.ns = ${ns} AND indexer.salt_to_token_id(m.salt) = ${tok}
   ) x`;
-  const ownerAt = `(SELECT o.to_addr FROM indexer.v_nft_transfers o ${PM_JOIN}o.emitter
-      WHERE o.token_id = ${tok} AND (o.height, o.tx_index, o.log_index) <= (x.height, x.tx_index, x.log_index)
+  const ownerAt = `(SELECT o.to_addr FROM indexer.v_nft_transfers o ${pmJoin('o', 'emitter')}
+      WHERE o.ns = ${ns} AND o.token_id = ${tok} AND (o.height, o.tx_index, o.log_index) <= (x.height, x.tx_index, x.log_index)
       ORDER BY o.height DESC, o.tx_index DESC, o.log_index DESC LIMIT 1) AS owner_at`;
   const { rows, page } = await keyset(c, {
     route: 'positions.history', filters: { tokenId: token }, p, where: [], from,
