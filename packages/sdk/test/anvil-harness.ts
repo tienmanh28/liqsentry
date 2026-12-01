@@ -2,12 +2,15 @@
  * Shared local-Anvil harness for SDK integration tests: starts an OWN node on a free loopback
  * port, deploys the OFFICIAL stack with script/local/P302LocalLp.s.sol (and optionally the WP-2
  * quoter/second-pool add-on), and plays the wallet with node-unlocked dev accounts. No private
- * key is read or stored; only chain 31337. Suites must run serially (--test-concurrency=1): forge
- * writes each script's broadcast/<script>/31337/run-latest.json, which the harness then reads.
+ * key is read or stored; only chain 31337. Suites must run serially (--test-concurrency=1).
+ * FB-2 item 8: forge writes each script's <script>/31337/run-latest.json into a temporary directory
+ * owned by the node (FOUNDRY_BROADCAST), never into the repo's broadcast/; it is removed when the
+ * node's Anvil process exits. Read it with broadcastFile(node, '<Script>.s.sol').
  */
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { createPublicClient, createWalletClient, getAddress, http, type Address, type Hex, type PublicClient, type WalletClient } from 'viem';
@@ -25,6 +28,8 @@ export type Node = {
   wallet: WalletClient;
   accounts: { deployer: Address; alice: Address; bob: Address; trader: Address; mallory: Address };
   receipts: Receipt[];
+  /** temporary forge broadcast directory of THIS node (absolute, outside the repo) */
+  broadcastDir: string;
 };
 
 async function freePort(from: number): Promise<number> {
@@ -42,7 +47,10 @@ async function freePort(from: number): Promise<number> {
 export async function startNode(fromPort: number): Promise<Node> {
   const port = await freePort(fromPort);
   const rpc = `http://127.0.0.1:${port}`;
+  const broadcastDir = mkdtempSync(join(tmpdir(), 'liqsentry-broadcast-'));
   const anvil = spawn('anvil', ['--host', '127.0.0.1', '--port', String(port), '--chain-id', '31337', '--silent'], { stdio: 'ignore' });
+  // Every teardown path stops the node by killing Anvil, so the broadcast directory goes with it.
+  anvil.once('exit', () => rmSync(broadcastDir, { recursive: true, force: true }));
   const client = createPublicClient({ chain: foundry, transport: http(rpc) });
   for (let i = 0; i < 100; i++) {
     try {
@@ -56,15 +64,20 @@ export async function startNode(fromPort: number): Promise<Node> {
   const [deployer, alice, bob, trader, mallory] = (await wallet.getAddresses()).map((a) => getAddress(a)) as [
     Address, Address, Address, Address, Address,
   ];
-  return { rpc, anvil, client, wallet, accounts: { deployer, alice, bob, trader, mallory }, receipts: [] };
+  return { rpc, anvil, client, wallet, accounts: { deployer, alice, bob, trader, mallory }, receipts: [], broadcastDir };
 }
 
 function forgeScript(node: Node, script: string, env: Record<string, string>): void {
   execFileSync('forge', ['script', script, '--rpc-url', node.rpc, '--broadcast', '--unlocked', '--sender', node.accounts.deployer, '--slow'], {
     cwd: ROOT,
     stdio: 'pipe',
-    env: { ...process.env, ...env },
+    env: { ...process.env, ...env, FOUNDRY_BROADCAST: node.broadcastDir },
   });
+}
+
+/** run-latest.json of a script this node ran (chain 31337), from the node's own broadcast directory. */
+export function broadcastFile(node: Node, scriptFile: string): string {
+  return join(node.broadcastDir, scriptFile, '31337', 'run-latest.json');
 }
 
 export type Stack = { deployment: Deployment; weth: Address; usdc: Address; descriptor: Address };
@@ -79,7 +92,7 @@ export function deployStack(node: Node): Stack {
     P302_TRADER: a.trader,
     P302_MALLORY: a.mallory,
   });
-  const bc = JSON.parse(readFileSync(join(ROOT, 'broadcast/P302LocalLp.s.sol/31337/run-latest.json'), 'utf8')) as {
+  const bc = JSON.parse(readFileSync(broadcastFile(node, 'P302LocalLp.s.sol'), 'utf8')) as {
     transactions: { contractAddress: string | null }[];
   };
   const c = bc.transactions.slice(0, 9).map((t) => getAddress(t.contractAddress as string));
@@ -106,7 +119,7 @@ export function deployQuoterAddOn(node: Node, s: Stack): { quoter: Address; usdc
     WP2_BOB: a.bob,
     WP2_TRADER: a.trader,
   });
-  const bc = JSON.parse(readFileSync(join(ROOT, 'broadcast/WP2LocalQuoter.s.sol/31337/run-latest.json'), 'utf8')) as {
+  const bc = JSON.parse(readFileSync(broadcastFile(node, 'WP2LocalQuoter.s.sol'), 'utf8')) as {
     returns: Record<string, { value: string }>;
   };
   return { quoter: getAddress(bc.returns['quoter']?.value as string), usdcB: getAddress(bc.returns['usdcB']?.value as string) };

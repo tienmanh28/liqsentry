@@ -206,7 +206,8 @@ export function buildMintPosition(
     recipientCheck: p.recipientCheck,
     acknowledgeContractRecipient: p.acknowledgeContractRecipient,
     deployment: p.deployment,
-    forbidden: [key.currency0, key.currency1],
+    // The pool's hook is never a recipient (A2-05): it has no path to return funds it is sent.
+    forbidden: [key.currency0, key.currency1, ...(key.hooks === zeroAddress ? [] : [key.hooks])],
   });
   const mint = encodeAbiParameters(
     [
@@ -288,7 +289,8 @@ function withdrawalRecipient(d: Deployment, ctx: PositionContext, poolKey: PoolK
     recipientCheck: r.recipientCheck,
     acknowledgeContractRecipient: r.acknowledgeContractRecipient,
     deployment: d,
-    forbidden: [poolKey.currency0, poolKey.currency1],
+    // The pool's hook is never a recipient (A2-05): it has no path to return funds it is sent.
+    forbidden: [poolKey.currency0, poolKey.currency1, ...(poolKey.hooks === zeroAddress ? [] : [poolKey.hooks])],
   });
 }
 

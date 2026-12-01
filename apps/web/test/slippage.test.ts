@@ -60,3 +60,35 @@ test('VI and EN messages exist for every error, with no MEV claim', () => {
   for (const e of ['FORMAT', 'TOO_LOW', 'TOO_HIGH'] as const) for (const l of ['vi', 'en'] as const) assert.notEqual(translate(l, `lp.slip.err.${e}` as 'lp.slip.err.FORMAT'), `lp.slip.err.${e}`);
   for (const l of ['vi', 'en'] as const) assert.doesNotMatch(translate(l, 'lp.slip.warn'), /MEV/i);
 });
+
+// ------------------------------------------------------------------ R-08: Swap uses the same parser, range 0.1 %..5 %
+
+test('R-08 swap slippage: 0.1 %..5 % inclusive, 0 and below 0.1 % refused, above 5 % refused, warning above 1 %', async () => {
+  const { parseSwapSlippage, SWAP_SLIPPAGE_MIN_BPS, SLIPPAGE_WARN_BPS, SLIPPAGE_MAX_BPS } = await import('../src/lib/slippage.ts');
+  assert.equal(SWAP_SLIPPAGE_MIN_BPS, 10n);
+  assert.equal(SLIPPAGE_WARN_BPS, 100n);
+  assert.equal(SLIPPAGE_MAX_BPS, 500n);
+  const sw = (t: string) => parseSwapSlippage(t);
+  assert.deepEqual(sw('0.5'), { ok: true, bps: 50n, pct: '0.5', high: false });
+  assert.deepEqual(sw('0,1'), { ok: true, bps: 10n, pct: '0.1', high: false });
+  assert.deepEqual(sw('5'), { ok: true, bps: 500n, pct: '5', high: true });
+  assert.equal((sw('1') as { high: boolean }).high, false);
+  assert.equal((sw('1.01') as { high: boolean }).high, true);
+  for (const z of ['0', '0.00', '0.05', '0.09']) assert.deepEqual(sw(z), { ok: false, error: 'TOO_LOW' }, z);
+  for (const h of ['5.01', '10', '25']) assert.deepEqual(sw(h), { ok: false, error: 'TOO_HIGH' }, h);
+  for (const junk of ['', 'abc', '-1', '1e1', '0.555', '.5']) assert.deepEqual(sw(junk), { ok: false, error: 'FORMAT' }, junk);
+  for (let bps = 10n; bps <= 500n; bps++) assert.equal((sw(formatBpsPct(bps)) as { bps: bigint }).bps, bps);
+});
+test('R-08 one parser: LP and Swap differ only in the lower bound (same format, max and warning)', async () => {
+  const { parseSwapSlippage } = await import('../src/lib/slippage.ts');
+  for (const t of ['0.1', '0.5', '1', '1.01', '2,5', '5', '5.01', 'abc', '', '0.555']) assert.deepEqual(parseSwapSlippage(t), parseLpSlippage(t), t);
+  assert.deepEqual(parseSwapSlippage('0.05'), { ok: false, error: 'TOO_LOW' });
+  assert.equal(parseLpSlippage('0.05').ok, true);
+});
+test('R-08 swap messages exist in VI and EN, name the 0.1 % floor, and make no MEV claim', () => {
+  for (const l of ['vi', 'en'] as const) {
+    assert.match(translate(l, 'swap.slip.err.TOO_LOW' as 'lp.slip.err.FORMAT'), /0[.,]1%/);
+    assert.match(translate(l, 'swap.slip.help' as 'lp.slip.err.FORMAT'), /0[.,]1%/);
+    assert.doesNotMatch(translate(l, 'swap.slip.help' as 'lp.slip.err.FORMAT'), /MEV/i);
+  }
+});

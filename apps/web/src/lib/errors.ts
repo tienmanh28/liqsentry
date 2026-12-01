@@ -77,6 +77,13 @@ const KNOWN_ERRORS: readonly KnownError[] = [
     },
   },
   {
+    test: /\bRISK_NOT_CONFIRMED\b/,
+    sentence: {
+      vi: 'Giao dịch rủi ro CAO chưa được bạn xác nhận, nên chưa gửi gì cả. Đọc cảnh báo, đánh dấu ô xác nhận rồi bấm gửi lại.',
+      en: 'This HIGH-risk transaction was not confirmed by you, so nothing was sent. Read the warning, tick the confirmation box, then send again.',
+    },
+  },
+  {
     test: /\bDEPLOYMENT_UNREACHABLE\b/,
     sentence: {
       vi: 'Không kết nối được tới RPC để kiểm tra lại bản triển khai, nên chưa gửi gì cả. Kiểm tra node đang chạy rồi thử lại.',

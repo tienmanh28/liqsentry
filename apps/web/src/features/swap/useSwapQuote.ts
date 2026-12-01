@@ -4,7 +4,8 @@ import { quoteRiskFlags, type QuoteResult } from '../../../../../packages/sdk/sr
 import type { Shared } from '../../App.tsx';
 import type { PoolConfig } from '../../config/runtime.ts';
 import { QUOTE_SOURCE } from '../../app/riskSignals.ts';
-import { balanceOf, getQuote, isQuoteStale, parseSlippage, parseTokenAmount, planSwap, QUOTE_LIMITS } from '../../app/swap.ts';
+import { balanceOf, getQuote, isQuoteStale, parseTokenAmount, planSwap, QUOTE_LIMITS } from '../../app/swap.ts';
+import type { Slippage } from '../../lib/slippage.ts';
 import { errorText, sdkErrorText } from '../../lib/errors.ts';
 import { isQuoteOutdated, useQuoteOutdated } from '../../lib/quoteClock.ts';
 import { findHookRevert, type HookRevert } from '../../lib/tradeguardErrors.ts';
@@ -20,7 +21,7 @@ type Inputs = {
   tokenOut: Address;
   mode: 'EXACT_INPUT' | 'EXACT_OUTPUT';
   amount: ReturnType<typeof parseTokenAmount>;
-  slip: ReturnType<typeof parseSlippage>;
+  slip: Slippage;
   /** Any change invalidates the quote (it would no longer match the plan). */
   resetKey: readonly unknown[];
 };
@@ -90,7 +91,7 @@ export function useSwapQuote({ s, pool, tokenIn, tokenOut, mode, amount, slip, r
     setQuoteRevert(undefined);
     if (!amount.ok || !slip.ok) return;
     try {
-      const q = await getQuote(client, cfg, { pool, tokenIn, mode, amount: amount.value, slippageBps: slip.value });
+      const q = await getQuote(client, cfg, { pool, tokenIn, mode, amount: amount.value, slippageBps: slip.bps });
       setQuote(q);
       setQuotedAt(Date.now());
     } catch (e) {

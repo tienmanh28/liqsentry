@@ -57,6 +57,8 @@ function client(key: PoolKey): ReadClient {
     getPositionLiquidity: 10n ** 15n,
     getPositionInfo: [10n ** 15n, 0n, 0n],
     getFeeGrowthInside: [0n, 0n],
+    // V4Quoter.poolManager(): quotes verify the quoter by default (FB-2, A2-03).
+    poolManager: deployment.poolManager,
   };
   return {
     getChainId: async () => deployment.chainId,

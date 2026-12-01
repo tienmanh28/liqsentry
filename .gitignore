@@ -14,6 +14,7 @@
 /out-ci/
 /out-p302/
 /out-p4/
+/out-p6-lab/
 __pycache__/
 node_modules/
 /apps/web/dist/

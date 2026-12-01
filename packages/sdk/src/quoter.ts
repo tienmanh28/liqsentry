@@ -37,6 +37,11 @@ export type QuoteResult = {
 /** Quoter identity check: code present and bound to this deployment's PoolManager. */
 export async function verifyQuoter(client: ReadClient, d: Deployment, quoterInput: string): Promise<Address> {
   assertChain(d.chainId, await client.getChainId());
+  return checkQuoterBinding(client, d, quoterInput);
+}
+
+/** verifyQuoter without the chain read (quote() has just asserted the chain itself). */
+async function checkQuoterBinding(client: ReadClient, d: Deployment, quoterInput: string): Promise<Address> {
   const quoter = checksum(quoterInput, 'quoter');
   const code = await client.getCode({ address: quoter });
   if (code === undefined || code === '0x') fail('MISSING_REQUIRED_DATA', 'no contract code at quoter', { quoter });
@@ -69,9 +74,16 @@ async function quote(
     mode: QuoteMode;
     blockNumber?: bigint | undefined;
     allowedHookedPools?: readonly PoolKey[];
+    unsafeSkipQuoterVerification?: unknown;
   },
 ): Promise<QuoteResult> {
   assertChain(d.chainId, await client.getChainId());
+  // A2-03: the quoter sets minAmountOut / maxAmountIn, so it is verified on every quote by default
+  // (code present, poolManager() == d.poolManager). Only an own, literal `true` skips it (tests).
+  const quoter =
+    Object.hasOwn(p, 'unsafeSkipQuoterVerification') && p.unsafeSkipQuoterVerification === true
+      ? checksum(p.quoter, 'quoter')
+      : await checkQuoterBinding(client, d, p.quoter);
   const hooked = hookedPoolOptions(p);
   const key = validatePoolKey(p.poolKey, hooked);
   const dir = directionFor(key, p.tokenIn);
@@ -86,7 +98,7 @@ async function quote(
   });
   let raw: Hex | undefined;
   try {
-    raw = (await client.call({ to: p.quoter, data, blockNumber: block.number })).data;
+    raw = (await client.call({ to: quoter, data, blockNumber: block.number })).data;
   } catch (cause) {
     const revertData = extractRevertData(cause);
     const revert = revertData === undefined ? undefined : decodeQuoterRevert(revertData);
@@ -122,7 +134,7 @@ async function quote(
     gasEstimate,
     blockNumber: block.number,
     blockTimestamp: block.timestamp,
-    quoter: p.quoter,
+    quoter,
     slippageBps: p.slippageBps,
     limit,
     warnings,
@@ -141,6 +153,8 @@ export function quoteExactInputSingle(
     slippageBps: bigint;
     blockNumber?: bigint;
     allowedHookedPools?: readonly PoolKey[];
+    /** TESTS ONLY: skip the default quoter verification (code + PoolManager binding). Never in apps. */
+    unsafeSkipQuoterVerification?: true;
   },
 ): Promise<QuoteResult> {
   return quote(client, d, { ...p, amount: p.amountIn, mode: 'EXACT_INPUT' });
@@ -158,6 +172,8 @@ export function quoteExactOutputSingle(
     slippageBps: bigint;
     blockNumber?: bigint;
     allowedHookedPools?: readonly PoolKey[];
+    /** TESTS ONLY: skip the default quoter verification (code + PoolManager binding). Never in apps. */
+    unsafeSkipQuoterVerification?: true;
   },
 ): Promise<QuoteResult> {
   return quote(client, d, { ...p, amount: p.amountOut, mode: 'EXACT_OUTPUT' });

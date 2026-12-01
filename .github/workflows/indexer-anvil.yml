@@ -1,0 +1,139 @@
+name: Indexer Anvil + Security Lab (P6)
+
+# Separate from indexer.yml on purpose: this job needs Foundry and a cold staged build (~12 min on the dev box), indexer.yml does not.
+# It runs the indexer tests that need a real node + forge artifacts (`npm run test:abi`, `npm run test:anvil`) and the Security Lab.
+# Anvil runs only inside the runner on 127.0.0.1 (chain 31337, node-unlocked dev accounts): no secret, no key, no external RPC.
+# Path filter = the files these commands read (found by reading the scripts and the TypeScript import closure of lab/cli.ts and
+# test/anvil/*.anvil.ts), NOT a guess:
+#   services/indexer/**                         the code under test, the Lab, the Anvil tests
+#   apps/web/scripts/**, apps/web/src/lib/tradeguardErrors.ts, apps/web/package*.json   Lab + tests import the devstack (and its npm ci)
+#   apps/web/src/lib/lab/**                    the sanitizer step (apps/web/scripts/lab-snapshot.ts) imports src/lib/lab/snapshot.ts (B2-05)
+#   packages/sdk/src/**, packages/sdk/test/anvil-harness.ts, packages/sdk/package*.json  devstack imports the SDK (and its npm ci)
+#   src/**, script/local/**, test/integration/v4/helpers/**, foundry.toml, remappings.txt, lib/**, .gitmodules   contracts the devstack deploys
+#   script/ci/bootstrap.sh, script/ci/staged_build.sh, script/local/p6_lab_run.sh, infra/docker/**             how it is built and run
+# Contract tests under test/** are not listed: ci.yml `verify` builds and runs them on every push.
+# B2-04: `push` only on main (with the path filter); branches run through `pull_request`.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/indexer/**"
+      - "apps/web/scripts/**"
+      - "apps/web/src/lib/tradeguardErrors.ts"
+      - "apps/web/src/lib/lab/**"
+      - "apps/web/package.json"
+      - "apps/web/package-lock.json"
+      - "packages/sdk/src/**"
+      - "packages/sdk/test/anvil-harness.ts"
+      - "packages/sdk/package.json"
+      - "packages/sdk/package-lock.json"
+      - "src/**"
+      - "script/local/**"
+      - "test/integration/v4/helpers/**"
+      - "foundry.toml"
+      - "remappings.txt"
+      - "lib/**"
+      - ".gitmodules"
+      - "script/ci/bootstrap.sh"
+      - "script/ci/staged_build.sh"
+      - "infra/docker/**"
+      - ".github/workflows/indexer-anvil.yml"
+  pull_request:
+    paths:
+      - "services/indexer/**"
+      - "apps/web/scripts/**"
+      - "apps/web/src/lib/tradeguardErrors.ts"
+      - "apps/web/src/lib/lab/**"
+      - "apps/web/package.json"
+      - "apps/web/package-lock.json"
+      - "packages/sdk/src/**"
+      - "packages/sdk/test/anvil-harness.ts"
+      - "packages/sdk/package.json"
+      - "packages/sdk/package-lock.json"
+      - "src/**"
+      - "script/local/**"
+      - "test/integration/v4/helpers/**"
+      - "foundry.toml"
+      - "remappings.txt"
+      - "lib/**"
+      - ".gitmodules"
+      - "script/ci/bootstrap.sh"
+      - "script/ci/staged_build.sh"
+      - "infra/docker/**"
+      - ".github/workflows/indexer-anvil.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Cancels older runs of the same PR (R-18: PR number, never the branch name, which two forks can share) or ref (same pattern as ci.yml and indexer.yml, own group name).
+concurrency:
+  group: indexer-anvil-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  anvil-lab:
+    runs-on: ubuntu-24.04
+    # Cold staged build + 16 Anvil test files (serial) + Lab. ci.yml's whole matrix is bounded at 60; this one has no browser suite.
+    timeout-minutes: 45
+    env:
+      # What script/ci/verify.sh exports before it runs anything that calls forge: only the checksum-verified compiler, never a download.
+      FOUNDRY_OFFLINE: "true"
+      FOUNDRY_SOLC: ${{ github.workspace }}/.tools/solc-0.8.26
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          # The exact, minimal dependency closure is initialized by script/ci/bootstrap.sh.
+          submodules: false
+      - name: Setup Foundry
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.7.1
+          cache: false
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.19.0
+      # Same command as ci.yml: pinned submodules, Foundry version check, checksum-verified solc, npm ci for the SDK and the web app.
+      # (It also installs the Playwright browser; this job does not use it. Left as is rather than forking the shared script.)
+      - name: Bootstrap pinned dependencies, toolchain check, checksum-verified compilers, npm ci
+        run: script/ci/bootstrap.sh
+      - name: Install indexer dependencies (npm ci --ignore-scripts)
+        working-directory: services/indexer
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      # No restored out/ or cache/: a fresh checkout compiles from source (the policy of staged_build.sh), so there is no cache step.
+      - name: Staged build (Permit2, each viaIR entry file, full build)
+        run: script/ci/staged_build.sh
+      # Event ABI committed in the service must equal the one generated from the fresh forge artifacts.
+      - name: Event ABI test
+        working-directory: services/indexer
+        run: npm run test:abi
+      # Own Anvil nodes, serial. PostgreSQL 17 through docker compose for the two tests that need a database (digest-pinned image).
+      - name: Anvil tests
+        working-directory: services/indexer
+        run: npm run test:anvil
+      # Exit 0 = all scenarios PASS, 1 = a scenario FAILED, 2 = the Lab could not run. Any non-zero fails this step; 2 is a CI failure too.
+      - name: Security Lab
+        run: script/local/p6_lab_run.sh --out "$RUNNER_TEMP/p6-lab"
+      # Only the sanitized snapshot is uploaded (no command line, RPC port, accounts, receipt hashes), never the raw evidence file.
+      # Best effort: a refusal here (for example a dirty tree) must not hide the Lab verdict above, so it only warns.
+      - name: Sanitize Lab evidence
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          if [ -f "$RUNNER_TEMP/p6-lab/latest.json" ]; then
+            mkdir -p "$RUNNER_TEMP/p6-lab-sanitized"
+            node apps/web/scripts/lab-snapshot.ts "$RUNNER_TEMP/p6-lab/latest.json" "$RUNNER_TEMP/p6-lab-sanitized/lab-snapshot.json"
+          else
+            echo "::warning::no Lab evidence file to sanitize (the Lab did not finish)"
+          fi
+      - name: Upload sanitized Lab snapshot
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: p6-lab-snapshot
+          path: ${{ runner.temp }}/p6-lab-sanitized/lab-snapshot.json
+          retention-days: 7
+          if-no-files-found: warn

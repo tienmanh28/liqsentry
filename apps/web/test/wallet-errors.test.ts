@@ -46,7 +46,7 @@ test('walletErrorCode reads the code through the cause chain (viem wraps errors)
 // ---- Gate 1 mock: MetaMask semantics (same method pending -> -32002) driven through the real executor + viem.
 const ME = '0x00000000000000000000000000000000000a11ce' as const;
 const chain = defineChain({ id: 31337, name: 'a', nativeCurrency: { name: 'E', symbol: 'E', decimals: 18 }, rpcUrls: { default: { http: ['http://x'] } } });
-const plan = (kind: string) => ({ kind, from: ME, to: '0x1111111111111111111111111111111111111111', data: '0x01', value: 0n, chainId: 31337, summary: kind }) as unknown as TransactionPlan;
+const plan = (kind: string) => ({ kind, from: ME, to: '0x1111111111111111111111111111111111111111', data: '0x01', value: 0n, chainId: 31337, summary: kind, risk: 'LOW', warnings: [] }) as unknown as TransactionPlan;
 const client = {
   getChainId: async () => 31337,
   getCode: async () => '0x60',

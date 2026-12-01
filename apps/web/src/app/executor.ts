@@ -3,6 +3,7 @@ import { assertChain, simulatePlan, type ReadClient, type TransactionPlan } from
 import { classifyWalletError, walletErrorInfo } from '../wallet/eip1193.ts';
 import type { DeploymentCheck } from '../config/runtime.ts';
 import { idle, txReducer, type TxEvent, type TxSnapshot } from './txMachine.ts';
+import { riskGate } from '../lib/planRisk.ts';
 
 export type ExecClient = ReadClient & Pick<PublicClient, 'waitForTransactionReceipt'>;
 
@@ -44,7 +45,7 @@ let nextId = 1;
 export async function executeOperation(
   deps: ExecutorDeps,
   operation: string,
-  steps: { readonly approvals: readonly TransactionPlan[]; readonly main: TransactionPlan },
+  steps: { readonly approvals: readonly TransactionPlan[]; readonly main: TransactionPlan; readonly riskAck?: string | undefined },
   emit: (s: TxSnapshot) => void,
   record: (e: ActivityEntry) => void,
 ): Promise<TxSnapshot> {
@@ -60,6 +61,8 @@ export async function executeOperation(
     go({ type: 'FAIL', kind, code, message, ...(revertData === undefined ? {} : { revertData }), ...(walletCode === undefined ? {} : { walletCode }) });
     return s;
   };
+  // R-10 backstop: a HIGH-risk operation needs the user's confirmation of exactly this risk (the pages ask for it).
+  if (!riskGate(steps, steps.riskAck).ok) return fail('RISK_NOT_CONFIRMED', 'HIGH-risk transaction not confirmed by the user (nothing was sent)');
   const account = deps.walletAccount();
   if (account === undefined) return fail('NO_WALLET', 'connect a wallet first');
   for (const p of [...steps.approvals, steps.main]) {

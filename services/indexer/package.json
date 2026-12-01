@@ -1,0 +1,26 @@
+{
+  "name": "@liqsentry/indexer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LiqSentry P6 indexer + read-only API (local Anvil first). Gate 1: skeleton and feasibility spikes only.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test 'test/unit/*.test.ts'",
+    "test:abi": "node --test 'test/abi/*.test.ts'",
+    "test:pg": "node --test --test-concurrency=1 'test/db/*.pg.ts'",
+    "test:anvil": "node --test --test-concurrency=1 'test/anvil/*.anvil.ts'",
+    "gen:abi": "node scripts/gen-event-abi.ts"
+  },
+  "dependencies": {
+    "pg": "8.23.1",
+    "viem": "2.57.13"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3"
+  }
+}

@@ -6,6 +6,9 @@ import { SLIPPAGE_STRINGS } from './strings-slippage.ts';
 import { FOLD_STRINGS } from './strings-fold.ts';
 import { GUARD_STRINGS } from './strings-guard.ts';
 import { GUARD_ERROR_STRINGS } from './strings-guard-errors.ts';
+import { ACTIVITY_STRINGS } from './strings-activity.ts';
+import { LAB_STRINGS } from './strings-lab.ts';
+import { PLAN_RISK_STRINGS } from './strings-plan-risk.ts';
 
 /**
  * UI strings. `en` keeps the existing English copy; `vi` must keep the same meaning (no stronger
@@ -21,6 +24,9 @@ export const STRINGS = {
   ...FOLD_STRINGS,
   ...GUARD_STRINGS,
   ...GUARD_ERROR_STRINGS,
+  ...ACTIVITY_STRINGS,
+  ...LAB_STRINGS,
+  ...PLAN_RISK_STRINGS,
 
   // ---- copy-to-clipboard (long values: calldata, hashes)
   'copy.btn': { vi: 'Sao chép', en: 'Copy' },
@@ -202,8 +208,6 @@ export const STRINGS = {
   'parse.not a valid number': { vi: 'không phải số hợp lệ', en: 'not a valid number' },
   'parse.amount must be greater than 0': { vi: 'số lượng phải lớn hơn 0', en: 'amount must be greater than 0' },
   'parse.amount too large': { vi: 'số lượng quá lớn', en: 'amount too large' },
-  'parse.slippage like 0.5 (percent)': { vi: 'slippage dạng 0.5 (phần trăm)', en: 'slippage like 0.5 (percent)' },
-  'parse.slippage above 10% is refused': { vi: 'slippage trên 10% bị từ chối', en: 'slippage above 10% is refused' },
 } as const satisfies Readonly<Record<string, Readonly<Record<Lang, string>>>>;
 
 export type StringKey = keyof typeof STRINGS;

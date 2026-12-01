@@ -1,4 +1,4 @@
-import { concatHex, encodeAbiParameters, encodeFunctionData, numberToHex, type Hex } from 'viem';
+import { concatHex, encodeAbiParameters, encodeFunctionData, numberToHex, zeroAddress, type Hex } from 'viem';
 import { poolKeyComponents, universalRouterAbi } from './abis.ts';
 import { checksum, type Deployment } from './config.ts';
 import { Actions, ActionConstants, Commands } from './constants.ts';
@@ -70,6 +70,28 @@ type SwapCommon = {
   readonly allowedHookedPools?: readonly PoolKey[];
 };
 
+/**
+ * Copies every caller field ONCE into a plain object (Review A2-02, same rule as B-I1): a getter or a
+ * params object mutated by the caller cannot make the value that passed a guard differ from the
+ * value that is encoded. Builders read only the snapshot afterwards.
+ */
+function snapshotCommon(p: SwapCommon): SwapCommon {
+  const rc = p.recipientCheck;
+  return {
+    deployment: p.deployment,
+    poolKey: p.poolKey,
+    tokenIn: p.tokenIn,
+    caller: p.caller,
+    deadline: p.deadline,
+    now: p.now,
+    recipient: p.recipient,
+    acknowledgeForeignRecipient: p.acknowledgeForeignRecipient,
+    recipientCheck: rc === undefined ? undefined : { address: rc.address, isContract: rc.isContract },
+    acknowledgeContractRecipient: p.acknowledgeContractRecipient,
+    ...hookedPoolOptions(p),
+  };
+}
+
 function prepare(p: SwapCommon) {
   const key = validatePoolKey(p.poolKey, hookedPoolOptions(p));
   const caller = checksum(p.caller, 'caller');
@@ -82,7 +104,8 @@ function prepare(p: SwapCommon) {
     recipientCheck: p.recipientCheck,
     acknowledgeContractRecipient: p.acknowledgeContractRecipient,
     deployment: p.deployment,
-    forbidden: [key.currency0, key.currency1],
+    // The pool's hook is never a recipient (A2-05): it has no path to return funds it is sent.
+    forbidden: [key.currency0, key.currency1, ...(key.hooks === zeroAddress ? [] : [key.hooks])],
   });
   return { key, caller, dir, recipient, warnings };
 }
@@ -102,26 +125,29 @@ export function buildExactInputSingle(
     readonly allowZeroMinAmountOut?: boolean | undefined;
   },
 ): TransactionPlan {
-  const { key, caller, dir, recipient, warnings } = prepare(p);
-  assertUint128(p.amountIn, 'amountIn');
-  assertUint128(p.minAmountOut, 'minAmountOut', true);
-  if (p.minAmountOut === 0n && p.allowZeroMinAmountOut !== true) {
+  // Read each caller field exactly once (A2-02); everything below uses only these locals.
+  const { amountIn, minAmountOut, allowZeroMinAmountOut } = p;
+  const s = snapshotCommon(p);
+  const { key, caller, dir, recipient, warnings } = prepare(s);
+  assertUint128(amountIn, 'amountIn');
+  assertUint128(minAmountOut, 'minAmountOut', true);
+  if (minAmountOut === 0n && allowZeroMinAmountOut !== true) {
     fail('SLIPPAGE_CONSTRAINT', 'minAmountOut = 0 accepts any price; provide a quote-based minimum');
   }
-  if (p.minAmountOut === 0n) warnings.push('minAmountOut is 0: no price protection');
+  if (minAmountOut === 0n) warnings.push('minAmountOut is 0: no price protection');
   const swap = encodeAbiParameters(exactInputSingleParams, [
     {
       poolKey: poolKeyTuple(key),
       zeroForOne: dir.zeroForOne,
-      amountIn: p.amountIn,
-      amountOutMinimum: p.minAmountOut,
+      amountIn: amountIn,
+      amountOutMinimum: minAmountOut,
       minHopPriceX36: 0n,
       hookData: '0x',
     },
   ]);
   const settle = encodeAbiParameters(
     [{ type: 'address' }, { type: 'uint256' }, { type: 'bool' }],
-    [dir.currencyIn, p.amountIn, true],
+    [dir.currencyIn, amountIn, true],
   );
   const foreign = recipient !== caller;
   const take = foreign
@@ -129,21 +155,21 @@ export function buildExactInputSingle(
         [{ type: 'address' }, { type: 'address' }, { type: 'uint256' }],
         [dir.currencyOut, recipient, ActionConstants.OPEN_DELTA],
       )
-    : encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [dir.currencyOut, p.minAmountOut]);
+    : encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [dir.currencyOut, minAmountOut]);
   const data = routerCall(
     [Actions.SWAP_EXACT_IN_SINGLE, Actions.SETTLE, foreign ? Actions.TAKE : Actions.TAKE_ALL],
     [swap, settle, take],
-    p.deadline,
+    s.deadline,
   );
   return {
     kind: 'swapExactInputSingle',
-    chainId: p.deployment.chainId,
+    chainId: s.deployment.chainId,
     from: caller,
-    to: p.deployment.universalRouter,
+    to: s.deployment.universalRouter,
     data,
     value: 0n,
-    summary: `swap exactly ${p.amountIn} of ${dir.currencyIn} for >= ${p.minAmountOut} of ${dir.currencyOut} to ${recipient}`,
-    risk: foreign || p.minAmountOut === 0n ? 'HIGH' : 'LOW',
+    summary: `swap exactly ${amountIn} of ${dir.currencyIn} for >= ${minAmountOut} of ${dir.currencyOut} to ${recipient}`,
+    risk: foreign || minAmountOut === 0n ? 'HIGH' : 'LOW',
     warnings,
   };
 }
@@ -156,40 +182,43 @@ export function buildExactInputSingle(
 export function buildExactOutputSingle(
   p: SwapCommon & { readonly amountOut: bigint; readonly maxAmountIn: bigint },
 ): TransactionPlan {
-  const { key, caller, dir, recipient, warnings } = prepare(p);
-  assertUint128(p.amountOut, 'amountOut');
-  assertUint128(p.maxAmountIn, 'maxAmountIn');
+  // Read each caller field exactly once (A2-02); everything below uses only these locals.
+  const { amountOut, maxAmountIn } = p;
+  const s = snapshotCommon(p);
+  const { key, caller, dir, recipient, warnings } = prepare(s);
+  assertUint128(amountOut, 'amountOut');
+  assertUint128(maxAmountIn, 'maxAmountIn');
   const swap = encodeAbiParameters(exactOutputSingleParams, [
     {
       poolKey: poolKeyTuple(key),
       zeroForOne: dir.zeroForOne,
-      amountOut: p.amountOut,
-      amountInMaximum: p.maxAmountIn,
+      amountOut: amountOut,
+      amountInMaximum: maxAmountIn,
       minHopPriceX36: 0n,
       hookData: '0x',
     },
   ]);
-  const settleAll = encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [dir.currencyIn, p.maxAmountIn]);
+  const settleAll = encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [dir.currencyIn, maxAmountIn]);
   const foreign = recipient !== caller;
   const take = foreign
     ? encodeAbiParameters(
         [{ type: 'address' }, { type: 'address' }, { type: 'uint256' }],
-        [dir.currencyOut, recipient, p.amountOut],
+        [dir.currencyOut, recipient, amountOut],
       )
-    : encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [dir.currencyOut, p.amountOut]);
+    : encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [dir.currencyOut, amountOut]);
   const data = routerCall(
     [Actions.SWAP_EXACT_OUT_SINGLE, Actions.SETTLE_ALL, foreign ? Actions.TAKE : Actions.TAKE_ALL],
     [swap, settleAll, take],
-    p.deadline,
+    s.deadline,
   );
   return {
     kind: 'swapExactOutputSingle',
-    chainId: p.deployment.chainId,
+    chainId: s.deployment.chainId,
     from: caller,
-    to: p.deployment.universalRouter,
+    to: s.deployment.universalRouter,
     data,
     value: 0n,
-    summary: `buy exactly ${p.amountOut} of ${dir.currencyOut} for <= ${p.maxAmountIn} of ${dir.currencyIn} to ${recipient}`,
+    summary: `buy exactly ${amountOut} of ${dir.currencyOut} for <= ${maxAmountIn} of ${dir.currencyIn} to ${recipient}`,
     risk: foreign ? 'HIGH' : 'LOW',
     warnings,
   };
