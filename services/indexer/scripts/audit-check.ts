@@ -7,14 +7,16 @@
  * Why the OWNER role: audit_log is readable by no application role (0013) and that stays so: no API route, no grant to
  * api_reader. Whoever runs this holds the owner credentials, in the environment only. The session is READ ONLY.
  * The connection string and the password are NEVER printed: errors show only an error name and a SQLSTATE.
+ * TLS: LIQSENTRY_DB_TLS=verify for a hosted database (src/db/tls.ts); the default is off (local Postgres).
  *
  * stdout: one JSON line. Exit codes: 0 no new rows | 1 new rows (review them) | 2 usage / configuration (a confirmed id
  * above the newest id counts: wrong database or wrong mark, never "clean") | 3 database error.
  * This is detection, not prevention: the migration 0014/0013 triggers write the rows, this script is what reads them.
  */
 import { Client } from 'pg';
+import { UsageError } from '../src/bin/usage-error.ts';
+import { resolveDbSsl } from '../src/db/tls.ts';
 
-class UsageError extends Error {}
 const SHOWN = 5;
 const out = (o: Record<string, unknown>) => process.stdout.write(`${JSON.stringify(o)}\n`);
 
@@ -38,7 +40,8 @@ function ownerUrl(env: Record<string, string | undefined>): string {
 async function main(argv: string[]): Promise<number> {
   const confirmed = parseConfirmedId(argv);
   const url = ownerUrl(process.env);
-  const db = new Client({ connectionString: url, application_name: 'liqsentry-audit-check', connectionTimeoutMillis: 10_000, statement_timeout: 15_000 });
+  const ssl = resolveDbSsl(process.env, 'LIQSENTRY_OWNER_DATABASE_URL', url); // LIQSENTRY_DB_TLS: off (default) | verify
+  const db = new Client({ connectionString: url, ssl, application_name: 'liqsentry-audit-check', connectionTimeoutMillis: 10_000, statement_timeout: 15_000 });
   db.on('error', () => undefined);
   await db.connect();
   try {
