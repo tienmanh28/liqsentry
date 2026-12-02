@@ -1,11 +1,13 @@
 /**
  * The HTTP shell around handleApi: node:http only. GET only (anything else is 405 with Allow), URL and header size limits (414 / 431),
- * a header/request timeout, a per-client token bucket (429 + Retry-After; the client is the TCP peer, never X-Forwarded-For),
+ * a header/request timeout, a per-client token bucket (429 + Retry-After; the client is the TCP peer, or with trustedProxyHops = N > 0
+ * the N-th X-Forwarded-For entry from the right, see client-ip.ts; never the client-written left part),
  * CORS for ONE configured origin, fixed security headers and JSON bodies for every outcome, including the ones node answers itself.
  * Stateless: nothing is kept between requests except the rate-limit buckets.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { clientKey } from './client-ip.ts';
 import { ApiError, errorBody, httpStatus } from './errors.ts';
 import { bareMeta } from './meta.ts';
 import type { TokenBuckets } from './ratelimit.ts';
@@ -17,6 +19,8 @@ export type ServerOptions = {
   limiter: TokenBuckets;
   /** the one browser origin allowed to read the API (CORS) */
   allowOrigin: string;
+  /** reverse proxies in front of the API that append to X-Forwarded-For (LIQSENTRY_TRUSTED_PROXY_HOPS); 0 / absent = the TCP peer */
+  trustedProxyHops?: number;
   maxHeaderBytes?: number;
   headerTimeoutMs?: number;
   requestTimeoutMs?: number;
@@ -70,7 +74,7 @@ async function serve(o: ServerOptions, req: IncomingMessage, res: ServerResponse
     const url = req.url ?? '';
     if (req.method !== 'GET') return answer(reject('METHOD_NOT_ALLOWED', 'only GET is supported'), { Allow: 'GET' });
     if (url.length > MAX_URL_CHARS) return answer(reject('URI_TOO_LONG', 'the URL is too long'));
-    const taken = o.limiter.take(req.socket.remoteAddress ?? 'unknown');
+    const taken = o.limiter.take(clientKey(req.socket.remoteAddress, req.headers['x-forwarded-for'], o.trustedProxyHops ?? 0));
     if (!taken.ok) return answer(reject('RATE_LIMITED', 'too many requests, slow down', undefined, taken.retryAfterSec));
     const cut = url.indexOf('?');
     const r = await o.handle(cut < 0 ? url : url.slice(0, cut), cut < 0 ? '' : url.slice(cut + 1), requestId);

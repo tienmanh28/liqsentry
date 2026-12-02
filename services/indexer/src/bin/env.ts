@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { Client } from 'pg';
 import { parseManifest, type IndexerConfig } from '../ingest/config.ts';
 import { RpcClient } from '../ingest/rpc.ts';
+import { MAX_TRUSTED_PROXY_HOPS } from '../api/client-ip.ts';
 
 export class UsageError extends Error {}
 type Env = Record<string, string | undefined>;
@@ -31,6 +32,9 @@ export function resolveApiOrigin(env: Env): string {
   if (!/^https?:\/\/[A-Za-z0-9.[\]:-]+$/.test(origin)) throw new UsageError(`LIQSENTRY_API_ORIGIN: an origin like ${DEFAULT_API_ORIGIN} expected`);
   return origin;
 }
+
+/** LIQSENTRY_TRUSTED_PROXY_HOPS (P7-1): how many reverse proxies in front of the read API append to X-Forwarded-For. Default 0 = the TCP peer. */
+export const resolveTrustedProxyHops = (env: Env): number => intEnv(env, 'LIQSENTRY_TRUSTED_PROXY_HOPS', 0, 0, MAX_TRUSTED_PROXY_HOPS) as number;
 
 export type Tools = { cfg: IndexerConfig; rpc: RpcClient; db: Client };
 export async function openTools(env: Env = process.env, signal?: AbortSignal): Promise<Tools> {
