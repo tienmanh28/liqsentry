@@ -7,6 +7,7 @@ import { decodeCursor, encodeCursor, scopeDigest } from '../cursor.ts';
 import { ApiError } from '../errors.ts';
 import type { Row, Snapshot } from '../db.ts';
 import type { Parsed } from '../validate.ts';
+import { nsScope, type NsScope } from './ns.ts';
 
 export type RouterConfig = { windowW: number; confirmations: bigint; onInternal?: (e: unknown) => void };
 export type Page = { limit: number; nextCursor: string | null };
@@ -22,6 +23,9 @@ export class Params {
     return `$${this.values.length}${cast}`;
   }
 }
+
+/** the namespace this request serves, for one statement's parameter list: every view a route reads goes through it (ns.ts) */
+export const served = (s: Snapshot, p: Params): NsScope => nsScope(s.row.ns, p);
 
 export const str = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
 export const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
@@ -75,7 +79,8 @@ export async function keyset(c: Ctx, o: KeysetOpts): Promise<{ rows: Row[]; page
  * worker alive, the contract that would emit the event tracked); otherwise the answer is the retryable INDEX_INCOMPLETE.
  */
 export async function missing(s: Snapshot, role: string, what: string): Promise<never> {
-  const tracked = (await s.q('SELECT 1 FROM indexer.v_indexed_contracts WHERE role = $1 LIMIT 1', [role])).length > 0;
+  const p = new Params();
+  const tracked = (await s.q(`SELECT 1 FROM ${served(s, p).rel('v_indexed_contracts')} c WHERE c.role = ${p.add(role)} LIMIT 1`, p.values)).length > 0;
   if (s.cls.lagBlocks === '0' && !s.cls.stale && tracked) throw new ApiError('NOT_FOUND', `${what} not found`);
   throw new ApiError('INDEX_INCOMPLETE', `${what} is not in the index (yet): the index is not complete up to the chain head`);
 }
