@@ -179,6 +179,39 @@ test('a migration file changed after it was applied, and a missing database role
   }
 });
 
+test('a non-superuser owner that cannot CREATE ROLE: migration fails with SQLSTATE 42501, exit 3, ONE static hint line, JSON last, no secret or server message', async () => {
+  const db = await fresh();
+  const role = `lsq_nosu_${db.name.slice(4)}`;
+  const password = 'nosu-pw-marker-zzz';
+  try {
+    await admin.query(`CREATE ROLE ${role} LOGIN PASSWORD '${password}' NOSUPERUSER NOCREATEROLE NOCREATEDB`);
+    await admin.query(`ALTER DATABASE ${db.name} OWNER TO ${role}`);
+    const url = `postgres://${role}:${password}@${String(pg.config.host)}:${String(pg.config.port)}/${db.name}`;
+    const r = await run([], { [ENV]: url });
+    assert.equal(r.code, 3, dump(r));
+    assert.equal(r.json['code'], '42501', dump(r));
+    const hints = r.stdout.split('\n').filter((l) => l.startsWith('hint: '));
+    assert.equal(hints.length, 1, dump(r));
+    assert.match(hints[0] as string, /^hint: SQLSTATE 42501 .*"Hosted Postgres bootstrap \(verified on Neon, 02\/12\/2026\)"\.$/);
+    assert.ok(r.stdout.trim().split('\n').at(-1)?.startsWith('{'), 'the JSON line is not last');
+    assert.deepEqual(Object.keys(r.json).sort(), ['code', 'error', 'ok']);
+    noSecrets(r, password, String(pg.config.password), String(pg.config.host + ':' + pg.config.port));
+    assert.ok(!/permission denied/i.test(r.stdout + r.stderr), 'the server message reached the output');
+    // an ordinary run (a superuser owner) never prints the hint
+    const db2 = await fresh();
+    try {
+      const ok = await run([], { [ENV]: ownerUrl(db2) });
+      assert.equal(ok.code, 0, dump(ok));
+      assert.ok(!ok.stdout.includes('hint: '));
+    } finally {
+      await db2.drop();
+    }
+  } finally {
+    await db.drop();
+    await admin.query(`DROP ROLE IF EXISTS ${role}`);
+  }
+});
+
 test('usage errors exit 2 without touching a database: missing env, non-postgres URL, unknown argument, bad LIQSENTRY_DB_TLS, ssl option in the URL', async () => {
   const url = 'postgres://nobody:secret-marker-qqq@127.0.0.1:1/none';
   const cases: [string[], Record<string, string>][] = [

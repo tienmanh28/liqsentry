@@ -17,7 +17,7 @@
  *
  * Exit codes: 0 every check passed | 1 at least one check failed | 2 usage / configuration | 3 database or migration error.
  * stdout: the lines above, then ONE JSON line (last). The connection string, host and password are never printed:
- * unexpected errors show an error name and a SQLSTATE only.
+ * unexpected errors show an error name and a SQLSTATE only; SQLSTATE 42501 adds one static hint line before the JSON (README: Hosted Postgres bootstrap).
  *
  * Limit (not a check): the owner role, and any superuser, can switch every trigger off. These checks read what is in the
  * catalog NOW; they do not prove it stays so (audit-check.ts and the owner's discipline do that part).
@@ -26,7 +26,8 @@ import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Client } from 'pg';
 import { UsageError } from '../src/bin/usage-error.ts';
-import { applyMigrations, MigrationError } from '../src/db/migrate.ts';
+import { applyMigrations } from '../src/db/migrate.ts';
+import { describeFatal } from '../src/db/smoke-error.ts';
 import { resolveDbSsl } from '../src/db/tls.ts';
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../db/migrations', import.meta.url));
@@ -288,16 +289,9 @@ async function main(argv: string[]): Promise<number> {
 }
 
 main(process.argv.slice(2)).then((code) => process.exit(code), (e: unknown) => {
-  if (e instanceof UsageError) {
-    out({ ok: false, error: 'usage', message: e.message });
-    process.exit(2);
-  }
-  // a MigrationError names a version or a checksum rule, never the connection; anything else: name and SQLSTATE only
-  if (e instanceof MigrationError) {
-    out({ ok: false, error: 'MigrationError', message: e.message });
-    process.exit(3);
-  }
-  const err = e as { name?: string; code?: string };
-  out({ ok: false, error: err.name ?? 'Error', ...(err.code === undefined ? {} : { code: err.code }) });
-  process.exit(3);
+  // see src/db/smoke-error.ts: usage / migration messages are ours; anything else is an error name and a SQLSTATE only; 42501 adds one static hint line
+  const f = describeFatal(e);
+  if (f.hint !== undefined) line(f.hint);
+  out(f.json);
+  process.exit(f.exit);
 });
