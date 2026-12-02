@@ -266,6 +266,16 @@ contract ChainlinkOracleAdapterTest is TGAssert {
         tgEq(x.expectedDecimals(), 8, "control: well-formed raw 32-byte uint8 accepted");
     }
 
+    /// p7-16 (kills mutant M34): decimals() REVERTS with exactly one well-formed word (8). Size and
+    /// value look valid; only the call's success flag says the read failed.
+    function test_constructor_decimalsRevertsWithWellFormedWord_rejected() public {
+        MockAggregatorV3 f = new MockAggregatorV3(8);
+        f.setDecimalsRevertRaw(abi.encode(uint256(8)));
+        _expectDeploy(
+            address(f), 8, MAX_AGE, WETH, USDC, _decFailed(), "decimals() reverts with 32-byte 8"
+        );
+    }
+
     function test_constructor_badTokens_rejected() public {
         bytes memory e = abi.encodeWithSelector(Adapter.InvalidOracleConfig.selector);
         _expectDeploy(address(feed), 8, MAX_AGE, address(0), USDC, e, "base = 0");
@@ -351,6 +361,16 @@ contract ChainlinkOracleAdapterTest is TGAssert {
         _expect(_readFailed(), "latestRoundData reverts");
     }
 
+    /// p7-16 (kills mutant M14): latestRoundData() REVERTS with exactly 160 bytes of a fresh,
+    /// positive, in-range round. Only the call's success flag tells it from a good read.
+    function test_latestRoundData_revertsWithWellFormedRound_failsClosedTyped() public {
+        feed.setRoundRevertRaw(abi.encode(uint256(5), int256(300000000000), T, T, uint256(5)));
+        _expect(_readFailed(), "latestRoundData reverts with a well-formed 160-byte round");
+        feed.setRoundRaw(abi.encode(uint256(5), int256(300000000000), T, T, uint256(5)));
+        (uint256 p,) = _read();
+        tgEq(p, 3000e18, "control: the same 160 bytes RETURNED are accepted");
+    }
+
     function test_latestRoundData_malformedLength_failsClosedTyped() public {
         uint256[6] memory lens = [uint256(0), 32, 128, 159, 161, 192];
         for (uint256 i; i < lens.length; ++i) {
@@ -415,6 +435,8 @@ contract ChainlinkOracleAdapterTest is TGAssert {
         _expect(_decFailed(), "decimals() reverts on read");
         feed.setDecimalsRaw(abi.encode(uint256(300)));
         _expect(_decFailed(), "decimals() > uint8 on read");
+        feed.setDecimalsRevertRaw(abi.encode(uint256(8))); // p7-16, kills M34 on the read path
+        _expect(_decFailed(), "decimals() reverts with a well-formed 32-byte 8 on read");
         feed.setDecimals(8);
         (uint256 p,) = _read();
         tgEq(p, 3000e18, "control: decimals back to 8");
