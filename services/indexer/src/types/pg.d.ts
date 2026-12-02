@@ -22,6 +22,7 @@ declare module 'pg' {
     query_timeout?: number;
     idle_in_transaction_session_timeout?: number;
     application_name?: string;
+    ssl?: false | { rejectUnauthorized?: boolean; minVersion?: string };
   }
   export interface PoolConfig extends ClientConfig {
     max?: number;
