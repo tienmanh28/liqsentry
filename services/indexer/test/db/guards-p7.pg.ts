@@ -246,6 +246,16 @@ test('head_regressed: any chain other than 31337 is refused (mainnet 1 too); on 
   }
 });
 
+test('head_regressed for a namespace that does not exist is refused fail-closed with LQ007 (unknown chain), before the foreign key', async () => {
+  const { db, ns, w } = await world();
+  try {
+    assert.equal(await sqlState(fakeReorg(w, ns + 1000, 1, 130, 10, 100, 3, 'head_regressed')), 'LQ007');
+    assert.equal(await sqlState(fakeReorg(w, ns + 1000, 1, 130, 10, 100, 3, 'reorg')), '23503', 'any other reason meets the foreign key');
+  } finally {
+    await db.drop();
+  }
+});
+
 test('LQ007 catalog: the BEFORE INSERT trigger on reorg_log exists, its function pins search_path and is not a SECURITY DEFINER, PUBLIC cannot execute it', async () => {
   const db = await createDb(pg, admin);
   try {
