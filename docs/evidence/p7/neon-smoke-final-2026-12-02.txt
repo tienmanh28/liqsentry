@@ -1,0 +1,25 @@
+EVIDENCE: neon-smoke, run 2 of 2 (--check-only after the bootstrap was closed), 02/12/2026
+Context: same Neon database (PostgreSQL 17.12) and the same non-superuser owner role as run 1. Bootstrap step 4
+(REVOKE CREATE ON SCHEMA indexer FROM PUBLIC) had been executed; no migration was applied by this run.
+Result: 14 of 14 checks PASS, exit 0 (the last JSON line says "failed":0).
+The file below is the unchanged script output; it holds no host name, connection URL or credential by design (checked with grep before copying).
+
+----- raw output of scripts/neon-smoke.ts, unchanged -----
+version: PostgreSQL 17.12 (82f091e) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit
+session role is a superuser: no (a superuser or the owner role can switch any trigger off; these checks read the catalog as it is now)
+migrations: not applied (--check-only)
+PASS C01 server is PostgreSQL 17 or newer
+PASS C02 schema_migrations holds exactly the migration files (0001..0015 or later, no gap)
+PASS C03 roles indexer_writer, api_reader, indexer_definer exist and are plain (no superuser, createrole, createdb, bypassrls, replication)
+PASS C04 indexer_definer cannot log in and is a member of no other role
+PASS C05 the SECURITY DEFINER functions of schema indexer are exactly the expected five
+PASS C06 every SECURITY DEFINER function is owned by indexer_definer, which is not a superuser
+PASS C07 every function of schema indexer pins search_path = pg_catalog, indexer, pg_temp
+PASS C08 EXECUTE is revoked from PUBLIC on the SECURITY DEFINER functions and on reorg_backed, guard_reorg_reason_chain, salt_to_token_id
+PASS C09 EXECUTE on the SECURITY DEFINER functions is held only by the intended roles (the owner role through ownership)
+PASS C10 every LQ001/LQ002 guard, TRUNCATE guard, 0013 audit trigger, 0014 reorg_log audit and 0015 chain guard exists, is enabled and has the right timing
+PASS C11 api_reader: SELECT on exactly the 18 designated views, nothing else (no table, no write, no sequence, no CREATE, no membership)
+PASS C12 indexer_writer: no DELETE/TRUNCATE/TRIGGER/REFERENCES anywhere, nothing on audit_log, no CREATE, no membership
+PASS C13 audit_log: only indexer_definer holds a privilege (table-level INSERT), no column-level grant to anyone, kind accepts reorg_unexplained
+PASS C14 the designated views are security_barrier views
+{"checked":"neon-smoke","version":"PostgreSQL 17.12 (82f091e) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit","sessionIsSuperuser":false,"checkOnly":true,"applied":[],"checks":14,"failed":0,"failures":[]}

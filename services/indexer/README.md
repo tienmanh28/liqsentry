@@ -352,7 +352,7 @@ Why each step:
 3. Needed for (b). It is granted to `PUBLIC`, because the migration's own `REVOKE` from `indexer_definer` does not remove what `PUBLIC` holds, so `indexer_definer` inherits `CREATE` through `PUBLIC`.
 4. Between steps 3 and 4 every role may create objects in the schema. `neon-smoke` shows this: the run that applied the migrations with the window still open ended 12/14, with `C11` and `C12` FAIL
    ("api_reader / indexer_writer may CREATE in schema indexer"). That is the checks doing their job; it is not an error of the migrations.
-5. After the `REVOKE`, `neon-smoke --check-only` was 14/14 PASS, exit 0.
+5. After the `REVOKE`, `neon-smoke --check-only` was 14/14 PASS, exit 0. The unchanged outputs of both runs are in `docs/evidence/p7/` (`neon-smoke-apply-2026-12-02.txt`: 12/14 with the window open; `neon-smoke-final-2026-12-02.txt`: 14/14).
 
 Warnings:
 - **Step 3 only on a database of its own that has no application users yet.** While `CREATE` is open to `PUBLIC`, any role that can log in could create objects in schema `indexer` (for example a function that shadows
