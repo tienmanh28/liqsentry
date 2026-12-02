@@ -5,13 +5,15 @@
  *        namespace's sync_state row was written by the same transaction and sits on the row's ancestor with
  *        dataset_revision = revision_after (only cas_checkpoint can write those columns), and the old tip lies
  *        exactly depth blocks above the ancestor. The worker's own rewind (reorg and head_regressed) leaves none.
+ *  LQ007 reorg_log.reason = 'head_regressed' (Anvil evm_revert) only in a namespace of chain 31337: Sepolia (11155111)
+ *        or any other chain is refused for every role, and store.rewind rolls back as a whole.
  */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Client } from 'pg';
 import { connect, startPg, type PgServer } from '../helpers/pg-harness.ts';
 import { createDb, sqlState, type TestDb } from '../helpers/db-fixture.ts';
-import { addBlock, addNamespace, h32 } from '../helpers/fixtures.ts';
+import { addBlock, addNamespace, h32, manifestDigestOf } from '../helpers/fixtures.ts';
 import { batchOf, bh, cfg, digests, swapIn } from '../helpers/synthetic.ts';
 import { openNamespace, rewind, writeBatch } from '../../src/ingest/store.ts';
 
@@ -177,6 +179,85 @@ test('R-01 catalog: the new functions are owned by indexer_definer (not a superu
     ]);
     const w = await db.asRole('indexer_writer');
     assert.equal(await sqlState(w.query("SELECT indexer.reorg_backed(1, 1, 1, $1, $1, 1)", [h32(1)])), '42501', 'the writer cannot call the helper');
+  } finally {
+    await db.drop();
+  }
+});
+
+/** a namespace of another chain (Sepolia by default) with canonical chain 10..13 and the writer's checkpoint at 13 rev 0 */
+async function chainWorld(chain: number): Promise<{ db: TestDb; ns: number; w: Client }> {
+  const db = await createDb(pg, admin);
+  const ns = Number((await db.owner.query<{ id: string }>(
+    "INSERT INTO indexer.namespaces (chain_id, deployment_block, deployment_block_hash, manifest_digest, status) VALUES ($1, 1, $2, $3, 'active') RETURNING id",
+    [chain, h32(1), manifestDigestOf(0)])).rows[0]?.id);
+  for (let h = 10; h <= 13; h++) await addBlock(db.owner, ns, { hash: h * 10, height: h, parent: (h - 1) * 10 });
+  const w = await db.asRole('indexer_writer');
+  await w.query('INSERT INTO indexer.sync_state (ns) VALUES ($1)', [ns]);
+  assert.equal((await w.query<{ ok: boolean }>('SELECT indexer.cas_checkpoint($1, NULL, 0, 13, $2, 0) AS ok', [ns, h32(130)])).rows[0]?.ok, true);
+  return { db, ns, w };
+}
+const SEPOLIA = 11155111;
+
+test('head_regressed on Sepolia (11155111): the writer\'s row is refused with LQ007, for the owner too; reason reorg is still accepted', async () => {
+  const { db, ns, w } = await chainWorld(SEPOLIA);
+  try {
+    assert.equal(await sqlState(fakeReorg(w, ns, 1, 130, 10, 100, 3, 'head_regressed')), 'LQ007');
+    assert.equal(await sqlState(fakeReorg(db.owner, ns, 1, 130, 10, 100, 3, 'head_regressed')), 'LQ007', 'owner too');
+    assert.equal(await sqlState(fakeReorg(w, ns, 1, 130, 10, 100, 3, 'reorg')), null, 'a real reorg can happen on any chain');
+    const rows = (await db.owner.query('SELECT revision_after::int AS rev, reason FROM indexer.reorg_log WHERE ns = $1', [ns])).rows;
+    assert.deepEqual(rows, [{ rev: 1, reason: 'reorg' }]);
+  } finally {
+    await db.drop();
+  }
+});
+
+test('head_regressed on Sepolia through the worker\'s own store.rewind: LQ007 and the WHOLE rewind rolls back (flags, checkpoint, revision)', async () => {
+  const { db, ns, w } = await chainWorld(SEPOLIA);
+  try {
+    await assert.rejects(
+      rewind(w, ns, { ancestor: { height: 10n, hash: h32(100) }, oldHeight: 13n, expectHash: h32(130), expectRevision: 0n, newHash: null, reason: 'head_regressed' }),
+      (e: { code?: string }) => e.code === 'LQ007',
+    );
+    assert.deepEqual(await canonicalOf(db, ns), [{ h: 10, c: true }, { h: 11, c: true }, { h: 12, c: true }, { h: 13, c: true }]);
+    const s = (await db.owner.query('SELECT indexed_height::int AS h, dataset_revision::int AS r FROM indexer.sync_state WHERE ns = $1', [ns])).rows[0];
+    assert.deepEqual(s, { h: 13, r: 0 });
+    assert.equal((await db.owner.query('SELECT count(*)::int AS n FROM indexer.reorg_log')).rows[0]?.['n'], 0);
+    assert.deepEqual(await audit(db), []);
+  } finally {
+    await db.drop();
+  }
+});
+
+test('head_regressed: any chain other than 31337 is refused (mainnet 1 too); on 31337 the writer and store.rewind still write it, backed and unaudited', async () => {
+  const other = await chainWorld(1);
+  try {
+    assert.equal(await sqlState(fakeReorg(other.w, other.ns, 1, 130, 10, 100, 3, 'head_regressed')), 'LQ007');
+  } finally {
+    await other.db.drop();
+  }
+  const { db, ns, w } = await chainWorld(31337);
+  try {
+    await rewind(w, ns, { ancestor: { height: 10n, hash: h32(100) }, oldHeight: 13n, expectHash: h32(130), expectRevision: 0n, newHash: null, reason: 'head_regressed' });
+    const rows = (await db.owner.query('SELECT revision_after::int AS rev, reason FROM indexer.reorg_log WHERE ns = $1', [ns])).rows;
+    assert.deepEqual(rows, [{ rev: 1, reason: 'head_regressed' }]);
+    assert.deepEqual(await audit(db), []);
+  } finally {
+    await db.drop();
+  }
+});
+
+test('LQ007 catalog: the BEFORE INSERT trigger on reorg_log exists, its function pins search_path and is not a SECURITY DEFINER, PUBLIC cannot execute it', async () => {
+  const db = await createDb(pg, admin);
+  try {
+    const t = (await db.owner.query<{ tg: string; fn: string; cfg: string[] | null; definer: boolean; pub: boolean; enabled: string }>(
+      `SELECT g.tgname AS tg, p.proname AS fn, p.proconfig AS cfg, p.prosecdef AS definer, g.tgenabled AS enabled,
+              has_function_privilege('public', p.oid, 'EXECUTE') AS pub
+         FROM pg_trigger g JOIN pg_proc p ON p.oid = g.tgfoid
+        WHERE g.tgrelid = 'indexer.reorg_log'::regclass AND NOT g.tgisinternal AND g.tgname IN ('reorg_log_reason_chain', 'reorg_log_backed_audit') ORDER BY 1`)).rows;
+    assert.deepEqual(t, [
+      { tg: 'reorg_log_backed_audit', fn: 'audit_reorg_log', cfg: ['search_path=pg_catalog, indexer, pg_temp'], definer: true, pub: false, enabled: 'O' },
+      { tg: 'reorg_log_reason_chain', fn: 'guard_reorg_reason_chain', cfg: ['search_path=pg_catalog, indexer, pg_temp'], definer: false, pub: false, enabled: 'O' },
+    ]);
   } finally {
     await db.drop();
   }
