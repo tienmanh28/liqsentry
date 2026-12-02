@@ -1,7 +1,7 @@
 /** /v1/activity, /v1/tx/:txHash, /v1/sync and /v1/health. */
 import { ApiError } from '../errors.ts';
 import type { Row } from '../db.ts';
-import { KEY, Params, keyset, missing, placeOf, str, type Ctx, type Reply } from './common.ts';
+import { KEY, Params, keyset, missing, placeOf, served, str, type Ctx, type Reply } from './common.ts';
 
 const ACTIVITY_COLS = `${KEY}, x.kind, x.pool_id, x.event_sender, x.locker, x.token_id::text AS token_id, x.from_addr, x.to_addr,
   x.amount0::text AS amount0, x.amount1::text AS amount1, x.liquidity_delta::text AS liquidity_delta, x.tx_from`;
@@ -34,7 +34,8 @@ export async function activity(c: Ctx): Promise<Reply> {
     const a = p.add(address, '::text');
     where.push(`(${(role === undefined ? ROLES : [role]).map((k) => ROLE_SQL[k].replaceAll('ADDR', a)).join(' OR ')})`);
   }
-  const { rows, page } = await keyset(c, { route: 'activity', filters: { address, role }, p, where, select: ACTIVITY_COLS, from: 'indexer.v_activity x' });
+  // the served namespace only (ns.ts, FB4-N1): v_activity holds the events of every active chain
+  const { rows, page } = await keyset(c, { route: 'activity', filters: { address, role }, p, where, select: ACTIVITY_COLS, from: `${served(c.s, p).rel('v_activity')} x` });
   const data = rows.map((r) => (address === undefined ? eventItem(r) : { ...eventItem(r), matchRoles: matchRoles(r, address) }));
   return { data, page, methodology: { matchRoles: 'why the row matched the address: eventSender (the contract-visible sender), txFrom (paid for the transaction), owner (side of an NFT transfer), locker (PositionManager mirror)' } };
 }
@@ -45,9 +46,12 @@ export async function txRoute(c: Ctx): Promise<Reply> {
   const { s } = c;
   const hash = c.p['txHash'] as string;
   const upTo = s.requireAsOf().height.toString();
+  // a tx hash can exist on another chain too: events and meta come from the served namespace only (ns.ts, FB4-N1)
+  const ep = new Params();
   const events = await s.q(
-    `SELECT ${ACTIVITY_COLS} FROM indexer.v_activity x WHERE x.tx_hash = $1 AND x.height <= $2::bigint ORDER BY x.height, x.tx_index, x.log_index LIMIT ${TX_EVENT_LIMIT}`, [hash, upTo]);
-  const meta = (await s.q('SELECT from_addr, to_addr FROM indexer.v_tx_meta WHERE tx_hash = $1', [hash]))[0];
+    `SELECT ${ACTIVITY_COLS} FROM ${served(s, ep).rel('v_activity')} x WHERE x.tx_hash = ${ep.add(hash)} AND x.height <= ${ep.add(upTo, '::bigint')} ORDER BY x.height, x.tx_index, x.log_index LIMIT ${TX_EVENT_LIMIT}`, ep.values);
+  const mp = new Params();
+  const meta = (await s.q(`SELECT m.from_addr, m.to_addr FROM ${served(s, mp).rel('v_tx_meta')} m WHERE m.tx_hash = ${mp.add(hash)}`, mp.values))[0];
   if (events.length === 0 && meta === undefined) return missing(s, 'pool_manager', 'the transaction');
   return { data: { txHash: hash, txFrom: str(meta?.['from_addr']), txTo: str(meta?.['to_addr']), events: events.map(eventItem) }, methodology: { events: 'the canonical indexed events of this transaction in log order (oldest first); events of other contracts are not indexed' } };
 }

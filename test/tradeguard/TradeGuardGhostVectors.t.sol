@@ -6,7 +6,15 @@ import {LiqSentryHook} from "../../src/tradeguard/LiqSentryHook.sol";
 import {PriceMath} from "../../src/tradeguard/libraries/PriceMath.sol";
 import {LPFeeLibrary} from "@uniswap/v4-core/src/libraries/LPFeeLibrary.sol";
 import {TickMath} from "@uniswap/v4-core/src/libraries/TickMath.sol";
-import {FullMath} from "@uniswap/v4-core/src/libraries/FullMath.sol";
+import {Hooks} from "@uniswap/v4-core/src/libraries/Hooks.sol";
+import {CustomRevert} from "@uniswap/v4-core/src/libraries/CustomRevert.sol";
+import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
+import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
+import {PositionManager} from "@uniswap/v4-periphery/src/PositionManager.sol";
+import {IPermit2} from "permit2/src/interfaces/IPermit2.sol";
+import {UniversalRouter} from "@uniswap/universal-router/contracts/UniversalRouter.sol";
+import {ERC20} from "solmate/src/tokens/ERC20.sol";
+import {TradeGuardHandler} from "./invariant/TradeGuardHandler.sol";
 import {SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
 import {BeforeSwapDelta} from "@uniswap/v4-core/src/types/BeforeSwapDelta.sol";
 
@@ -34,8 +42,9 @@ interface GhostVm {
 /// (test/tradeguard/reference/ghost_vectors.mjs, `--check` keeps the JSON in sync). Each vector
 /// is checked against:
 ///   1. the REAL hook's beforeSwap (pranked as the PoolManager, slot0 sqrtPriceX96 mocked to S);
-///   2. a COPY of the ghost model of TradeGuardHandler (classify / predict / predictOutside),
-///      so a drift in the ghost's formula or constants is caught here, not only by the invariant.
+///   2. the REAL ghost model: TradeGuardHandler.predict (classify / predictOutside inside it) of a
+///      deployed handler, so a drift in the handler's formula or constants is caught here, not
+///      only by the invariant (R-15: this used to be a copy of that logic).
 /// Only tests: no hook source is touched.
 contract TradeGuardGhostVectorsTest is TradeGuardFixture {
     GhostVm private constant gvm = GhostVm(address(uint160(uint256(keccak256("hevm cheat code")))));
@@ -146,62 +155,88 @@ contract TradeGuardGhostVectorsTest is TradeGuardFixture {
         }
     }
 
-    // ================================================================ 2. copy of the ghost model
-    // Verbatim logic of TradeGuardHandler.classify/predict/predictOutside and FixturePrice
-    // .canonicalPrice18 (18/6 decimals, M = MAX_DEV), with the spot S and O18 as inputs.
+    // ================================================================ 2. the REAL ghost model
+    // R-15 (PRE-P7-A gate 3): part 2 used to check a COPY of the handler's classify / predict /
+    // predictOutside, so a drift in TradeGuardHandler itself went unseen here. It now deploys the
+    // real TradeGuardHandler (the contract the invariant suite runs) and asks ITS `predict` for
+    // every vector: ghost round = (o18, 18 decimals, updatedAt = now), slot0 sqrtPriceX96 mocked
+    // to S exactly as in part 1. Env fields that `predict` never reads (router, Permit2, PosM,
+    // tokens, actors) are zero: the handler's actions are not called.
 
-    uint256 private constant G_Q192 = 1 << 192;
-    uint256 private constant G_SCALE = 1e30;
-    uint256 private constant G_P_MAX = type(uint192).max;
-
-    function _ghostPrice(bool wethIs0, uint160 sp) private pure returns (uint256) {
-        uint256 s2 = uint256(sp) * uint256(sp);
-        return wethIs0 ? FullMath.mulDiv(s2, G_SCALE, G_Q192) : FullMath.mulDiv(G_Q192, G_SCALE, s2);
+    function _handler(Vec memory v) private returns (TradeGuardHandler h) {
+        Market memory m = hooked(v.wethIs0);
+        TradeGuardHandler.Env memory env = TradeGuardHandler.Env({
+            manager: IPoolManager(address(manager)),
+            router: UniversalRouter(payable(address(0))),
+            permit2: IPermit2(address(0)),
+            posm: PositionManager(payable(address(0))),
+            hook: hookFor(v.wethIs0),
+            oracle: oracleFor(v.wethIs0),
+            updater: address(0),
+            key: m.key,
+            wethIs0: v.wethIs0,
+            weth: ERC20(address(0)),
+            usdc: ERC20(address(0)),
+            trader: address(0),
+            lp: address(0),
+            lpId: 0,
+            maxAge: MAX_AGE,
+            maxDev: MAX_DEV
+        });
+        h = new TradeGuardHandler(env, int256(v.o18), ORACLE_DECIMALS, block.timestamp);
     }
 
-    function _ghostClassify(bool wethIs0, uint160 sp)
-        private
-        pure
-        returns (uint8 side, uint256 p18)
-    {
-        if (sp > type(uint128).max) return (wethIs0 ? 2 : 0, 0);
-        p18 = _ghostPrice(wethIs0, sp);
-        if (p18 == 0) return (0, 0);
-        if (p18 > G_P_MAX) return (2, 0);
-        return (1, p18);
-    }
-
-    /// (kind, fee, p18 payload) as the ghost predicts them.
-    function _ghost(bool wethIs0, uint160 sp, uint256 o, bool wethIn)
-        private
-        pure
-        returns (bytes32 kind, uint24 fee, uint256 p)
-    {
-        (uint8 side, uint256 p18) = _ghostClassify(wethIs0, sp);
-        if (side != 1) {
-            bool certain = side == 2
-                ? (!wethIs0 || o < (uint256(1) << 64) * G_SCALE)
-                : (wethIs0 || o * (uint256(1) << 64) > G_SCALE);
-            if (!certain) return (UNCERTAIN, 0, 0);
-            if (wethIn == (side == 2)) return (ALLOW, 1000, 0);
-            return (WORSENING, 0, side == 2 ? type(uint256).max : 0);
+    /// (kind, fee, p18 payload) decoded from the real handler's predict(wethIn).
+    function _ghost(Vec memory v) private returns (bytes32 kind, uint24 fee, uint256 p) {
+        TradeGuardHandler h = _handler(v);
+        gvm.mockCall(
+            address(manager),
+            abi.encodeWithSelector(bytes4(keccak256("extsload(bytes32)"))),
+            abi.encode(bytes32(uint256(v.s)))
+        );
+        bytes memory rev;
+        (rev, fee) = h.predict(v.wethIn);
+        gvm.clearMockedCalls();
+        if (rev.length == 0) return (ALLOW, fee, 0);
+        check(bytes4(rev) == CustomRevert.WrappedError.selector, string.concat(v.label, ": wrap"));
+        (address target, bytes4 sel, bytes memory inner, bytes memory extra) =
+            abi.decode(_args(rev), (address, bytes4, bytes, bytes));
+        check(target == address(hookFor(v.wethIs0)), string.concat(v.label, ": wrap target"));
+        check(sel == IHooks.beforeSwap.selector, string.concat(v.label, ": wrap selector"));
+        check(
+            keccak256(extra) == keccak256(abi.encodePacked(Hooks.HookCallFailed.selector)),
+            string.concat(v.label, ": wrap HookCallFailed")
+        );
+        if (bytes4(inner) == LiqSentryHook.WorseningSwapBlocked.selector) {
+            uint256 o;
+            (p, o) = abi.decode(_args(inner), (uint256, uint256));
+            eq(o, v.o18, string.concat(v.label, ": ghost o18 payload"));
+            return (WORSENING, fee, p);
         }
-        uint256 delta = p18 > o ? p18 - o : o - p18;
-        bool within = delta * 10_000 <= MAX_DEV * o;
-        bool improving = wethIn ? p18 > o : p18 < o;
-        if (!within && !improving) return (WORSENING, 0, p18);
-        if (improving) return (ALLOW, 1000, p18);
-        fee = delta * 10_000 <= 50 * o ? 1000 : (delta * 10_000 <= 200 * o ? 3000 : 6000);
-        return (ALLOW, fee, p18);
+        check(
+            keccak256(inner)
+                == keccak256(
+                    abi.encodeWithSelector(PriceMath.PriceDomainUnsupported.selector, v.s)
+                ),
+            string.concat(v.label, ": ghost PriceDomainUnsupported(S) payload")
+        );
+        return (UNCERTAIN, fee, 0);
     }
 
-    function test_A01_ghostModelCopy_matchesIndependentBigIntVectors() public view {
+    function _args(bytes memory r) private pure returns (bytes memory out) {
+        out = new bytes(r.length - 4);
+        for (uint256 i; i < out.length; ++i) {
+            out[i] = r[i + 4];
+        }
+    }
+
+    function test_A01_realHandlerGhostModel_matchesIndependentBigIntVectors() public {
         string memory json = gvm.readFile(FIXTURE);
         uint256 n = _count(json);
         eq(n, 240, "fixture vector count");
         for (uint256 i; i < n; ++i) {
             Vec memory v = _load(json, i);
-            (bytes32 kind, uint24 fee, uint256 p) = _ghost(v.wethIs0, v.s, v.o18, v.wethIn);
+            (bytes32 kind, uint24 fee, uint256 p) = _ghost(v);
             check(kind == v.kind, string.concat(v.label, ": ghost kind"));
             eq(fee, v.fee, string.concat(v.label, ": ghost fee"));
             if (kind == WORSENING) eq(p, v.p18, string.concat(v.label, ": ghost p18 payload"));

@@ -236,3 +236,36 @@ test('R-05: an allowedHookedPools entry changed in place before validation -> th
   });
   assert.equal(decodePlan(r.plan.data).swap.poolKey.hooks, HOOK);
 });
+
+// FB-4 / R2-02 (Review R2, mutant M6): copyHooked keeps the own-property rule of hookedPoolOptions. A call WITHOUT
+// allowedHookedPools gets `{}` from hookedPoolOptions; `'allowedHookedPools' in {}` is true once Object.prototype is
+// polluted, so an `in` check (M6) would copy the polluted list into an own allowlist and accept an un-allowlisted hook.
+// Pollute in try, delete in finally, check it is absent before and after (same pattern as R-16).
+const PREPARE = [
+  ['prepareExactInputSwap', (client: unknown, poolKey: PoolKey, extra: object = {}) =>
+    prepareExactInputSwap({ client: client as never, deployment, quoter, poolKey, tokenIn: A, caller: C, slippageBps: 50n, ttlSeconds: 60n, amountIn: 1000n, ...extra })],
+  ['prepareExactOutputSwap', (client: unknown, poolKey: PoolKey, extra: object = {}) =>
+    prepareExactOutputSwap({ client: client as never, deployment, quoter, poolKey, tokenIn: A, caller: C, slippageBps: 50n, ttlSeconds: 60n, amountOut: 1000n, ...extra })],
+] as const;
+
+for (const [name, run] of PREPARE) {
+  test(`R2-02 ${name}: Object.prototype.allowedHookedPools does not allowlist a hooked pool the caller did not allow`, async () => {
+    const hooked: PoolKey = { currency0: key.currency0, currency1: key.currency1, fee: 0x800000, tickSpacing: 60, hooks: HOOK };
+    // control: the same key with an OWN allowlist entry is built (so the rejection below is the allowlist, nothing else)
+    const own = await run(stubClient(990n), hooked, { allowedHookedPools: [{ ...hooked }] });
+    assert.equal(decodePlan(own.plan.data).swap.poolKey.hooks, HOOK);
+    const proto = Object.prototype as Record<string, unknown>;
+    assert.equal(Object.hasOwn(proto, 'allowedHookedPools'), false, 'test starts unpolluted');
+    proto['allowedHookedPools'] = [{ ...hooked }];
+    const seen = { quotes: 0 };
+    try {
+      assert.deepEqual(({} as Record<string, unknown>)['allowedHookedPools'], [hooked], 'pollution is active');
+      await assert.rejects(run(stubClient(990n, () => seen.quotes++), hooked), (e: unknown) =>
+        e instanceof Error && (e as { code?: string }).code === 'UNSUPPORTED_OPERATION');
+      assert.equal(seen.quotes, 0, 'the quoter is never asked for an un-allowlisted hooked pool');
+    } finally {
+      delete proto['allowedHookedPools'];
+    }
+    assert.equal(Object.hasOwn(proto, 'allowedHookedPools'), false, 'pollution removed');
+  });
+}

@@ -5,7 +5,8 @@
  */
 import { decodeCursor, encodeCursor, scopeDigest } from '../cursor.ts';
 import type { Row } from '../db.ts';
-import { KEY, Params, keyset, missing, num, placeOf, str, type Ctx, type Reply } from './common.ts';
+import { KEY, Params, keyset, missing, num, placeOf, served, str, type Ctx, type Reply } from './common.ts';
+import type { NsScope } from './ns.ts';
 
 const POSITION_COLS = 'x.token_id::text AS token_id, x.pool_id, x.tick_lower, x.tick_upper, x.liquidity::text AS liquidity, x.owner, x.burned, x.last_height::text AS last_height';
 
@@ -21,18 +22,18 @@ const POSITION_METHOD = { positions: 'candidates from the indexed PositionManage
  * page of one cursor sees the owners and liquidity of the SAME block (the event routes bound by `x.height <= bound` the same way).
  * Without it, a Transfer indexed between page 1 and page 2 (same dataset revision, no reorg) made a token vanish or slip in.
  */
-const positionsAsOf = (ns: string, h: string) => `(
+const positionsAsOf = (n: NsScope, h: string) => `(
   WITH liq AS (
     SELECT indexer.salt_to_token_id(c.salt) AS token_id, c.pool_id, c.tick_lower, c.tick_upper, sum(c.liquidity_delta) AS liquidity, max(c.height) AS last_height
-      FROM indexer.v_liquidity_changes c
-      JOIN indexer.v_indexed_contracts ic ON ic.ns = c.ns AND ic.role = 'position_manager' AND ic.address = c.event_sender
-     WHERE c.ns = ${ns} AND c.height <= ${h}
+      FROM ${n.rel('v_liquidity_changes')} c
+      ${n.pmJoin('c', 'event_sender')}
+     WHERE c.height <= ${h}
      GROUP BY indexer.salt_to_token_id(c.salt), c.pool_id, c.tick_lower, c.tick_upper
   ), own AS (
     SELECT DISTINCT ON (t.token_id) t.token_id, t.to_addr AS owner, t.height AS owner_height
-      FROM indexer.v_nft_transfers t
-      JOIN indexer.v_indexed_contracts ic ON ic.ns = t.ns AND ic.role = 'position_manager' AND ic.address = t.emitter
-     WHERE t.ns = ${ns} AND t.height <= ${h}
+      FROM ${n.rel('v_nft_transfers')} t
+      ${n.pmJoin('t', 'emitter')}
+     WHERE t.height <= ${h}
      ORDER BY t.token_id, t.height DESC, t.tx_index DESC, t.log_index DESC
   )
   SELECT COALESCE(l.token_id, o.token_id) AS token_id, l.pool_id, l.tick_lower, l.tick_upper, l.liquidity,
@@ -57,7 +58,7 @@ export async function listPositions(c: Ctx): Promise<Reply> {
     bound = { height: b.asOfHeight, hash: b.asOfHash };
     below = b.last[0];
   }
-  const from = positionsAsOf(p.add(String(s.row.ns), '::bigint'), p.add(bound.height, '::bigint'));
+  const from = positionsAsOf(served(s, p), p.add(bound.height, '::bigint'));
   const where = [`x.owner = ${p.add(owner)}`];
   if (below !== null) where.push(`x.token_id < ${p.add(below, '::numeric')}`);
   const rows = await s.q(`SELECT ${POSITION_COLS} FROM ${from} WHERE ${where.join(' AND ')} ORDER BY x.token_id DESC LIMIT ${p.add(limit + 1, '::integer')}`, p.values);
@@ -80,7 +81,7 @@ async function findPosition(c: Ctx): Promise<Row> {
   const { s } = c;
   const asOf = s.requireAsOf();
   const p = new Params();
-  const from = positionsAsOf(p.add(String(s.row.ns), '::bigint'), p.add(asOf.height.toString(), '::bigint'));
+  const from = positionsAsOf(served(s, p), p.add(asOf.height.toString(), '::bigint'));
   const hit = (await s.q(`SELECT ${POSITION_COLS} FROM ${from} WHERE x.token_id = ${p.add((c.p['tokenId'] as bigint).toString(), '::numeric')}`, p.values))[0];
   return hit ?? missing(c.s, 'position_manager', 'the position');
 }
@@ -89,22 +90,22 @@ export async function positionDetail(c: Ctx): Promise<Reply> {
   return { data: positionItem(await findPosition(c)), methodology: POSITION_METHOD };
 }
 
-const PM_JOIN = "JOIN indexer.v_indexed_contracts ic ON ic.role = 'position_manager' AND ic.address = ";
-
 export async function positionHistory(c: Ctx): Promise<Reply> {
   await findPosition(c);
   const token = (c.p['tokenId'] as bigint).toString();
   const p = new Params();
+  // every event, the PositionManager joins and the owner lookup are read in the served namespace only (R2-04, ns.ts)
+  const n = served(c.s, p);
   const tok = p.add(token, '::numeric');
   const from = `(
     SELECT 'transfer' AS kind, t.height, t.tx_index, t.log_index, t.block_hash, t.block_time, t.tx_hash, t.from_addr::text AS from_addr, t.to_addr::text AS to_addr,
            NULL::integer AS tick_lower, NULL::integer AS tick_upper, NULL::numeric AS liquidity_delta
-      FROM indexer.v_nft_transfers t ${PM_JOIN}t.emitter WHERE t.token_id = ${tok}
+      FROM ${n.rel('v_nft_transfers')} t ${n.pmJoin('t', 'emitter')} WHERE t.token_id = ${tok}
     UNION ALL
     SELECT 'modify_liquidity', m.height, m.tx_index, m.log_index, m.block_hash, m.block_time, m.tx_hash, NULL::text, NULL::text, m.tick_lower, m.tick_upper, m.liquidity_delta
-      FROM indexer.v_liquidity_changes m ${PM_JOIN}m.event_sender WHERE indexer.salt_to_token_id(m.salt) = ${tok}
+      FROM ${n.rel('v_liquidity_changes')} m ${n.pmJoin('m', 'event_sender')} WHERE indexer.salt_to_token_id(m.salt) = ${tok}
   ) x`;
-  const ownerAt = `(SELECT o.to_addr FROM indexer.v_nft_transfers o ${PM_JOIN}o.emitter
+  const ownerAt = `(SELECT o.to_addr FROM ${n.rel('v_nft_transfers')} o ${n.pmJoin('o', 'emitter')}
       WHERE o.token_id = ${tok} AND (o.height, o.tx_index, o.log_index) <= (x.height, x.tx_index, x.log_index)
       ORDER BY o.height DESC, o.tx_index DESC, o.log_index DESC LIMIT 1) AS owner_at`;
   const { rows, page } = await keyset(c, {

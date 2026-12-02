@@ -50,4 +50,22 @@ export const PLAN_RISK_STRINGS = {
     en: 'Slippage 0: any price change before the transaction is mined makes it revert.',
   },
   'plan.warn.quoteZero': { vi: 'Báo giá trả về 0.', en: 'The quote returned 0.' },
+  // R2-03: single-token NFT approval (planNftApprove) and setApprovalForAll (planNftOperator)
+  'plan.warn.nftApproveControl': {
+    vi: '{who} có thể giảm thanh khoản, thu phí và hủy LP NFT #{id}, rồi gửi token tới bất kỳ địa chỉ nào.',
+    en: '{who} can decrease, collect and burn LP NFT #{id} and send the tokens to any address.',
+  },
+  'plan.warn.nftApproveCleared': {
+    vi: 'Quyền này tự mất khi NFT được chuyển đi; hãy thu hồi bằng approve(0) sau khi dùng xong.',
+    en: 'The grant is cleared when the NFT is transferred; revoke it with approve(0) after use.',
+  },
+  'plan.warn.operatorAll': {
+    vi: '{who} sẽ kiểm soát MỌI LP NFT bạn đang có VÀ sẽ có sau này, kể cả NFT quay lại ví bạn.',
+    en: '{who} will control every current AND future LP NFT you own, including NFTs that come back to you later.',
+  },
+  'plan.warn.operatorSurvives': {
+    vi: 'Quyền này vẫn còn sau khi chuyển NFT; hãy tự thu hồi khi dùng xong.',
+    en: 'The grant survives transfers; revoke it yourself when done.',
+  },
+  'plan.warn.operatorReason': { vi: 'Lý do bạn đã nêu: {reason}', en: 'Reason you gave: {reason}' },
 } as const;

@@ -12,7 +12,7 @@ import { fmt, fmtCeil } from '../../components/ui.tsx';
 import type { Plans } from './types.ts';
 import { useLpPreview } from './useLpPreview.ts';
 import type { AmountPair } from '../../lib/planDrift.ts';
-import { planRiskOf, type PlanRisk } from '../../lib/planRisk.ts';
+import type { PlanRisk } from '../../lib/planRisk.ts';
 import { PlanRiskBanner } from '../../components/PlanRiskBanner.tsx';
 
 export type LpKind = 'increase' | 'decrease' | 'collect' | 'burn';
@@ -35,13 +35,13 @@ type Props = {
   /** R-10: the risk the row knows for this action (this preview's, or the plan rebuilt at click time) and its confirmation. */
   risk?: PlanRisk | undefined;
   riskAck?: string | undefined;
-  /** R-10: told the risk of the plan this preview shows (undefined while none is shown). */
-  onRisk?: (r: PlanRisk | undefined) => void;
+  /** R-10 / R2-01: told the plans this preview shows (undefined while none is shown); the row's helper rates and scopes them. */
+  onPlans?: (p: Plans | undefined) => void;
   onAck?: (key: string | undefined) => void;
 };
 
 /** Collapsible calldata preview for increase / decrease / collect / burn (FR-009..011). */
-export function ActionPreview({ s, kind, id, t0, t1, build, inputsOk, deps, slipPct, onShown, risk, riskAck, onRisk, onAck }: Props) {
+export function ActionPreview({ s, kind, id, t0, t1, build, inputsOk, deps, slipPct, onShown, risk, riskAck, onPlans, onAck }: Props) {
   const { mode, lang, t } = usePrefs();
   const easy = mode === 'easy';
   const [open, setOpen] = useState(false);
@@ -51,7 +51,7 @@ export function ActionPreview({ s, kind, id, t0, t1, build, inputsOk, deps, slip
   const showAmounts = ok !== undefined && ok.info.bound !== 'none';
   const isMax = ok?.info.bound === 'max';
   useEffect(() => onShown?.(ok === undefined || ok.info.bound === 'none' ? undefined : { amount0: ok.info.amount0, amount1: ok.info.amount1 }), [ok]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => onRisk?.(ok === undefined ? undefined : planRiskOf(ok.plans)), [ok]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => onPlans?.(ok?.plans), [ok]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       {kind === 'burn' && (

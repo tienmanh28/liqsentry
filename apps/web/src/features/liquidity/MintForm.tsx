@@ -19,8 +19,7 @@ import { RangeBar } from './RangeBar.tsx';
 import type { LpSlippage } from '../../lib/slippage.ts';
 import { parseOrThrow } from '../../lib/amounts.ts';
 import { asIndexClient } from '../../lib/indexClient.ts';
-import { planRiskOf, riskGate, type PlanRisk } from '../../lib/planRisk.ts';
-import { PlanRiskBanner, riskLocked, useRiskAck } from '../../components/PlanRiskBanner.tsx';
+import { PlanRiskBanner, useRiskConfirm } from '../../components/PlanRiskBanner.tsx';
 import { useMintPreview } from './useMintPreview.ts';
 import { useCustomRange } from './useCustomRange.ts';
 import { CustomRangeFields } from './CustomRangeFields.tsx';
@@ -69,13 +68,11 @@ export function MintForm({ s, act, slip }: { s: Shared; act: Act; slip: LpSlippa
 
   const ok = preview !== undefined && preview !== 'loading' && 'plans' in preview ? preview : undefined;
   const outdated = useQuoteOutdated(ok?.builtAt);
-  // R-10: risk of the previewed mint (or of the mint rebuilt at click time when it differs); HIGH locks the button
-  // until the user confirms that very risk. Any input change drops the confirmation.
-  const [riskAck, setRiskAck] = useRiskAck(driftDeps);
-  const [clickRisk, setClickRisk] = useState<PlanRisk | undefined>();
-  useEffect(() => setClickRisk(undefined), [...driftDeps, ok]); // eslint-disable-line react-hooks/exhaustive-deps
-  const risk = clickRisk ?? (ok === undefined ? undefined : planRiskOf(ok.plans));
-  const locked = riskLocked(risk, riskAck);
+  // R-10 / R2-01: risk of the previewed mint (or of the mint rebuilt at click time awaiting confirmation); HIGH locks the
+  // button until the user confirms that very plan. A new preview / requote, input or account drops the confirmation.
+  const riskScope = { preview: ok?.plans, account, refreshKey: s.refreshKey, inputs: [...driftDeps, requoteNonce] };
+  const confirm = useRiskConfirm(riskScope);
+  const locked = confirm.locked;
   const price = (tick: number) => fmtApprox(tickToPrice(tick, t0.decimals, t1.decimals));
   const unit = `${t1.symbol}/${t0.symbol}`;
 
@@ -272,7 +269,7 @@ export function MintForm({ s, act, slip }: { s: Shared; act: Act; slip: LpSlippa
           )}
         </div>
       )}
-      <PlanRiskBanner risk={outdated ? undefined : risk} ack={riskAck} onAck={setRiskAck} testId="mint-risk" />
+      <PlanRiskBanner risk={outdated ? undefined : confirm.risk} ack={confirm.ack} onAck={confirm.onAck} testId="mint-risk" />
       <button
         className="btn btn-primary"
         disabled={!s.ready || s.busy || account === undefined || range === undefined || !slip.ok || (locked && !outdated)}
@@ -299,12 +296,8 @@ export function MintForm({ s, act, slip }: { s: Shared; act: Act; slip: LpSlippa
               }
             }
             setDrift(undefined);
-            const gate = riskGate(r, riskAck);
-            if (!gate.ok) {
-              setClickRisk(gate.risk);
-              return undefined;
-            }
-            return { approvals: r.approvals, main: r.main, riskAck };
+            // R-10 / R2-01: a HIGH plan the user did not confirm is held and shown; a confirmed one is sent as confirmed.
+            return confirm.check({ approvals: r.approvals, main: r.main });
           });
         }}
         data-testid="mint-submit"
