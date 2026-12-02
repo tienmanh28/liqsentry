@@ -32,6 +32,8 @@ npm run test:abi      # ABI drift guard; needs forge artifacts in ../../out (sta
 npm run test:anvil    # ingest on the real web devstack (own Anvil) + real PostgreSQL; needs `anvil`, forge artifacts and Docker
 npm run test:pg       # needs Docker; fails with "BLOCKED: docker not available" otherwise
 npm run gen:abi       # after contract/artifact changes; the drift test fails until regenerated
+node scripts/audit-check.ts <confirmed-id>   # owner role, READ ONLY; see "Audit log, TLS and a hosted database"
+node scripts/neon-smoke.ts [--check-only]   # migrations + catalog checks; local Postgres in tests, never run against a hosted database by the repository
 ```
 
 Always check the `ℹ tests N` line is > 0.
@@ -50,6 +52,7 @@ Configuration comes from environment variables only (no `.env` file is read):
 | `LIQSENTRY_MAX_LOG_RANGE` | cap of one `eth_getLogs` span (unlimited); a node that refuses a range as too wide/rich gets it bisected |
 | `LIQSENTRY_WINDOW` | reorg window W (64): a reorg up to W deep is repaired, deeper is `RESYNC_REQUIRED` |
 | `LIQSENTRY_MAX_ITERATIONS` | stop after N passes (tests) |
+| `LIQSENTRY_DB_TLS` | `off` (default, local Postgres) or `verify` (TLS with certificate check, TLS 1.2+); any other value, an `ssl*` option in the URL or a `PGSSL*` variable is refused. See "Audit log, TLS and a hosted database" below |
 | `LIQSENTRY_RATE_LIMIT_RETRIES` | extra tries after a rate limit (HTTP 429, "rate limit", "too many requests", Retry-After), default 4, 0..20; waits 1, 2, 4, 8 s (Retry-After honoured, cap 30 s) |
 | `LIQSENTRY_NODE_BEHIND_POLLS` | chain 31337 only: this many polls in a row of "the node is behind our checkpoint" count as an Anvil `evm_revert` (default 3) |
 
@@ -216,6 +219,9 @@ Not covered: several swaps in one UniversalRouter transaction (R2-L1/L2), a real
   `reorg_log` row / checkpoint move in that transaction) and any departure from `RESYNC_REQUIRED`, with `db_user` and time.
   The worker's reorg flow writes none, so a row there means someone or something else changed the data. Read it as the owner:
   `SELECT * FROM indexer.audit_log ORDER BY id`.
+  Since 0014 (P7-2) a `reorg_log` row that its own transaction does not back with a checkpoint move also leaves a
+  `reorg_unexplained` row, and a block hidden by an invented `reorg_log` row leaves `canonical_flip` rows. Since 0015 a
+  `head_regressed` row is refused (`LQ007`) unless the namespace belongs to chain 31337. Exact limits below.
 - **Known limits.** These guards hold against the writer and API roles and against mistakes, NOT against the table owner or
   a superuser: either can `SET session_replication_role = replica`, `ALTER TABLE ... DISABLE TRIGGER` or drop a trigger
   (a test keeps this limit visible). Run migrations with a dedicated owner role and keep the superuser out of daily use.
@@ -226,6 +232,100 @@ Not covered: several swaps in one UniversalRouter transaction (R2-L1/L2), a real
   `api_reader` (SELECT on views only). LOGIN and password are set out of band by the operator;
   tests set random runtime passwords.
 - `LIQSENTRY_MIGRATIONS_DIR` points the tests at an altered copy of `db/migrations` (mutation checks).
+
+## Audit log, TLS and a hosted database (P7-2)
+
+This section is for the Owner. Nothing here connects to a hosted database by itself; the repository's tests only use the throwaway local Postgres.
+
+### What 0014 and 0015 do, and what they do not (exact)
+
+- **0014 DETECTS, it does not PREVENT.** It writes `audit_log` rows; it refuses nothing. A rewrite of the data that 0014 audits still
+  commits. The rows only have an effect when somebody reads them: run `scripts/audit-check.ts` (below). Nobody running it means nobody told.
+- **What it audits.** `reorg_log_backed_audit` (deferred, at COMMIT) looks at every `reorg_log` row. The row is *backed* when, in the SAME
+  transaction, `sync_state` of that namespace was written (same `xmin`), holds `dataset_revision = revision_after` and the checkpoint on the row's
+  ancestor (height and hash), and the old tip block lies exactly `depth` blocks above that ancestor. A row that is not backed leaves a
+  `reorg_unexplained` row. The `canonical TRUE -> FALSE` audit of 0013 now counts a flip as explained only by a *backed* row of the same
+  transaction (ancestor below the block); an invented row therefore leaves one `reorg_unexplained` row plus one `canonical_flip` row per hidden block.
+- **What it does NOT audit (read from the trigger functions, `db/migrations/0014_reorg_log_audit.sql`, and confirmed by the test
+  `R-01 reverse: a writer doing a REAL rewind by hand ... is not audited` in `test/db/guards-p7.pg.ts`).** If a writer inserts a `reorg_log` row
+  AND, in the same transaction, makes a valid checkpoint move (`cas_checkpoint` with `revision + 1`, checkpoint down to the ancestor),
+  that row is backed and is **not audited**. The same transaction may also flip blocks above the ancestor to non-canonical: those flips count as
+  explained. A writer that holds the worker's credentials can therefore perform a real rewind, which is also the worker's own power; the trace
+  that remains is a new `dataset_revision` (visible through `v_sync_state` and a new `reorg_log` row), not an `audit_log` row. 0014 does not decide
+  whether such a rewind was legitimate, and it does not check that the flipped blocks lie between the ancestor and the old tip (the test above does not
+  cover a flip above the old tip; that part is read from the code: `r.ancestor_height < NEW.height`).
+- **Other limits.** "Same transaction" is the top-level transaction id: rows written inside a `SAVEPOINT` are audited although they are fine (false
+  positive; the worker uses none). `SET CONSTRAINTS ... IMMEDIATE` can only add audit rows, never remove them.
+- **Owner and superuser bypass every trigger.** The table owner (the migration role) and any superuser can drop or disable a trigger, run
+  `SET session_replication_role = replica`, or edit and delete `audit_log` rows (its append-only trigger is bypassed too, so a log the owner can reach is not tamper-proof).
+  0013/0014/0015 protect against the `indexer_writer` and `api_reader` roles and against mistakes, not against the owner. Keep the owner credentials
+  out of the worker and the API, and use the owner role only to migrate and to run `audit-check` / `neon-smoke`.
+- **0015 (`head_regressed` only on chain 31337).** A `reorg_log` row with reason `head_regressed` is refused with `LQ007` when the namespace's `chain_id` is not 31337
+  or the namespace is unknown (fail-closed), for the owner too (a trigger, so the same bypass limit applies). It exists because that reason is only meaningful for an Anvil reset
+  (`evm_revert`); on Sepolia an observed head below the checkpoint stays a reorg or `RESYNC_REQUIRED`. Reason `reorg` is accepted on every chain.
+
+### `scripts/audit-check.ts`: did anything leave a trace?
+
+```bash
+cd services/indexer
+read -rs LIQSENTRY_OWNER_DATABASE_URL     # paste the OWNER url (postgres://<owner>:<password>@<host>/<db>), Enter; nothing is echoed
+export LIQSENTRY_OWNER_DATABASE_URL
+node scripts/audit-check.ts 0             # 0 = nothing reviewed yet; afterwards pass the maxId it printed
+```
+
+It reads `indexer.audit_log` as the owner in a `READ ONLY` transaction (no application role can read that table, and no API route or grant was added). stdout is one JSON line
+(`confirmedId`, `maxId`, `newRows`, and the newest 5 rows); exit `0` no new rows, `1` new rows (stderr says how many; review them, then run again with the printed `maxId`),
+`2` usage or configuration (a confirmed id above the newest id counts: wrong database or wrong mark, never "clean"), `3` database error (error name and SQLSTATE only).
+It never prints the connection string, the host or the password. Run it on a schedule you control (nothing in this repository runs it).
+
+### TLS: `LIQSENTRY_DB_TLS`
+
+Default `off` (local Postgres, loopback). `verify` turns TLS on with the certificate and the host name checked (`rejectUnauthorized`, TLS 1.2 or newer) for the worker,
+`retire-namespace`, the API pool, `audit-check` and `neon-smoke`. It is **fail-closed**: any other value (`require`, `true`, `VERIFY`, ...), an `ssl*` option in the URL
+(`?sslmode=...`) or a libpq `PGSSL*` variable in the environment stops the process with a message that names the variable and never prints the URL. With `verify`, a server that
+does not offer TLS or a certificate that does not verify makes the connection fail before any password is sent (checked on the wire in `test/unit/db-tls.test.ts`).
+A hosted provider's connection string usually ends in `?sslmode=require...`: delete that suffix and set `LIQSENTRY_DB_TLS=verify` instead.
+`.env.example` (not touched by P7-2, the tooling blocked reading it) should gain two lines: `LIQSENTRY_DB_TLS=off   # off (default) | verify; verify for a hosted database`
+and an empty `LIQSENTRY_OWNER_DATABASE_URL=` (audit-check / neon-smoke; never a real value).
+
+### Neon (or any hosted Postgres 17): not done, prepared
+
+- **Use the DIRECT endpoint** (not the pooled one; Neon's pooled host name carries `-pooler`, check the console) for the migration and the worker: the migration runner takes a session advisory
+  lock (`pg_advisory_lock`), the worker takes one per chain (`LOCK_HELD`), and both also rely on session state (`SET LOCAL`, a connection that stays the same).
+  A transaction pooler hands the statements to different server connections and breaks both. The API pool was not tried behind a pooler either: use the direct endpoint there too.
+- **`scripts/neon-smoke.ts [--check-only]`** prints `select version()` (never the host), applies migrations 0001..0015 with the repository runner (unless `--check-only`), then runs 14 catalog
+  checks in a `READ ONLY` transaction: server 17+; `schema_migrations` complete; the three roles exist and are plain; the SECURITY DEFINER functions are the expected five, owned by
+  `indexer_definer` (NOLOGIN, not a superuser) with `search_path` pinned everywhere and EXECUTE closed to PUBLIC; every LQ001/LQ002 guard, TRUNCATE guard and the 0013/0014/0015 triggers exist, are enabled and
+  have the right timing; `api_reader` reads exactly the 18 designated views and nothing else; `indexer_writer` has no DELETE/TRUNCATE and nothing on `audit_log`; the `audit_log` ACL (table and column level).
+  Exit `0` all green, `1` a check failed (the FAIL lines say which), `2` usage, `3` database or migration error. The checks read the catalog as it is now; they prove nothing about later changes.
+  On the local Postgres it is green and every deliberate tampering turns it red (`test/db/neon-smoke.pg.ts`); **it has never run against Neon.**
+- **Safe run (secrets only in the process environment, nothing in the shell history or on a command line):**
+
+```bash
+cd services/indexer
+read -rs LIQSENTRY_OWNER_DATABASE_URL     # postgres://<owner>:<password>@<DIRECT-endpoint-host>/<database>   (no ?sslmode=..., no quotes)
+export LIQSENTRY_OWNER_DATABASE_URL
+export LIQSENTRY_DB_TLS=verify
+node scripts/neon-smoke.ts > ~/liqsentry-clean-checks/neon-smoke.log; echo "exit=$?"
+unset LIQSENTRY_OWNER_DATABASE_URL
+```
+
+  Do not use `set -x`, do not put the URL in an argument, a file in the repository or a chat. The output holds no host, password or URL, but read the log before sharing it.
+- **Owner role and superuser limits.** The migrations assume the migrating role may `CREATE ROLE` and `ALTER FUNCTION ... OWNER TO indexer_definer` (0008 says: a superuser or a member of it).
+  A hosted provider's database-owner role is usually not a real superuser, and since PostgreSQL 16 the creator of a role is not automatically allowed to `SET ROLE` to it, so 0008 may fail on a
+  hosted database. That is **not verified**: if it happens, `neon-smoke` ends with exit 3 and a `MigrationError`/SQLSTATE; do not edit an applied migration, report it to the Owner (a decision: a
+  grant of membership in `indexer_definer` to the migrating role, or a new migration). `neon-smoke` prints whether the session role is a superuser. `indexer_writer` and `api_reader` are created
+  `NOLOGIN`; giving them LOGIN and a password is an out-of-band owner action (never in a migration), and the worker/API URLs then use those roles, not the owner.
+- The owner role stays able to bypass every trigger (above). A hosted free tier adds nothing to that; it only moves the owner credentials outside your machine.
+
+### Items for the Owner to approve in the Master Spec (not edited by P7-2)
+
+`LIQSENTRY_MASTER_SPEC.md` was not touched. Proposed wording, for the Owner to accept or reject:
+- **LIM-13** (owner/superuser bypass; "writer taken over" group deferred to P7): 0014 now detects an invented `reorg_log` row and the flips it hides, 0015 refuses `head_regressed` off chain 31337,
+  `audit-check` reads the log. It remains true that owner/superuser bypass everything, that 0014 detects but does not prevent, and that a real rewind by a writer (a valid checkpoint move with `revision + 1`) is not audited.
+- **§9.12.3** (known P6 risks and limits): add the 0014 limits listed above (real rewind not audited, savepoint false positive, detection only when `audit-check` is run) and the hosted-database prerequisites
+  (direct endpoint, `LIQSENTRY_DB_TLS=verify`, owner-role question of 0008).
+- **TH-034 / TH-035** (canonical chain/DB; worker/DB cursor): add "writer invents `reorg_log`" and "head_regressed on a public chain" as threats with their controls (0014 audit, 0015 `LQ007`) and the residual risk (owner/superuser, real rewind).
 
 ## Reorg test rule (future gates)
 
