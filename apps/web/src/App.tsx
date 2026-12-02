@@ -8,10 +8,7 @@ import { CONNECT_TIMEOUT_MS, injectedProvider, walletView, type WalletErrorCode,
 import { useWallet } from './wallet/useWallet.ts';
 import { short } from './components/ui.tsx';
 import { SwapView } from './features/swap/SwapView.tsx';
-import { PositionsView } from './features/liquidity/PositionsView.tsx';
-import { RiskActivityView } from './features/risk/RiskActivityView.tsx';
-import { ActivityView } from './features/activity/ActivityView.tsx';
-import { LabView } from './features/lab/LabView.tsx';
+import { RoutePage, makeRouteViews } from './app/lazyRoutes.tsx';
 import { pathOfTab, tabFromPath, type Tab } from './app/route.ts';
 import type { RiskFlag } from '../../../packages/sdk/src/index.ts';
 import { PrefsBar, usePrefs } from './i18n/PrefsContext.tsx';
@@ -70,6 +67,10 @@ export function App() {
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const [refreshKey, setRefreshKey] = useState(0);
   const [sessionFlags, setSessionFlags] = useState<Record<string, readonly RiskFlag[]>>({});
+  // P7-1 gate 2: pages other than Swap load on demand; a new attempt (Retry) makes fresh lazy components so the import runs again
+  const [chunkAttempt, setChunkAttempt] = useState(0);
+  const { PositionsView, RiskActivityView, ActivityView, LabView } = useMemo(() => makeRouteViews(), [chunkAttempt]);
+  const retryChunk = useCallback(() => setChunkAttempt((n) => n + 1), []);
   const inFlight = useRef(false);
 
   useEffect(() => {
@@ -248,10 +249,14 @@ export function App() {
           </div>
         )}
         {tab === 'swap' && <SwapView s={shared} />}
-        {tab === 'positions' && <PositionsView s={shared} />}
-        {tab === 'risk' && <RiskActivityView s={shared} activity={activity} sessionFlags={sessionFlags} />}
-        {tab === 'activity' && <ActivityView cfg={cfg} account={wallet.account} />}
-        {tab === 'lab' && <LabView />}
+        {tab !== 'swap' && (
+          <RoutePage key={`${tab}-${chunkAttempt}`} onRetry={retryChunk}>
+            {tab === 'positions' && <PositionsView s={shared} />}
+            {tab === 'risk' && <RiskActivityView s={shared} activity={activity} sessionFlags={sessionFlags} />}
+            {tab === 'activity' && <ActivityView cfg={cfg} account={wallet.account} />}
+            {tab === 'lab' && <LabView />}
+          </RoutePage>
+        )}
       </main>
     </div>
   );

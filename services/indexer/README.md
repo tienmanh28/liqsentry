@@ -105,8 +105,22 @@ Configuration is environment variables only; no `.env` file is read or created b
 | `LIQSENTRY_API_ORIGIN` | the one browser origin CORS allows, default `http://127.0.0.1:5317` (web dev; preview is `http://127.0.0.1:5318`). The web schema is strict (unknown keys are refused), so web and API are deployed together; `test/db/web-contract.pg.ts` is the early warning. Refreshing `apps/web/public/lab-snapshot.json`: see the root README |
 | `LIQSENTRY_API_CONFIRMATIONS`, `LIQSENTRY_WINDOW` | use the worker's values (default 0 and 64) |
 | `LIQSENTRY_API_STALE_AFTER_S` | a worker silent for longer is `STALE` (60) |
-| `LIQSENTRY_API_RATE_PER_MIN`, `LIQSENTRY_API_BURST` | per-client token bucket, per TCP peer (60, 10); `X-Forwarded-For` is ignored |
+| `LIQSENTRY_API_RATE_PER_MIN`, `LIQSENTRY_API_BURST` | per-client token bucket (60, 10); who "the client" is: see `LIQSENTRY_TRUSTED_PROXY_HOPS` |
+| `LIQSENTRY_TRUSTED_PROXY_HOPS` | default 0: the client is the TCP peer and `X-Forwarded-For` is ignored. N > 0 (at most 10): the client is the N-th `X-Forwarded-For` entry counted from the RIGHT (see below) |
 | `LIQSENTRY_API_POOL_SIZE`, `LIQSENTRY_API_STATEMENT_TIMEOUT_MS` | 5 connections, 3000 ms |
+
+**Hosting behind a reverse proxy (P7-1).** Behind a proxy, every request reaches the API from the proxy's address, so with the default (0) all users
+share ONE rate-limit bucket. Set `LIQSENTRY_TRUSTED_PROXY_HOPS` to the number of proxies in front of the API that each APPEND the address they
+received the request from to `X-Forwarded-For` (one load balancer = 1; CDN + load balancer = 2). The API then reads the N-th entry from the right;
+everything to its left was written by the client and is never read. The entry must be a plain IPv4 / IPv6 address; if the header is missing,
+malformed or shorter than N, the TCP peer (the proxy) is used, so those requests share the proxy's bucket. Rules:
+
+- set it ONLY when the API cannot be reached except through those proxies (listen on a private address / firewall). If clients can reach the API
+  directly while N > 0, they choose their own key with a forged header and the per-client limit is gone;
+- the proxies must append, not replace or pass through the client's header unchanged; check your host's docs (some put the client in a separate
+  header instead: that header is not read);
+- a wrong N is not caught: too small and every user shares the last proxy's bucket, too large and the key comes from the client-written part;
+- one IPv6 address is one bucket; a client with a whole IPv6 prefix can still spread requests over many addresses (as with the TCP peer).
 
 Setting up the two roles (once, by the Owner, OUTSIDE the repo; migrations create them NOLOGIN with no password). Pick the passwords yourself, keep them in your
 shell or a password manager, never in a file of this repo:

@@ -166,6 +166,17 @@ Two read-only pages next to the trading UI. They never sign or send anything.
   (`services/indexer/test/db/web-contract.pg.ts`, `npm run test:pg` in `services/indexer`) checks that the real API
   answers of all 12 routes pass the web schemas and match the web fixtures.
 
+### Security headers (P7-1)
+
+`apps/web/public/_headers` (Cloudflare Pages format) sets a strict Content-Security-Policy on every path
+(`script-src 'self'` and `style-src 'self'` without `unsafe-inline`, `object-src`/`base-uri`/`form-action`/`frame-ancestors`
+`'none'`, `img-src 'self' data:`), plus `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: no-referrer` and a minimal `Permissions-Policy`. `connect-src` is `'self'` plus two origins that
+`vite build` fills into `dist/_headers`: the API origin from `VITE_LIQSENTRY_API_URL` (the value the app itself uses) and
+the RPC origin from `LIQSENTRY_WEB_RPC_URL` (default `http://127.0.0.1:8545`; set it to the `rpcUrl` of the
+`deployment.local.json` you ship). A bad value fails the build. The Playwright spec `e2e/csp.spec.ts` serves the build with
+these headers on every page (Easy/Expert × VI/EN) and fails on any CSP violation. `vite dev` / `vite preview` do not send them.
+
 **Operating rule — every devstack rebuild:** in MetaMask (Vietnamese UI) open Cài đặt → Công cụ
 dành cho nhà lập trình → "Xóa dữ liệu hoạt động và số nonce" (clear activity and nonce data). A
 fresh Anvil restarts account nonces at 0 while the wallet remembers the old ones, so without the

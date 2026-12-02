@@ -16,6 +16,11 @@ type Overrides = { syncStatus?: string; worker?: Json; [k: string]: unknown };
 
 export class FakeApi {
   private server: Server | undefined;
+  /** the web origin allowed by CORS (the CSP spec serves the app from its own static host) */
+  private readonly webOrigin: string;
+  constructor(webOrigin: string = WEB_ORIGIN) {
+    this.webOrigin = webOrigin;
+  }
   revision = 7;
   total = 45;
   meta: Overrides = {};
@@ -108,7 +113,7 @@ export class FakeApi {
 
   async start(): Promise<void> {
     this.server = createServer((req, res) => {
-      res.setHeader('Access-Control-Allow-Origin', WEB_ORIGIN);
+      res.setHeader('Access-Control-Allow-Origin', this.webOrigin);
       res.setHeader('Vary', 'Origin');
       this.route(req, res);
     });

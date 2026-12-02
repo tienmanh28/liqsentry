@@ -85,6 +85,7 @@ test('Gate 4: mint on the TradeGuard pool; collect and withdraw succeed with a s
   await load(page, {}, 'alice');
   await connect(page);
   await page.getByTestId('nav-positions').click();
+  await expect(page.getByTestId('mint-pool')).toBeVisible(); // P7-1: the Positions page is a lazy chunk; allTextContents does not wait
   const opts = await page.getByTestId('mint-pool').locator('option').allTextContents();
   const idx = opts.findIndex((o) => o.includes('TradeGuard'));
   expect(idx).toBeGreaterThanOrEqual(0);
