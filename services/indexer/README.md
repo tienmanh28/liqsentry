@@ -33,7 +33,7 @@ npm run test:anvil    # ingest on the real web devstack (own Anvil) + real Postg
 npm run test:pg       # needs Docker; fails with "BLOCKED: docker not available" otherwise
 npm run gen:abi       # after contract/artifact changes; the drift test fails until regenerated
 node scripts/audit-check.ts <confirmed-id>   # owner role, READ ONLY; see "Audit log, TLS and a hosted database"
-node scripts/neon-smoke.ts [--check-only]   # migrations + catalog checks; local Postgres in tests, never run against a hosted database by the repository
+node scripts/neon-smoke.ts [--check-only]   # migrations + catalog checks; tests use the local Postgres; the Owner ran it once on Neon (02/12/2026), see "Hosted Postgres bootstrap"
 ```
 
 Always check the `ℹ tests N` line is > 0.
@@ -288,7 +288,7 @@ A hosted provider's connection string usually ends in `?sslmode=require...`: del
 `.env.example` (not touched by P7-2, the tooling blocked reading it) should gain two lines: `LIQSENTRY_DB_TLS=off   # off (default) | verify; verify for a hosted database`
 and an empty `LIQSENTRY_OWNER_DATABASE_URL=` (audit-check / neon-smoke; never a real value).
 
-### Neon (or any hosted Postgres 17): not done, prepared
+### Neon (or any hosted Postgres 17): run once by the Owner on 02/12/2026 (14/14 after the bootstrap below)
 
 - **Use the DIRECT endpoint** (not the pooled one; Neon's pooled host name carries `-pooler`, check the console) for the migration and the worker: the migration runner takes a session advisory
   lock (`pg_advisory_lock`), the worker takes one per chain (`LOCK_HELD`), and both also rely on session state (`SET LOCAL`, a connection that stays the same).
@@ -298,7 +298,9 @@ and an empty `LIQSENTRY_OWNER_DATABASE_URL=` (audit-check / neon-smoke; never a 
   `indexer_definer` (NOLOGIN, not a superuser) with `search_path` pinned everywhere and EXECUTE closed to PUBLIC; every LQ001/LQ002 guard, TRUNCATE guard and the 0013/0014/0015 triggers exist, are enabled and
   have the right timing; `api_reader` reads exactly the 18 designated views and nothing else; `indexer_writer` has no DELETE/TRUNCATE and nothing on `audit_log`; the `audit_log` ACL (table and column level).
   Exit `0` all green, `1` a check failed (the FAIL lines say which), `2` usage, `3` database or migration error. The checks read the catalog as it is now; they prove nothing about later changes.
-  On the local Postgres it is green and every deliberate tampering turns it red (`test/db/neon-smoke.pg.ts`); **it has never run against Neon.**
+  On the local Postgres it is green and every deliberate tampering turns it red (`test/db/neon-smoke.pg.ts`). **The Owner ran it once on a real Neon database on 02/12/2026** (PostgreSQL 17.12, role `neondb_owner`,
+  not a superuser): the first run failed with exit 3 (SQLSTATE 42501) until the bootstrap in "Hosted Postgres bootstrap" below was done; after it the check was 14/14 PASS, exit 0.
+  **Not checked on Neon:** a LOGIN role for the worker and for the API (they are still `NOLOGIN`), the pooled endpoint (only the direct endpoint was used), and compute-unit-hour consumption.
 - **Safe run (secrets only in the process environment, nothing in the shell history or on a command line):**
 
 ```bash
@@ -311,12 +313,58 @@ unset LIQSENTRY_OWNER_DATABASE_URL
 ```
 
   Do not use `set -x`, do not put the URL in an argument, a file in the repository or a chat. The output holds no host, password or URL, but read the log before sharing it.
-- **Owner role and superuser limits.** The migrations assume the migrating role may `CREATE ROLE` and `ALTER FUNCTION ... OWNER TO indexer_definer` (0008 says: a superuser or a member of it).
-  A hosted provider's database-owner role is usually not a real superuser, and since PostgreSQL 16 the creator of a role is not automatically allowed to `SET ROLE` to it, so 0008 may fail on a
-  hosted database. That is **not verified**: if it happens, `neon-smoke` ends with exit 3 and a `MigrationError`/SQLSTATE; do not edit an applied migration, report it to the Owner (a decision: a
-  grant of membership in `indexer_definer` to the migrating role, or a new migration). `neon-smoke` prints whether the session role is a superuser. `indexer_writer` and `api_reader` are created
-  `NOLOGIN`; giving them LOGIN and a password is an out-of-band owner action (never in a migration), and the worker/API URLs then use those roles, not the owner.
+- **Owner role and superuser limits.** The migrations assume the migrating role may `CREATE ROLE` and `ALTER FUNCTION ... OWNER TO indexer_definer`. The header of `0008` says "a superuser, or a member of it";
+  **that is not enough on a host whose owner role is not a superuser** (Neon's `neondb_owner`): see the bootstrap below for what is needed in addition. The header was left as it is (applied migrations are not edited).
+  `neon-smoke` prints whether the session role is a superuser. `indexer_writer` and `api_reader` are created `NOLOGIN`; giving them LOGIN and a password is an out-of-band owner action (never in a migration),
+  and the worker/API URLs then use those roles, not the owner. **That step has not been done or checked on Neon.**
 - The owner role stays able to bypass every trigger (above). A hosted free tier adds nothing to that; it only moves the owner credentials outside your machine.
+
+### Hosted Postgres bootstrap (verified on Neon, 02/12/2026)
+
+**What happened.** On 02/12/2026 the Owner ran `neon-smoke` on a real Neon database (PostgreSQL 17.12, role `neondb_owner`, **not** a superuser). The first run stopped with exit 3 and SQLSTATE `42501`
+(insufficient privilege). Cause, confirmed: the migrations `0008`, `0010`, `0013` and `0014` run `ALTER FUNCTION ... OWNER TO indexer_definer`. PostgreSQL allows that only if (a) the person running it may `SET ROLE`
+to `indexer_definer`, and (b) `indexer_definer` holds `CREATE` on schema `indexer`. A non-superuser owner had neither: since PostgreSQL 16 the creator of a role gets only `ADMIN` on it, not `SET`; and `0008` itself
+runs `REVOKE ALL ON SCHEMA indexer FROM indexer_definer` and then grants only `USAGE`, so `CREATE` is gone. On the local Postgres everything runs as a superuser, which is why no test saw this.
+No migration was edited. The fix is a bootstrap that is run once, as the owner role, **before** the migrations; the run was repeated with it and ended 14/14.
+
+Run it in the Neon SQL Editor (or `psql`) as the owner role, on the database that will hold the indexer. **Clear the editor first:** the Neon SQL Editor runs everything in the box, including any sample code that is
+pre-filled there. Run the statements in this order, one step at a time:
+
+```sql
+-- 1) create the role first, with the same attributes 0008 would use
+DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='indexer_definer') THEN CREATE ROLE indexer_definer NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION; END IF; END $$;
+
+-- 2) let the owner role SET ROLE to it (PostgreSQL 16+: the creator of a role only has ADMIN, not SET)
+GRANT indexer_definer TO neondb_owner WITH SET TRUE;
+
+-- 3) TEMPORARILY allow CREATE in the schema: 0008's REVOKE ALL ... FROM indexer_definer cannot remove a privilege granted to PUBLIC
+GRANT CREATE ON SCHEMA indexer TO PUBLIC;
+
+-- 4) apply the migrations: run neon-smoke from your machine (safe run above), then IMMEDIATELY close the window again
+REVOKE CREATE ON SCHEMA indexer FROM PUBLIC;
+
+-- 5) check: node scripts/neon-smoke.ts --check-only   (must print 14/14 PASS and exit 0)
+```
+
+Why each step:
+1. `0008` creates the role itself, but steps 2 and 3 have to happen before any migration runs, so the role must exist first. The attributes are exactly those of `0008` (`C03` and `C04` check them).
+2. Needed for (a). Replace `neondb_owner` with the name of your owner role if it differs.
+3. Needed for (b). It is granted to `PUBLIC`, because the migration's own `REVOKE` from `indexer_definer` does not remove what `PUBLIC` holds, so `indexer_definer` inherits `CREATE` through `PUBLIC`.
+4. Between steps 3 and 4 every role may create objects in the schema. `neon-smoke` shows this: the run that applied the migrations with the window still open ended 12/14, with `C11` and `C12` FAIL
+   ("api_reader / indexer_writer may CREATE in schema indexer"). That is the checks doing their job; it is not an error of the migrations.
+5. After the `REVOKE`, `neon-smoke --check-only` was 14/14 PASS, exit 0.
+
+Warnings:
+- **Step 3 only on a database of its own that has no application users yet.** While `CREATE` is open to `PUBLIC`, any role that can log in could create objects in schema `indexer` (for example a function that shadows
+  another one). Do it right before the migration and revoke at once. Do not leave it open, and do not run step 3 on a database that already serves the worker or the API.
+- **Step 3 needs the schema to exist.** In the verified run it already existed, because the first (failed) run had created it: the migration runner creates `indexer` with `CREATE SCHEMA IF NOT EXISTS` (it is not
+  in a migration file), and it commits each migration in its own transaction, so a run that stops at `0008` leaves the schema and what came before it. On a database where `neon-smoke` has never run,
+  run `CREATE SCHEMA IF NOT EXISTS indexer;` (the same statement the runner uses) before step 3. This addition was **not** part of the verified sequence.
+- **Every future migration that contains `ALTER ... OWNER TO indexer_definer` needs steps 3 and 4 again** (open the window, apply, close it, run `--check-only`). Step 1 and 2 stay in place.
+  `neon-smoke` fails `C11`/`C12` as long as the window is open, so a forgotten step 4 does not pass unnoticed, as long as someone runs the check after the migration.
+- The grants of steps 1-3 are owner-role actions on the hosted database. They are not part of the repository's code and no script here runs them.
+
+If the migration run fails with SQLSTATE `42501`, `neon-smoke` prints one line that points to this section (it prints no host, URL, password or server message).
 
 ### Items for the Owner to approve in the Master Spec (not edited by P7-2)
 
@@ -324,7 +372,7 @@ unset LIQSENTRY_OWNER_DATABASE_URL
 - **LIM-13** (owner/superuser bypass; "writer taken over" group deferred to P7): 0014 now detects an invented `reorg_log` row and the flips it hides, 0015 refuses `head_regressed` off chain 31337,
   `audit-check` reads the log. It remains true that owner/superuser bypass everything, that 0014 detects but does not prevent, and that a real rewind by a writer (a valid checkpoint move with `revision + 1`) is not audited.
 - **§9.12.3** (known P6 risks and limits): add the 0014 limits listed above (real rewind not audited, savepoint false positive, detection only when `audit-check` is run) and the hosted-database prerequisites
-  (direct endpoint, `LIQSENTRY_DB_TLS=verify`, owner-role question of 0008).
+  (direct endpoint, `LIQSENTRY_DB_TLS=verify`, the hosted bootstrap that 0008 needs when the owner role is not a superuser: "Hosted Postgres bootstrap" above).
 - **TH-034 / TH-035** (canonical chain/DB; worker/DB cursor): add "writer invents `reorg_log`" and "head_regressed on a public chain" as threats with their controls (0014 audit, 0015 `LQ007`) and the residual risk (owner/superuser, real rewind).
 
 ## Reorg test rule (future gates)
