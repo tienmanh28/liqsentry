@@ -46,6 +46,14 @@ export const STRINGS = {
     vi: 'Không có cấu hình deployment local ({error}). Khởi động stack local bằng npm run devstack trong apps/web, rồi tải lại trang.',
     en: 'No local deployment configuration ({error}). Start the local stack with npm run devstack in apps/web, then reload.',
   },
+  // ---- page code loaded on demand (P7-1 gate 2: each page except Swap is its own chunk)
+  'chunk.loading': { vi: 'Đang tải trang…', en: 'Loading the page…' },
+  'chunk.error': {
+    vi: 'Không tải được mã của trang này (mạng lỗi hoặc ứng dụng vừa được cập nhật). Bấm Thử lại; nếu vẫn lỗi, tải lại trang.',
+    en: 'The code of this page could not be loaded (network error or the app was just updated). Press Retry; if it still fails, reload the page.',
+  },
+  'chunk.retry': { vi: 'Thử lại', en: 'Retry' },
+  'chunk.reload': { vi: 'Tải lại trang', en: 'Reload page' },
   'deploy.verifying': { vi: 'Đang xác minh deployment…', en: 'Verifying deployment…' },
   'deploy.verified': { vi: 'Đã xác minh deployment · chain {chain} · block {block}', en: 'Deployment verified · chain {chain} · block {block}' },
   'deploy.blocked': {

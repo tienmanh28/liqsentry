@@ -19,6 +19,7 @@ const posmAbi = parseAbi(['function nextTokenId() view returns (uint256)', 'func
 const nextId = () => stack.node.client.readContract({ address: posm(), abi: posmAbi, functionName: 'nextTokenId' }) as Promise<bigint>;
 
 async function selectPool(page: Page, kind: 'plain' | 'guard') {
+  await expect(page.getByTestId('mint-pool')).toBeVisible(); // P7-1: the Positions page is a lazy chunk; allTextContents does not wait
   const opts = await page.getByTestId('mint-pool').locator('option').allTextContents();
   const idx = opts.findIndex((o) => (kind === 'guard' ? o.includes('TradeGuard') : !o.includes('TradeGuard')));
   expect(idx).toBeGreaterThanOrEqual(0);
