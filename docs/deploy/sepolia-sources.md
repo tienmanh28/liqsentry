@@ -61,6 +61,19 @@ Trang còn in các hàng không dùng ở P7-3b, có code on-chain, ghi để tr
 | PoolSwapTest | `0x9b6b46e2c869aa39918db7f52f5557fe577b6eee` | 6950 | không dùng |
 | PoolModifyLiquidityTest | `0x0c478023803a644c94c4ce1c1e7b9a087e411b0a` | 6050 | không dùng |
 
+## 2b. Tham chiếu mainnet (CHỈ để đo ở S2, không deploy, không dùng trong contract)
+
+| Trường | Giá trị | Nguồn / xác nhận |
+|---|---|---|
+| Proxy ETH / USD, Ethereum mainnet | `0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419` | Trang https://docs.chain.link/data-feeds/price-feeds/addresses (dữ liệu nhúng, mục ETH / USD, `path: eth-usd`) và `https://reference-data-directory.vercel.app/feeds-mainnet.json`, đọc 2026-12-02 |
+| Aggregator (theo nguồn) | `0x7d4E742018fb52E48b08BE73d041C18B21de6Fb5` | **khớp** `proxy.aggregator()` on-chain |
+| Heartbeat / deviation | 3600 s / 0.5 % | cùng hai nguồn |
+| On-chain | `decimals()` = 8, `description()` = "ETH / USD", `version()` = 6, `phaseId()` = 7, code 9571 byte | `eth_call`/`eth_getCode`, chain id 1 |
+
+Danh mục còn các mục ETH / USD khác (`eth-usd-svr`, `eth-usd-shared-svr`: biến thể SVR); không dùng. Chọn mục `path: eth-usd`
+(không hậu tố SVR), cũng là mục có trong trang địa chỉ docs. Trang `data.chain.link` không đọc được (HTTP 429) nên địa chỉ này
+**chưa được xác nhận từ trang đó**; đây chỉ là feed tham chiếu cho phép đo, không ảnh hưởng địa chỉ dùng cho deploy.
+
 ## 3. CHƯA XÁC NHẬN / giới hạn
 
 - Heartbeat 3600 s và deviation 1 %: chỉ từ nguồn (docs + danh mục), chưa qua trang `data.chain.link` (429) và không
