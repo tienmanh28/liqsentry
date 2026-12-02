@@ -6,14 +6,17 @@
  *   LIQSENTRY_RPC_URL        overrides the manifest's rpcUrl                (optional)
  *   LIQSENTRY_CHAIN_ID       default 31337
  *   LIQSENTRY_RATE_LIMIT_RETRIES  extra tries after "rate limited" (HTTP 429 etc.), default 4, 0..20
+ *   LIQSENTRY_DB_TLS         off (default) | verify: TLS with certificate and host name checked (src/db/tls.ts)
  */
 import { readFileSync } from 'node:fs';
 import { Client } from 'pg';
 import { parseManifest, type IndexerConfig } from '../ingest/config.ts';
 import { RpcClient } from '../ingest/rpc.ts';
 import { MAX_TRUSTED_PROXY_HOPS } from '../api/client-ip.ts';
+import { resolveDbSsl } from '../db/tls.ts';
+import { UsageError } from './usage-error.ts';
 
-export class UsageError extends Error {}
+export { UsageError };
 type Env = Record<string, string | undefined>;
 
 const need = (env: Env, name: string): string => env[name] ?? ((): never => { throw new UsageError(`${name} is required`); })();
@@ -49,7 +52,8 @@ export async function openTools(env: Env = process.env, signal?: AbortSignal): P
   const cfg = parseManifest(raw, { expectedChainId: intEnv(env, 'LIQSENTRY_CHAIN_ID', 31337, 1, 2 ** 31 - 1) as number });
   const rateLimitRetries = intEnv(env, 'LIQSENTRY_RATE_LIMIT_RETRIES', undefined, 0, 20);
   const rpc = new RpcClient({ url: env['LIQSENTRY_RPC_URL'] ?? cfg.rpcUrl, ...(signal === undefined ? {} : { signal }), ...(rateLimitRetries === undefined ? {} : { rateLimitRetries }) });
-  const db = new Client({ connectionString: databaseUrl, application_name: 'liqsentry-indexer' });
+  const ssl = resolveDbSsl(env, 'LIQSENTRY_DATABASE_URL', databaseUrl); // LIQSENTRY_DB_TLS: off (default) | verify
+  const db = new Client({ connectionString: databaseUrl, application_name: 'liqsentry-indexer', ssl });
   await db.connect().catch((e: Error) => { throw new UsageError(`database: cannot connect (${e.name})`); });
   return { cfg, rpc, db };
 }

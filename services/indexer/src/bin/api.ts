@@ -19,6 +19,7 @@ import { ApiDb } from '../api/db.ts';
 import { createApiServer, stopServer } from '../api/http.ts';
 import { TokenBuckets } from '../api/ratelimit.ts';
 import { handleApi } from '../api/router.ts';
+import { resolveDbSsl } from '../db/tls.ts';
 import { intEnv, resolveApiOrigin, resolveTrustedProxyHops, UsageError } from './env.ts';
 
 const out = (o: Record<string, unknown>): void => {
@@ -36,7 +37,7 @@ async function main(): Promise<number> {
   const confirmations = BigInt(n('LIQSENTRY_API_CONFIRMATIONS', 0, 0, 10_000));
   const windowW = n('LIQSENTRY_WINDOW', 64, 1, 10_000);
   const db = ApiDb.open({
-    url, chainId, confirmations, staleAfterS: n('LIQSENTRY_API_STALE_AFTER_S', 60, 1, 86_400), statementTimeoutMs: n('LIQSENTRY_API_STATEMENT_TIMEOUT_MS', 3_000, 100, 60_000),
+    url, ssl: resolveDbSsl(env, 'LIQSENTRY_API_DATABASE_URL', url), chainId, confirmations, staleAfterS: n('LIQSENTRY_API_STALE_AFTER_S', 60, 1, 86_400), statementTimeoutMs: n('LIQSENTRY_API_STATEMENT_TIMEOUT_MS', 3_000, 100, 60_000),
     connectTimeoutMs: 3_000, poolSize: n('LIQSENTRY_API_POOL_SIZE', 5, 1, 50),
   });
   const limiter = new TokenBuckets({ burst: n('LIQSENTRY_API_BURST', 10, 1, 1_000), perMinute: n('LIQSENTRY_API_RATE_PER_MIN', 60, 1, 100_000) });

@@ -6,12 +6,13 @@
  * the transaction is READ ONLY as well.
  */
 import { Pool, type PoolClient } from 'pg';
+import type { DbSsl } from '../db/tls.ts';
 import type { CursorBody } from './cursor.ts';
 import { ApiError, type Meta } from './errors.ts';
 import { buildMeta, classifySync, deploymentIdOf, type Classified, type SyncRow } from './meta.ts';
 
 export type Row = Record<string, unknown>;
-export type ApiDbOptions = { url: string; chainId: bigint; confirmations: bigint; staleAfterS: number; statementTimeoutMs: number; connectTimeoutMs: number; poolSize: number };
+export type ApiDbOptions = { url: string; ssl?: DbSsl; chainId: bigint; confirmations: bigint; staleAfterS: number; statementTimeoutMs: number; connectTimeoutMs: number; poolSize: number };
 
 export type Snapshot = {
   q: (sql: string, params?: unknown[]) => Promise<Row[]>;
@@ -55,7 +56,7 @@ export class ApiDb {
 
   static open(o: ApiDbOptions): ApiDb {
     const pool = new Pool({
-      connectionString: o.url, max: o.poolSize, connectionTimeoutMillis: o.connectTimeoutMs, idleTimeoutMillis: 10_000,
+      connectionString: o.url, ssl: o.ssl ?? false, max: o.poolSize, connectionTimeoutMillis: o.connectTimeoutMs, idleTimeoutMillis: 10_000,
       statement_timeout: o.statementTimeoutMs, query_timeout: o.statementTimeoutMs + 2_000, idle_in_transaction_session_timeout: 15_000, application_name: 'liqsentry-api',
     });
     pool.on('error', () => undefined); // an idle connection that dies must not crash the process; the next request opens a new one

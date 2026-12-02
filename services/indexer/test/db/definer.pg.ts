@@ -94,7 +94,7 @@ test('the definer owner holds only what its functions need: UPDATE on 4 sync_sta
   }
 });
 
-test('EXECUTE on SECURITY DEFINER functions: cas_checkpoint and retire_namespace for owner and indexer_writer; the FB-1 audit trigger functions for the owner only; no PUBLIC grant', async () => {
+test('EXECUTE on SECURITY DEFINER functions: cas_checkpoint and retire_namespace for owner and indexer_writer; the FB-1 and P7-2 audit trigger functions for the owner only; no PUBLIC grant', async () => {
   const r = await db.owner.query<{ name: string; grantee: string }>(
     `SELECT p.proname AS name, CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END AS grantee
        FROM pg_proc p CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a
@@ -103,11 +103,12 @@ test('EXECUTE on SECURITY DEFINER functions: cas_checkpoint and retire_namespace
   assert.ok(!r.rows.some((x) => x.grantee === 'PUBLIC'), `PUBLIC can execute: ${JSON.stringify(r.rows.filter((x) => x.grantee === 'PUBLIC'))}`);
   const owner = (await functions()).rows.find((f) => f.name === 'cas_checkpoint')?.owner as string;
   const by = (name: string) => r.rows.filter((x) => x.name === name).map((x) => x.grantee).sort();
-  assert.deepEqual([...new Set(r.rows.map((x) => x.name))].sort(), ['audit_canonical_flip', 'audit_resync_cleared', 'cas_checkpoint', 'retire_namespace']);
+  assert.deepEqual([...new Set(r.rows.map((x) => x.name))].sort(), ['audit_canonical_flip', 'audit_reorg_log', 'audit_resync_cleared', 'cas_checkpoint', 'retire_namespace']);
   assert.deepEqual(by('cas_checkpoint'), ['indexer_writer', owner].sort());
   assert.deepEqual(by('retire_namespace'), ['indexer_writer', owner].sort());
   assert.deepEqual(by('audit_canonical_flip'), [owner], 'a trigger function: nobody calls it directly');
   assert.deepEqual(by('audit_resync_cleared'), [owner]);
+  assert.deepEqual(by('audit_reorg_log'), [owner], 'P7-2 (0014): a trigger function as well');
 });
 
 test('PUBLIC (a role with no grants) and api_reader cannot call cas_checkpoint; indexer_writer can', async () => {
