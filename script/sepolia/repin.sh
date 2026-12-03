@@ -18,15 +18,22 @@
 #   (all output goes through a URL filter). `--rpc-url` is accepted for http://127.0.0.1:PORT only.
 # * Stale or reverting oracle => STOP (fail-closed). Pool already within --threshold-bps (default 20)
 #   of the oracle => prints "no-op" and sends nothing.
+# * GAS (P7-4b, the same mechanism as deploy_stage.sh): with --execute the wrapper first SIMULATES run() with no signer,
+#   then asks the NODE (read-only eth_simulateV1, scripts/node_gas.py) for the gas of every transaction, prints the
+#   pending-transactions table with the gas source, and only then asks for the typed chain id and calls the signer
+#   with `--skip-simulation --gas-estimate-multiplier 130` (forge asks the node, never uses its local-simulation gas).
+#   Budget: LS_GAS_BUDGET_ETH (default 0.03 ETH), gas-price cap GAS_PRICE_CAP_GWEI (default 5).
 # * The manifest is the deploy manifest saved OUTSIDE the repository (schema liqsentry-p7-deploy-manifest/1).
-# Exit: 0 ok (pulled, no-op or dry-run ok), 1 failed, 2 usage, 3 NOT RUN (no RPC), 4 manifest or
-# cross-check problem, 6 a URL appeared in saved output.
+# Exit: 0 ok (pulled, no-op or dry-run ok), 1 failed, 2 usage, 3 NOT RUN (no RPC), 4 manifest or cross-check problem,
+# 6 a URL appeared in saved output; --execute only: 10 the pre-sign simulation failed, 11 the gas table could not be built,
+# 14 the node could not be asked for gas, 15 a transaction reverts on the node, 16 a transaction needs more than the
+# per-transaction cap 16,777,216, 17 worst-case cost above the budget or gas price unknown. 10..17: NOTHING was sent.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 REPO=$PWD
 
 MANIFEST="" MODE=dry CHAIN_ID="" MAX_IN="" THRESHOLD=20 ACCOUNT="" SENDER="" UNLOCKED=0 LOCAL_RPC="" SWAP_TEST=""
-usage() { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --manifest) MANIFEST="${2:-}"; shift 2 ;;
@@ -145,24 +152,83 @@ fi
 
 # ---- 3) execute
 [ "$ACTION" = pull ] || { echo "EXECUTE: nothing to send"; exit 0; }
+
+# 3a) simulation with NO signer (nothing is sent). Besides checking that run() works, it makes forge write its dry-run record:
+#     the list of transactions (from, to, calldata) that the gas table below is built from. Remove the old record first (a
+#     generated, git-ignored file) so that a table can never be built from an older run; the timestamp check is a second guard.
+RECORD="broadcast/RepinSepolia.s.sol/${NODE_CHAIN}/dry-run/run-latest.json"
+rm -f -- "$RECORD"
+START_MS=$(( $(date +%s) * 1000 ))
+SLOG="$OUT/repin-$STAMP-simulation.log"
+if ! run_forge "$SLOG" --sig "run()" --rpc-url "$RPC" --sender "$SENDER"; then
+  echo "STOP: the simulation of the re-pin failed. NOTHING was sent."; stop_reason "$SLOG"; exit 10
+fi
+show "$SLOG" | grep RESULT | sed 's/^/simulation (NOTHING sent): /'
+
+# 3b) gas from the NODE (read-only eth_simulateV1, scripts/node_gas.py, the same helper and the same exit codes as
+#     deploy_stage.sh). forge's own default (local simulation x1.30) is NOT used: on Sepolia it ran out of gas (P7-4 incident).
+#     The URL goes to the helper through the environment only, never through argv, and is never printed.
+GAS_PRICE=$(cast gas-price --rpc-url "$RPC" 2>/dev/null || echo 0)
+[[ "$GAS_PRICE" =~ ^[0-9]+$ ]] || GAS_PRICE=0
+NODE_GAS_JSON="$OUT/repin-$STAMP-node-gas.json"
+TLOG="$OUT/repin-$STAMP-gas-table.txt"
+LS_NODE_GAS_RPC="$RPC" python3 -I -B scripts/node_gas.py \
+  --record "$RECORD" --start-ms "$START_MS" --stage R --sim-log "$SLOG" --gas-price "$GAS_PRICE" \
+  --price-cap-gwei "${GAS_PRICE_CAP_GWEI:-5}" --budget-eth "${LS_GAS_BUDGET_ETH:-0.03}" --out "$NODE_GAS_JSON" | filter | tee "$TLOG"
+TABLE_RC=${PIPESTATUS[0]}
+case "$TABLE_RC" in
+  0) ;;
+  3)  echo "STOP: could not build the table of pending transactions: refusing to sign blind. NOTHING was sent." >&2; exit 11 ;;
+  14) echo "STOP: the node could not be asked for the gas of the re-pin: refusing to sign with a local-simulation number. NOTHING was sent." >&2; exit 14 ;;
+  15) echo "STOP: a transaction of the re-pin REVERTS on the node (see the table). NOTHING was sent." >&2; exit 15 ;;
+  16) echo "STOP: a transaction of the re-pin needs more gas than the per-transaction cap 16,777,216. NOTHING was sent." >&2; exit 16 ;;
+  17) echo "STOP: the worst-case cost is above the budget (LS_GAS_BUDGET_ETH, default 0.03 ETH) or the gas price is unknown. NOTHING was sent." >&2; exit 17 ;;
+  *)  echo "STOP: the gas-table step failed (rc=$TABLE_RC). NOTHING was sent." >&2; exit 11 ;;
+esac
+
+# 3c) the typed chain-id gate, AFTER the table, so the Owner confirms exactly the transactions and gas shown above
 if [ "$LOOPBACK" != 1 ]; then
   echo "Owner duyet truoc khi ky: this will send up to 5 transactions on chain $NODE_CHAIN (spend cap $MAX_IN raw units)."
   printf 'Type the chain id (%s) to confirm: ' "$NODE_CHAIN"
   read -r ANSWER || ANSWER=""
   [ "$ANSWER" = "$NODE_CHAIN" ] || { echo "STOP: not confirmed; nothing was sent"; exit 1; }
 fi
+
+# 3d) the signer. --skip-simulation: forge does NOT use its local-simulation gas; it asks the node (eth_estimateGas) for each
+#     transaction right before sending it, after the previous one is confirmed (--slow), and applies x1.30, as the table says.
 ELOG="$OUT/repin-$STAMP-execute.log"
 SIGNER=(--sender "$SENDER")
 if [ "$UNLOCKED" = 1 ]; then SIGNER+=(--unlocked); else SIGNER+=(--account "$ACCOUNT"); fi
-if ! run_forge "$ELOG" --sig "run()" --rpc-url "$RPC" --broadcast --slow "${SIGNER[@]}"; then
+if ! run_forge "$ELOG" --sig "run()" --rpc-url "$RPC" --broadcast --slow --skip-simulation --gas-estimate-multiplier 130 "${SIGNER[@]}"; then
   echo "EXECUTE FAILED"; stop_reason "$ELOG"; exit 1
 fi
 show "$ELOG" | grep RESULT
+# what the node predicted and what the chain used, transaction by transaction (no hashes are printed)
+python3 -I -B - "broadcast/RepinSepolia.s.sol/${NODE_CHAIN}/run-latest.json" "$START_MS" "$NODE_GAS_JSON" <<'PY' | tee "$OUT/repin-$STAMP-receipts.txt" || true
+import json, os, sys
+path, start_ms, njson = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+try:
+    pred = [t.get("node_gas_used") for t in json.load(open(njson, encoding="utf-8"))["txs"]]
+except Exception:
+    pred = []
+if os.path.exists(path):
+    d = json.load(open(path, encoding="utf-8"))
+    if int(d.get("timestamp", 0)) >= start_ms:
+        total = 0
+        for i, (t, r) in enumerate(zip(d["transactions"], d["receipts"]), 1):
+            g = int(r["gasUsed"], 16)
+            total += g
+            nd = pred[i - 1] if i - 1 < len(pred) and pred[i - 1] else None
+            print("tx %2d %-26s gasUsed=%-9d status=%s%s" % (
+                i, str(t.get("function") or t.get("contractName") or t.get("transactionType"))[:26], g,
+                "ok" if r["status"] in ("0x1", 1) else r["status"], ("  (node predicted %d)" % nd) if nd else ""))
+        print("total gasUsed=%d in %d transactions" % (total, len(d["receipts"])))
+PY
 # ---- 4) post-fix check (read-only)
 ALOG="$OUT/repin-$STAMP-after.log"
 run_forge "$ALOG" --sig "plan()" --rpc-url "$RPC" || { echo "STOP: post-check plan() failed"; stop_reason "$ALOG"; exit 1; }
 show "$ALOG"
 crosscheck "$ALOG" || { echo "STOP: post-check cross-check mismatch" >&2; exit 4; }
-if grep -R -n -E '[a-zA-Z][a-zA-Z0-9+.-]*://' "$OUT"/repin-"$STAMP"-*.log | grep -v '<url-filtered>'; then echo "STOP: URL in saved logs" >&2; exit 6; fi
+if grep -R -n -E '[a-zA-Z][a-zA-Z0-9+.-]*://' "$OUT"/repin-"$STAMP"-* | grep -v '<url-filtered>'; then echo "STOP: URL in saved output" >&2; exit 6; fi
 grep -q 'action=noop' "$ALOG" && echo "EXECUTE OK: the pool is within ${THRESHOLD} bps of the oracle" || { echo "EXECUTE DONE but the pool is not within the threshold (cap too low?)"; exit 1; }
 exit 0

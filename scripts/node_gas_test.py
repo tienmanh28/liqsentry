@@ -338,6 +338,68 @@ class NoList(Base):
         self.assertEqual(node.requests, [])
 
 
+# ------------------------------------------------------------------------------------------ stage R (the pool re-pin, P7-4b)
+class StageR(Base):
+    """script/sepolia/repin.sh uses this helper with --stage R: the same mechanism, the same exit codes as a deploy stage."""
+
+    def rec(self, n=3):
+        # the re-pin: CREATE of PoolSwapTest, then calls (mint/approve/swap/approve(0)); the sender is the same for all
+        return make_record(n, kinds=["CREATE"] + ["CALL"] * (n - 1))
+
+    def test_stage_r_is_accepted_and_the_limits_come_from_the_node(self):
+        used = [3_200_000, 70_000, 95_000, 240_000]
+        node = self.node(used=used)
+        rc, out, jpath = self.run_cli(node, self.rec(4), stage="R")
+        self.assertEqual(rc, 0, out)
+        got = load(jpath)
+        self.assertEqual(got["stage"], "R")
+        self.assertEqual([r["limit"] for r in got["txs"]], [ceil130(u) for u in used])
+        self.assertTrue(all(r["source"] == "node" for r in got["txs"]))
+        self.assertIn("PENDING TRANSACTIONS, re-pin (stage R)", out)
+        self.assertIn("source: node", out)
+        self.assertEqual(len([r for r in node.requests if r["method"] == "eth_simulateV1"]), 1)
+
+    def test_stage_r_the_local_forge_limit_is_not_used(self):
+        # the incident: the local simulation said 1,486,231 for the PoolSwapTest CREATE, the node needed 7,995,353
+        node = self.node(used=[6_150_271, 98_361, 229_911])
+        rc, out, jpath = self.run_cli(node, make_record(3, kinds=["CREATE", "CALL", "CALL"], local_gas="0x16af97"), stage="R")
+        self.assertEqual(rc, 0, out)
+        got = load(jpath)
+        self.assertEqual(got["txs"][0]["limit"], ceil130(6_150_271))
+        self.assertGreater(got["txs"][0]["limit"], int("0x16af97", 16))
+        self.assertNotIn(int("0x16af97", 16), [r["limit"] for r in got["txs"]])
+
+    def test_stage_r_revert_stops_with_15(self):
+        node = self.node(used=[3_000_000, 50_000, 90_000], statuses=["0x1", "0x1", "0x0"])
+        rc, out, jpath = self.run_cli(node, self.rec(3), stage="R")
+        self.assertEqual(rc, 15, out)
+        self.assertIn("NOTHING was sent", out)
+        self.assertEqual(load(jpath)["verdict"], "reverts")
+
+    def test_stage_r_above_the_cap_stops_with_16(self):
+        node = self.node(used=[12_905_552, 60_000])
+        rc, out, jpath = self.run_cli(node, self.rec(2), stage="R", budget="100")
+        self.assertEqual(rc, 16, out)
+        self.assertEqual(load(jpath)["verdict"], "above_cap")
+
+    def test_stage_r_over_budget_stops_with_17(self):
+        node = self.node(used=[6_000_000, 60_000])
+        rc, out, jpath = self.run_cli(node, self.rec(2), stage="R", gas_price=3_000_000_000)  # ~7.9M gas x 6 gwei = 0.047 ETH > 0.03
+        self.assertEqual(rc, 17, out)
+        self.assertEqual(load(jpath)["verdict"], "over_budget")
+
+    def test_stage_r_node_that_cannot_be_asked_stops_with_14(self):
+        node = self.node(used=[1], mode="no_method")
+        rc, out, _ = self.run_cli(node, self.rec(1), stage="R")
+        self.assertEqual(rc, 14, out)
+        self.assertNotIn("127.0.0.1", out)  # the URL is never printed
+
+    def test_unknown_stage_is_still_refused(self):
+        node = self.node(used=[1])
+        rc, _, _ = self.run_cli(node, self.rec(1), stage="Z")
+        self.assertEqual(rc, 2)
+
+
 # ------------------------------------------------------------------------------------------ library-level checks
 class Library(unittest.TestCase):
     def test_margin_is_a_ceiling(self):

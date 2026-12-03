@@ -22,9 +22,10 @@ Exit codes:  0 ok | 2 bad arguments | 3 no transaction list from forge | 4 stage
 Every non-zero code means: NOTHING was sent.
 
 The node URL is read from the environment variable LS_NODE_GAS_RPC (never from argv) and is never printed.
-Usage (called by script/sepolia/deploy_stage.sh):
-  LS_NODE_GAS_RPC=... python3 -I -B scripts/node_gas.py --record FILE --start-ms N --stage A|B|C --sim-log FILE \
+Usage (called by script/sepolia/deploy_stage.sh and script/sepolia/repin.sh):
+  LS_NODE_GAS_RPC=... python3 -I -B scripts/node_gas.py --record FILE --start-ms N --stage A|B|C|R --sim-log FILE \
       --gas-price WEI --price-cap-gwei N --budget-eth X --out JSON
+Stage R is the pool re-pin (script/sepolia/repin.sh, P7-4b): the same mechanism and the same exit codes as a deploy stage.
 """
 from __future__ import annotations
 
@@ -122,6 +123,10 @@ def load_record(path: str, start_ms: int) -> tuple[list[dict], bool]:
     return [], True
 
 
+def label(stage: str) -> str:
+    return "re-pin (stage R)" if stage == "R" else "stage %s" % stage
+
+
 def short(v: object, n: int = 44) -> str:
     v = str(v)
     return v if len(v) <= n else v[: n - 12] + "…(" + str(len(v)) + " chars)"
@@ -183,7 +188,7 @@ def plan(rows: list[dict], sim: list[dict] | None, gas_price: int, budget_wei: i
 # ------------------------------------------------------------------------------------------------ output
 def render(stage: str, rows: list[dict], p: dict | None, local_sim_total: int | None, asked: bool) -> None:
     print()
-    print("PENDING TRANSACTIONS, stage %s" % stage)
+    print("PENDING TRANSACTIONS, %s" % label(stage))
     for r in rows:
         print("%2d) %-7s %s %s" % (r["n"], r["kind"], r["target"], ("(" + r["name"] + ")") if r["name"] else ""))
         lim = "{:,}".format(r["limit"]) if r["limit"] is not None else ("UNKNOWN (the node was not asked)" if not asked else "NONE (the node says this transaction fails)")
@@ -254,7 +259,7 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(add_help=True)
     ap.add_argument("--record", required=True)
     ap.add_argument("--start-ms", type=int, required=True)
-    ap.add_argument("--stage", required=True, choices=["A", "B", "C"])
+    ap.add_argument("--stage", required=True, choices=["A", "B", "C", "R"])
     ap.add_argument("--sim-log", required=True)
     ap.add_argument("--gas-price", type=int, required=True)
     ap.add_argument("--price-cap-gwei", required=True)
