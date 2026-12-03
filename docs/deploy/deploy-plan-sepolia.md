@@ -2,7 +2,7 @@
 
 Nguồn sự thật vẫn là `LIQSENTRY_MASTER_SPEC.md`; nếu mâu thuẫn, Master Spec và chỉ thị mới nhất của Owner thắng.
 Đây là kế hoạch kỹ thuật do cùng họ mô hình đã viết mã soạn ra (self-review), **không phải review độc lập**.
-Tài liệu này chuẩn bị và chạy thử (dry-run) trên Anvil fork; **chưa deploy gì lên Sepolia thật**. Lần chạy thật là việc của Owner ở P7-4,
+Tài liệu này chuẩn bị và chạy thử (dry-run) trên Anvil fork; **chưa deploy xong gì lên Sepolia thật** (lần ký thật đầu tiên, chặng A giao dịch 1, hết gas; xem mục 4 "Sự cố gas P7-4"). Lần chạy thật là việc của Owner ở P7-4,
 từng hành động một. Trạng thái tối đa của gate: PASS_CANDIDATE; chỉ Owner cấp PASS.
 
 ## 1. Thứ tự deploy (một script, một người ký, ba chặng)
@@ -48,15 +48,42 @@ Không có khóa trong bất kỳ file nào. `--broadcast` chỉ trỏ tới `12
 - Địa chỉ Chainlink ETH/USD, PoolManager, PositionManager, Permit2 **chỉ** nằm ở `docs/deploy/sepolia-sources.md` (kèm nguồn). Runner `script/sepolia/` trích chúng
   từ file đó lúc chạy rồi truyền vào script bằng biến môi trường `LS_*`; script không chứa địa chỉ nào ngoài bộ deploy CREATE2 chuẩn và tự kiểm mọi thứ on-chain (bước 0).
 - File thực thi: `script/sepolia/DeploySepolia.s.sol` (deploy), `script/sepolia/CheckSepoliaDeployment.s.sol` (kiểm đọc-only + swap mô phỏng, **không bao giờ** `startBroadcast`),
-  `script/sepolia/addresses_env.sh` (trích `LS_*` từ `sepolia-sources.md`, mỗi nhãn phải khớp đúng 1 dòng), `script/sepolia/deploy_stage.sh` (wrapper từng chặng: bảng giao dịch chờ ký, chuỗi xác nhận, manifest ngoài repo), `script/sepolia/dry_run.sh` (diễn tập ba chặng và các phá hoại cố ý trên Anvil fork),
+  `script/sepolia/addresses_env.sh` (trích `LS_*` từ `sepolia-sources.md`, mỗi nhãn phải khớp đúng 1 dòng), `script/sepolia/deploy_stage.sh` (wrapper từng chặng: bảng giao dịch chờ ký, chuỗi xác nhận, manifest ngoài repo), `scripts/node_gas.py` (hỏi node Sepolia gas từng giao dịch, chỉ đọc; xem mục 4), `script/sepolia/dry_run.sh` (diễn tập ba chặng và các phá hoại cố ý trên Anvil fork),
   `script/sepolia/post_deploy_check_fork.sh` (kiểm H3 trên fork, dùng chính ba chặng),
   `script/sepolia/ForkCheckMaxAge.s.sol` + `script/sepolia/fork_check.sh` (kiểm maxAge 7200 trên feed Chainlink thật, mục 8).
 - `GAS_PRICE_CAP_GWEI` (mặc định 5) là điều kiện dừng: nếu `tx.gasprice` lúc mô phỏng cao hơn thì script revert `GasPriceAboveCap` trước mọi giao dịch (đã thử: cap 0 → revert,
   0 block được đào). Giới hạn: đây là giá lúc mô phỏng (`eth_gasPrice` của node; trên fork lúc chạy thử là 1 gwei, `1000000008` wei); giá thật lúc gửi có thể khác.
 
-### Gas từng bước (đo từ receipt của lần dry-run trên Anvil fork Sepolia; 11 giao dịch)
+### Sự cố gas P7-4 và cách lấy gas nay: từ NODE, không từ mô phỏng cục bộ
 
-| Bước | Giao dịch | gasUsed |
+Lần ký thật đầu tiên (chặng A, giao dịch 1, MockWETH qua bộ deploy CREATE2 chuẩn) bị node nhận nhưng **revert**: giới hạn gas đã ký 985 367, `gasUsed` 790 717, `status 0`. Nguyên nhân: `forge script` đặt giới hạn từng giao dịch = gas đo trong **mô phỏng cục bộ** × 1,30 và không hỏi node; mô phỏng cục bộ (revm/Anvil) không áp dụng luật gas của Sepolia, nơi cùng giao dịch cần nhiều gas hơn nhiều. `eth_estimateGas` của node cho giao dịch 1 trả 4 763 149 (so với 713 389 đo cục bộ).
+Hash của giao dịch hỏng **không** nằm trong file nào được Git theo dõi (chỉ ở báo cáo ngoài repo).
+
+Cách làm nay (`script/sepolia/deploy_stage.sh` + `scripts/node_gas.py`): mô phỏng của `forge` chỉ cho **danh sách** giao dịch; gas do node tính qua MỘT lệnh chỉ-đọc `eth_simulateV1` chứa cả chặng (trạng thái mang từ giao dịch này sang giao dịch sau, nên chặng C chạy được); giới hạn = node `gasUsed` × 1,30; bảng chờ ký ghi nguồn của từng số. Wrapper **dừng, không gửi gì**, với mã 14 (node không trả lời), 15 (một giao dịch revert), 16 (một giao dịch vượt trần 16 777 216 gas của mạng) và 17 (chi phí tối đa, tính ở 2 lần giá gas hiện tại, vượt `LS_GAS_BUDGET_ETH`, mặc định 0,03 ETH cho một chặng). Lúc gửi, `forge --skip-simulation --gas-estimate-multiplier 130` hỏi node lại ngay trước từng giao dịch. Cách đọc bảng và việc làm khi dừng: `CHECKLIST-P7-4.md` mục 2.4; chạy lại chặng A khi đã có giao dịch hỏng: mục 3.3.
+
+### Gas từng giao dịch trên node Sepolia thật (đo chỉ-đọc `eth_simulateV1`, 2026-12-03; 11 giao dịch)
+Calldata lấy từ diễn tập cục bộ ba chặng (số mint, giá oracle, hạn Permit2 của chặng C khác vài chữ số so với lúc chạy thật); node mô phỏng tuần tự nên giao dịch sau thấy trạng thái giao dịch trước.
+
+| Bước | Giao dịch | gasUsed trên node | Gas cục bộ (Anvil), THAM CHIẾU | Tỉ lệ |
+|---|---|---|---|---|
+| MockWETH (solmate `MockERC20`) | 1 | 4 686 425 | 713 389 | 6,57 |
+| MockUSDC | 1 | 4 555 201 | 691 243 | 6,59 |
+| `ChainlinkOracleAdapter` | 1 | 2 066 478 | 328 940 | 6,28 |
+| `LiqSentryHook` (CREATE2 đã đào salt) | 1 | 7 528 399 | 1 108 401 | 6,79 |
+| `mint` hai token giả | 2 | 238 138 + 238 218 | 68 098 + 68 178 | 3,5 |
+| `approve` + `Permit2.approve` cho hai token | 4 | 127 797 + 129 646 + 127 845 + 129 694 | 45 877 + 47 626 + 45 925 + 47 674 | 2,7 đến 2,8 |
+| `multicall` (initializePool + MINT_POSITION + SETTLE_PAIR) | 1 | 1 807 917 | 468 781 | 3,86 |
+| **Tổng** | **11** | **21 635 758** (A 11 308 104, B 7 528 399, C 2 799 255) | **3 634 132** | **5,95** |
+
+Giới hạn gửi = ×1,30 ⇒ tổng ≈ 28,1 triệu gas: ≈ 0,028 ETH ở 1 gwei, ≈ 0,14 ETH ở mức trần 5 gwei; ở giá lúc đo (vài chục wei) dưới 10⁻⁹ ETH. Lớn nhất là hook: 44,9% trần mỗi giao dịch (58,3% sau ×1,3); wrapper cảnh báo từ 80%.
+`eth_estimateGas` độc lập trên node cho chặng A: 4 763 149 / 4 629 842 / 2 101 615 (cao hơn `gasUsed` 1,6 đến 1,7%), khớp bảng trên.
+**Nguyên nhân gas thật cao 3 đến 7 lần chưa xác nhận** (giả thuyết, chưa kiểm: cấu hình gas của hard fork mới trên Sepolia). Không cần biết nguyên nhân để dùng cách lấy gas từ node.
+**Không kiểm được trên Anvil:** Anvil/revm không tái hiện luật gas của mạng thật, nên diễn tập chỉ chứng minh **cơ chế** (hỏi node, in nguồn, dừng khi quá ngân sách), không chứng minh số gas.
+
+### Gas trên Anvil fork (THAM CHIẾU, KHÔNG dùng để đặt giới hạn hay duyệt ngân sách)
+Đo từ receipt của lần dry-run trên Anvil fork Sepolia (11 giao dịch); **thấp hơn Sepolia thật 3 đến 7 lần** (bảng trên), và chính các giới hạn tính từ những số này là nguyên nhân sự cố.
+
+| Bước | Giao dịch | gasUsed (Anvil) |
 |---|---|---|
 | MockWETH (solmate `MockERC20`) | 1 | 713 389 |
 | MockUSDC | 1 | 691 243 |
@@ -67,8 +94,8 @@ Không có khóa trong bất kỳ file nào. `--broadcast` chỉ trỏ tới `12
 | `multicall` (initializePool + MINT_POSITION + SETTLE_PAIR) | 1 | 468 973 |
 | **Tổng** | **11** | **3 634 324** |
 
-Chi phí ước tính = gas × giá gas: ≈ 0,0036 ETH ở 1 gwei, ≈ 0,0182 ETH ở mức trần 5 gwei (chỉ là phép nhân; không có đo trên Sepolia thật).
-Gas in trong script (`gas(simulation)`) là độ lệch `gasleft()` trong mô phỏng, không phải gas receipt; số có giá trị là bảng trên.
+Phép nhân trên số Anvil (≈ 0,0036 ETH ở 1 gwei, ≈ 0,0182 ETH ở trần 5 gwei) là **số cũ, sai cho Sepolia thật**; dùng bảng node ở trên.
+Gas in trong script (`gas(simulation)`) và `Estimated total gas used` của forge là độ lệch `gasleft()`/mô phỏng cục bộ, không phải gas thật.
 
 ## 5. Manifest (ghi NGOÀI repo)
 
@@ -158,7 +185,7 @@ Quét bằng `grep` trên đúng danh sách file `git diff --name-only 1fb7b29..
 ## 10. Chia chặng (P7-3b Phần C): ba chặng A/B/C, đã diễn tập trên Anvil fork
 
 Self-review, không phải review độc lập. Chưa chạy trên Sepolia thật. Mục tiêu: thay "một mật khẩu, 11 giao dịch" bằng **3 chặng**; mỗi chặng là MỘT lệnh riêng, Owner chạy rồi kiểm xong mới chạy chặng sau.
-Danh sách giao dịch T1–T11 là bảng thật ở `docs/deploy/CHECKLIST-P7-4.md` mục 3.0 (11 giao dịch, không phải 10); gas ở bảng dưới là số receipt đo ở dry-run Phần A (mục 4); số đo lại ở Phần C nằm ngay dưới bảng.
+Danh sách giao dịch T1–T11 là bảng thật ở `docs/deploy/CHECKLIST-P7-4.md` mục 3.0 (11 giao dịch, không phải 10); số gas nhắc dưới bảng là số receipt đo trên **Anvil** (tham chiếu, mục 4), không phải gas Sepolia thật; gas thật theo node ở mục 4.
 
 | Giao dịch | Việc | Chặng | Vì sao ranh giới ở đây |
 |---|---|---|---|
@@ -174,9 +201,9 @@ Danh sách giao dịch T1–T11 là bảng thật ở `docs/deploy/CHECKLIST-P7-
 | T10 | `Permit2.approve(token1, PositionManager, số cần, hạn 1 giờ)` | **C** | Như T8. |
 | T11 | `PositionManager.multicall([initializePool, MINT_POSITION + SETTLE_PAIR])` | **C** | Nguyên tử (TH-025): khởi tạo pool và nạp thanh khoản trong MỘT giao dịch, vốn tối đa = vốn gốc; có ai khởi tạo trước ở giá khác thì cả giao dịch revert. KHÔNG được tách đôi. Ngay trước khi gửi, chặng C đọc lại `slot0`: pool đã khởi tạo thì DỪNG và chỉ chỉ tới RUNBOOK R2-L3. |
 
-Gas receipt theo chặng (Anvil fork): Phần A đo A = 713 389 + 691 243 + 328 940 = 1 733 572; B = 1 108 401; C = 792 351; tổng 3 634 324.
+Gas receipt theo chặng (**Anvil fork, THAM CHIẾU**; thấp hơn Sepolia thật 3 đến 7 lần: A 11 308 104, B 7 528 399, C 2 799 255, tổng 21 635 758 theo node, mục 4): Phần A đo A = 713 389 + 691 243 + 328 940 = 1 733 572; B = 1 108 401; C = 792 351; tổng 3 634 324.
 Phần C đo lại bằng chính ba lệnh chặng: **A = 1 733 572 (3 giao dịch), B = 1 108 401 (1), C = 792 447 (7)**, tổng 3 634 420. C chênh Phần A 96 gas, toàn bộ ở giao dịch `multicall` (469 069 so với 468 973); chưa tìm nguyên nhân, không ảnh hưởng kết luận.
-Giới hạn gas forge ước tính (có biên an toàn, in trong bảng chờ ký): A 2 450 656, B 1 621 036, C 1 113 377.
+Giới hạn gas forge ước tính lúc đó (từ mô phỏng cục bộ ×1,30): A 2 450 656, B 1 621 036, C 1 113 377. **Đã bỏ:** các giới hạn này quá thấp cho Sepolia thật (sự cố gas P7-4); nay giới hạn lấy từ node (mục 4).
 
 ### Hành vi thật đã đo trên fork (`script/sepolia/dry_run.sh`, fork Sepolia, chain 11155111, cổng loopback)
 
@@ -190,6 +217,7 @@ Kết quả cuối: **0 sai lệch** trên toàn bộ kịch bản. Kiểm sau t
 | X4 | gõ sai chuỗi xác nhận: `APPROVE-B-1`, chữ thường, để trống, chuỗi của chặng khác | "NOTHING was sent", mã 5, 0 block (cả bốn kiểu). |
 | X5 | chạy lại chặng đã xong | A và B: **cố ý không làm gì**: kiểm lại trên chuỗi, in "nothing to sign", mã 0, giữ nguyên manifest, 0 block (không cần gõ xác nhận). C: dừng ở pool đã khởi tạo (như X3), mã 10, 0 block. |
 | X0 | `GAS_PRICE_CAP_GWEI=0` | `GasPriceAboveCap`, mã 10, 0 block. |
+| X6 | `LS_GAS_BUDGET_ETH` rất nhỏ (chi phí tối đa vượt ngân sách) | wrapper dừng **trước** ô xác nhận, mã 17, 0 block, không có manifest; bảng vẫn ghi `source: node`. Wrapper cũ (trước sửa) với cùng kịch bản đi tới ô xác nhận (mã 5 vì gõ sai) chứ không dừng. Chạy lại chặng đã xong giữ nguyên `stage-A-node-gas.json` của lần chạy gốc. |
 | O | tham số: không có tham số; chặng lạ; trộn `--local-fork` với `--account`; `--out` trong repo; chế độ thật không có terminal; `--yes`; `--force` | cả bảy bị từ chối, mã 2; `--out` trong repo bị từ chối **trước khi tạo thư mục**. Không có cờ nào bỏ qua xác nhận. |
 
 Lỗi tìm được khi diễn tập lần đầu (đã sửa trong wrapper, nêu để Owner biết): (1) wrapper tạo thư mục `--out` rồi mới kiểm có nằm trong repo; (2) forge để nguyên file dry-run cũ khi lần chạy không gửi gì, nên chặng đã xong từng hiện **bảng cũ** và đòi xác nhận.
@@ -198,8 +226,8 @@ Nay wrapper xóa file `broadcast/.../dry-run/run-latest.json` (file sinh ra, b�
 Quy tắc chung của cả ba chặng (đã cài và đã thử trên fork, trừ những điểm ghi rõ):
 
 - Trạng thái chặng trước đọc từ manifest NGOÀI repo **và** kiểm lại trên chuỗi (có code, getter khớp, `maxAge` 7200, mặt nạ hook, giá oracle đọc được), so với địa chỉ CREATE2 tính lại, phiên bản salt và ví ký; thiếu hoặc lệch thì DỪNG.
-- Mỗi chặng in "bảng giao dịch chờ ký" (đích, hàm, tham số, giới hạn gas từng giao dịch, tổng, giá gas, chi phí tối đa) và đòi gõ lại đúng MỘT chuỗi xác nhận (`APPROVE-<chặng>-<chainId>`, một lần thử) trước khi gọi bộ ký. Không có cờ bỏ qua ở chế độ thật; Ctrl+C chỉ là phanh phụ.
+- Mỗi chặng in "bảng giao dịch chờ ký" (đích, hàm, tham số, giới hạn gas từng giao dịch kèm nguồn là node, tổng, giá gas, chi phí tối đa so với ngân sách) và đòi gõ lại đúng MỘT chuỗi xác nhận (`APPROVE-<chặng>-<chainId>`, một lần thử) trước khi gọi bộ ký. Không có cờ bỏ qua ở chế độ thật; Ctrl+C chỉ là phanh phụ.
 - Script không đọc khóa từ biến môi trường hay file: người ký đến từ cờ `--account <tên keystore>` (Owner gõ mật khẩu); dry-run dùng `--unlocked --sender` của Anvil loopback.
 
 **Chưa thử (nói thẳng):** đường `--account` thật, gồm ô hỏi mật khẩu keystore khi đầu ra `forge` đi qua ống lọc của wrapper (kiểm cần tạo keystore, việc này bị cấm ở phần C); cờ `--sender` đi cùng `--account` trên Sepolia thật; lỗi giữa chừng thật trong một chặng (chỉ suy ra từ mã: hợp đồng đã có code bị bỏ qua);
-giá gas lúc gửi khác giá lúc mô phỏng (`GAS_PRICE_CAP_GWEI` chỉ kiểm lúc mô phỏng).
+giá gas lúc gửi khác giá lúc mô phỏng (`GAS_PRICE_CAP_GWEI` chỉ kiểm lúc mô phỏng); **gas của mạng thật**: diễn tập chỉ chứng minh cơ chế lấy gas từ node, chưa có lần ký thật nào dùng nó (số thật chỉ có ở phép đo chỉ-đọc, mục 4); `forge` hỏi node lại lúc gửi nên giới hạn gửi có thể lệch vài phần trăm so với bảng; đường `--account` thật cùng `--skip-simulation` chưa chạy.
