@@ -1,0 +1,97 @@
+LiqSentry P7-4: tóm tắt deploy Sepolia thật (đã làm sạch)
+==========================================================
+Ngày chạy: 03/12/2026. Mạng: Sepolia, chain id 11155111. Người ký: ví của Owner, keystore, mật khẩu Owner tự gõ.
+Người viết tóm tắt: Claude Code (Sonnet 5.5), self-review cùng họ model viết mã, KHÔNG phải independent review.
+Trạng thái tối đa của gate: PASS_CANDIDATE. Chỉ Owner cấp PASS.
+
+Đây là bản TÓM TẮT, không phải bản ghi giao dịch. Cố ý KHÔNG có trong file này: hash giao dịch, liên kết explorer,
+URL RPC, khóa, poolId, salt, địa chỉ ví của Owner. Bản gốc (manifest, log, biên lai) nằm NGOÀI repo ở
+~/liqsentry-clean-checks/p7/p7-4/ (deploy/manifest-A/B/C.json, deploy/stage-*-receipts.txt, receipts-gas.txt, deploy/stage-status.txt).
+Master Spec chỉ cho tạo SEPOLIA-RECEIPTS.md (kèm liên kết giao dịch) khi Owner duyệt; Owner đã chốt KHÔNG tạo file đó lúc này.
+
+1. Bốn hợp đồng đã deploy (địa chỉ công khai; nguồn: manifest-C.json ngoài repo)
+------------------------------------------------------------------------------
+MockWETH (solmate MockERC20, 18 decimals)  0x4E397C8Bc06ad9FB4bEaA38447758f07F02AF3D8
+MockUSDC (6 decimals)                      0x3c16EaBca07170CeeDAB410A918CBA3AF74D437e
+ChainlinkOracleAdapter                     0x59C92F283546eBF7F43465D7AA27686E4f4fb658
+LiqSentryHook                              0x6ac6CF7FAaa32FEDab2786f6EA9CbD8bC7Cd4080
+
+Hạ tầng dùng lại (địa chỉ và nguồn ở docs/deploy/sepolia-sources.md; manifest và H3 khớp nhau):
+PoolManager      0xE03A1074c86CFeDd5C142C4F04F1a1536e203543
+PositionManager  0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4
+Permit2          0x000000000022D473030F116dDEE9F6B43aC78BA3
+Chainlink ETH/USD 0x694AA1769357215DE4FAC081bf1f309aDC325306
+
+2. Tham số
+----------
+saltVersion v1 (không dùng v2). Hook đào salt: 21 923 vòng lặp; địa chỉ hook & 0x3FFF = 0x0080 (chỉ cờ beforeSwap).
+maxAge 7200 s (hook = adapter); maxDeviationBps 200 (M = 200 bps); expectedDecimals 8; tickSpacing 60; fee = DYNAMIC_FEE_FLAG.
+Constructor hook: (PoolManager, adapter, MockWETH, MockUSDC, 60, 7200, 200). Constructor adapter: (feed, 8, 7200, MockWETH, MockUSDC).
+
+3. Pool và vị thế đầu tiên (do multicall của chặng C tạo, một giao dịch nguyên tử)
+-------------------------------------------------------------------------------
+Thứ tự token: currency0 = MockUSDC, currency1 = MockWETH (wethIsCurrency0 = false).
+Giá oracle lúc lập manifest: 1523,04 USD/ETH (price18 = 1523,04 x 10^18). Giá khởi tạo pool = giá oracle (lệch 0 bps ở H3 và ở 4.4).
+sqrtPriceX96 khởi tạo 2030130374055326174495813872501227; tick khởi tạo 203035; dải tick 196980 đến 208980; thanh khoản 1 x 10^18.
+NFT vị thế: tokenId 42834, chủ là ví deployer (H3 P05 PASS).
+Block lúc lập manifest (trường forkBlock của manifest, tên cũ giữ nguyên): 12262858.
+
+4. Ba chặng và gas thật từng giao dịch (nguồn: deploy/stage-*-receipts.txt, receipts-gas.txt)
+-------------------------------------------------------------------------------------------
+Mọi dòng dưới đây có status = ok. Cột "node dự đoán" là gasUsed mà node Sepolia trả cho `eth_simulateV1` ngay trước khi ký
+(công cụ scripts/node_gas.py, chỉ đọc; giới hạn gửi = dự đoán x 1,30). Với cả 11 giao dịch, gasUsed thật BẰNG đúng dự đoán.
+
+Chặng A (3 giao dịch)                gasUsed thật   node dự đoán
+  T1 deploy MockWETH                   4 686 425      4 686 425
+  T2 deploy MockUSDC                   4 555 201      4 555 201
+  T3 deploy ChainlinkOracleAdapter     2 066 478      2 066 478
+  Tổng chặng A                        11 308 104     11 308 104
+
+Chặng B (1 giao dịch)
+  T4 deploy LiqSentryHook              7 528 399      7 528 399
+  Tổng chặng B                         7 528 399      7 528 399
+
+Chặng C (7 giao dịch)
+  T5 mint token giả (1)                  238 138        238 138
+  T6 mint token giả (2)                  238 218        238 218
+  T7 approve token -> Permit2 (1)        127 797        127 797
+  T8 Permit2.approve (1)                 129 646        129 646
+  T9 approve token -> Permit2 (2)        127 845        127 845
+  T10 Permit2.approve (2)                129 694        129 694
+  T11 PositionManager.multicall        1 807 881      1 807 881
+  Tổng chặng C                         2 799 219      2 799 219
+
+Tổng 11 giao dịch: 21 635 722 gas (A + B + C). Giao dịch lớn nhất là hook: 7 528 399 = 44,9% trần 16 777 216 gas mỗi giao dịch
+của mạng (giới hạn gửi sau x 1,30 là 58,3% trần).
+Đo chỉ-đọc TRƯỚC khi ký (CHECKLIST-P7-4 mục 2.4, trước đây ghi C = 2 799 255) lệch số thật 36 gas, toàn bộ ở multicall
+(1 807 917 so với 1 807 881): calldata của phép đo lấy từ diễn tập cục bộ nên số mint, giá oracle và hạn Permit2 khác vài chữ số.
+Con số "dự đoán = thật" ở bảng trên là dự đoán lập NGAY trước khi ký, không phải phép đo cũ đó.
+
+5. Trình tự đã xảy ra (nguồn: deploy/stage-status.txt, không có hash)
+-------------------------------------------------------------------
+- Chặng A, lần đầu gõ sai chuỗi xác nhận: không gửi gì (đúng thiết kế).
+- Chặng A, lần ký thật đầu: giao dịch 1 (MockWETH) revert vì hết gas (forge đặt giới hạn theo mô phỏng cục bộ, xem
+  docs/deploy/INCIDENT-P7-4-GAS.md). Chỉ giao dịch 1 được gửi: nonce của ví thành 1; địa chỉ CREATE2 không phụ thuộc nonce.
+- Sau khi sửa (gas lấy từ node), chặng A chạy lại và hoàn tất; chặng B và C mỗi chặng một lần, đều thoát 0.
+- Tổng số giao dịch thành công của ba chặng: 11 trên 11, status ok. Thêm 1 giao dịch hỏng ở lần ký đầu (nêu trên).
+- Gas giao dịch hỏng của lần ký đầu: gasUsed 790 717 với giới hạn 985 367 (nguồn: GASFIX-REPORT.md ngoài repo).
+
+6. Giao dịch mint thêm (ngoài ba chặng; Owner ký để bằng chứng real-readonly đủ số dư)
+-----------------------------------------------------------------------------------
+Ba biên lai (mint công khai trên token giả, chỉ tốn gas Sepolia), tất cả success:
+  mint MockWETH, block 12263036, gasUsed 140 262, effectiveGasPrice 23 wei
+  mint MockUSDC, block 12263040, gasUsed 140 194, effectiveGasPrice 27 wei
+  mint MockWETH (lần hai), block 12263048, gasUsed 42 342, effectiveGasPrice 37 wei
+Số dư của người gọi ở block 12263049 (pinned của real-readonly): 650 mockWETH và 350 000 mockUSDC.
+Giá gas lúc lập bảng của ba chặng (nguồn: deploy/stage-*-node-gas.json): 24 wei (A), 25 wei (B), 25 wei (C); chi phí tối đa công cụ tính ở 2 lần giá đó
+là dưới 10^-9 ETH mỗi chặng. Con số 0,03 ETH mỗi chặng là ngân sách trần của công cụ, không phải chi phí thật; giá gas lúc gửi có thể khác giá lúc lập bảng.
+Tham khảo (thông tin, không dùng để duyệt): ở trần 5 gwei chi phí tối đa của chặng A là 0,0735 ETH, vượt ngân sách 0,03 (mục 2.4 của CHECKLIST-P7-4).
+Lưu ý khi đọc: số biên lai mint trong bằng chứng là 3 (2 mockWETH, 1 mockUSDC). Chỉ dẫn gốc của Owner nói "2 giao dịch riêng"
+(mỗi token một); tóm tắt này ghi theo bằng chứng và Owner cần xác nhận lần mint mockWETH thứ hai là chủ ý.
+
+7. Giới hạn nói thẳng
+---------------------
+- Số liệu ở file này là số đo/biên lai trong ngày 03/12/2026 trên một node Sepolia; gas thật có thể đổi khi mạng đổi luật.
+- Địa chỉ trên được tin là đúng vì H3 (38/38) và bước verify Etherscan đã đọc lại chúng từ chuỗi; xem sepolia-checks-2026-12-03.txt.
+- Hash giao dịch không có ở đây theo quy ước P7-3b; người cần hash đọc các file ngoài repo.
+- Đây là self-review, chưa có independent review của code deploy hay của hook.

@@ -1,0 +1,64 @@
+LiqSentry P7-4: guard chặn swap trên pool Sepolia THẬT, bằng chứng chỉ-đọc (đã làm sạch)
+========================================================================================
+Ngày chạy: 03/12/2026. Chain id 11155111. Người viết tóm tắt: Claude Code (Sonnet 5.5), self-review, KHÔNG phải independent review.
+Trạng thái tối đa: PASS_CANDIDATE; chỉ Owner cấp PASS.
+
+LOẠI BẰNG CHỨNG (đọc kỹ trước khi trích dẫn)
+--------------------------------------------
+eth_call tại block 12263049, KHÔNG phải giao dịch đã xác nhận; hook xét giá TRƯỚC swap nên một swap đơn không bị chặn khi pool đúng giá.
+Không có giao dịch nào được gửi, không có trạng thái nào đổi, không có swap nào bị chặn thật trên chuỗi. Đây là quyết định P0-D06 của Master Spec
+(dòng 1985): bằng chứng "swap bị chặn" là eth_call kèm ngữ cảnh block. Owner đã chốt chấp nhận loại bằng chứng này cho P7-4 (lệnh P7-4b, 03/12/2026).
+Master Spec (dòng 917 và 2700) vẫn ghi lựa chọn đó là OPEN và tiêu chí baseline P7 chưa được sửa; việc sửa là của Owner, không làm ở đây.
+
+Công cụ: node scripts/evidence_blocked_swap.ts real-readonly --manifest <manifest-C.json>. Chế độ này chỉ dùng 5 method RPC
+(eth_chainId, eth_blockNumber, eth_getBlockByNumber, eth_call, eth_getCode), không khóa, không state override, không anvil_*.
+Bản gốc: ~/liqsentry-clean-checks/p7/p7-4/guard-real-readonly.txt (ngoài repo). Cố ý không có ở đây: địa chỉ ví người gọi, poolId, URL.
+
+1. Cách làm (tại sao cần hai swap trong một lệnh)
+-------------------------------------------------
+Hook chỉ nhìn giá của pool TRƯỚC swap (src/tradeguard/LiqSentryHook.sol:35-47). Khi pool đang đúng giá, một swap, lớn cỡ nào cũng không bị chặn.
+Vì vậy công cụ mô phỏng MỘT lệnh router có hai swap cùng chiều: swap "đẩy giá" rồi một swap "thăm dò" cỡ 10 USD, và tìm bằng chia đôi liên tiếp
+trên eth_call lượng đẩy nhỏ nhất làm hook từ chối swap thăm dò. Đây là cơ chế R2-L1 (hook xét từng swap một) mà Owner đã chấp nhận là giới hạn đã biết
+(Master Spec dòng 222, TH-049). Lượng đẩy tối đa bị giới hạn bởi số dư token giả thật của người gọi (không đoán, không ghi đè số dư).
+
+2. Trạng thái pool ở block 12263049 (hàng R01, R02)
+---------------------------------------------------
+oracle 1506,4 USD/ETH; giá pool 1523,04; độ lệch 111 bps (ngưỡng M = 200); wethIsCurrency0 = false.
+Số dư token giả của người gọi (trần của việc đẩy giá): 650 mockWETH và 350 000 mockUSDC (sau 3 giao dịch mint của Owner, xem sepolia-deploy-2026-12-03.txt mục 6).
+Vì độ lệch 111 bps nhỏ hơn M, MỘT swap nhỏ lúc này KHÔNG bị chặn (hàng R11 và R21: hook cho qua, lệnh hỏng ở bước sau hook).
+
+3. Kết quả hai chiều (cả hai đạt)
+---------------------------------
+Chiều                         WETH vào (zeroForOne = false)                 USDC vào (zeroForOne = true)
+Swap thăm dò                  0,006638343069569835 mockWETH (cỡ 10 USD)     10 mockUSDC (cỡ 10 USD)
+Lượng đẩy làm hook chặn       403,389434895487586297 mockWETH (cỡ 607 665 USD)   173 115,170897 mockUSDC (cỡ 173 115 USD)
+Lỗi của hook                  WorseningSwapBlocked, selector 0xdbbb4541, bọc trong WrappedError có đích là hook của pool (cả hai chiều)
+Số của chính hook             pool 1476,2412 so với oracle 1506,4 = 201 bps > 200   pool 1536,5413 so với oracle 1506,4 = 201 bps > 200
+Ngay dưới lượng đó            đẩy 403,072055324366038235 mockWETH: KHÔNG bị chặn    đẩy 172 944,277343 mockUSDC: KHÔNG bị chặn
+Độ rộng khoảng chia đôi       317379571121548062 đơn vị nhỏ nhất, 11 bước      170 893 554 đơn vị nhỏ nhất, 11 bước
+Cùng lượng nhưng MỘT swap     KHÔNG bị chặn (R14)                           KHÔNG bị chặn (R24)
+
+Hàng đạt: R12, R13 (WETH vào), R22, R23 (USDC vào), R90 (chỉ dùng method trong danh sách chỉ-đọc), cùng bốn hàng N01 đến N04 (chain id, địa chỉ Uniswap,
+SDK verifyDeployment, poolId do SDK tính khớp manifest). Tổng kết của công cụ: pass = 9, fail = 0, info = 9, notrun = 0. Thoát 0.
+Method RPC đã dùng (hàng R90): eth_chainId x3, eth_getCode x5, eth_call x43, eth_getBlockByNumber x1. Không có method gửi giao dịch.
+Hai hàng "một swap cùng lượng thì KHÔNG bị chặn" (R14, R24) là chứng cứ cho chính điều kiện nêu ở đầu file: ngưỡng chặn là về giá TRƯỚC swap.
+
+4. Đọc đúng, giới hạn nói thẳng
+-------------------------------
+(a) Đây là mô phỏng tại MỘT block. Oracle Sepolia nhích theo thời gian, nên lượng đẩy làm hook chặn sẽ khác ở lần chạy khác.
+(b) Hai swap trong một lệnh dựa vào R2-L1: nó chứng minh hook chặn khi giá trước swap đã lệch quá M, không phải một swap đơn bị chặn trên pool đang đúng giá
+    (với hook này điều đó không xảy ra, và hàng R14/R24 cho thấy đúng như vậy).
+(c) Lượng đẩy cỡ trăm nghìn USD là token giả miễn phí; không có chi phí thật ngoài gas.
+(d) Công cụ không gửi giao dịch revert thật; muốn có một hash cho một swap bị chặn cần một cổng ký riêng và tốn gas. Chưa làm.
+(e) Bằng chứng không thay cho review độc lập và không thay cho swap thật qua web (P7-5).
+
+5. Kế hoạch re-pin (dry-run, chỉ đọc, CHƯA ký)
+----------------------------------------------
+Lệnh: script/sepolia/repin.sh --manifest <manifest-C.json> (mặc định --dry-run). Kết quả (nguồn: repin-dry-1.log ngoài repo):
+- oracle 1506,4 (price18 = 1506400000000000000000), tuổi 576 s (maxAge 7200); giá pool 1523,04; độ lệch 111 bps; ngưỡng re-pin 20 bps.
+- targetTick 203145 (giá đích lấy từ oracle, không có tham số giá đích); zeroForOne = false; action = pull.
+- CROSSCHECK PASS (kế hoạch bằng Solidity khớp kế hoạch TypeScript độc lập: target, targetTick, zeroForOne, action, deviationBps).
+- "DRY-RUN OK (read-only: nothing was sent)".
+Ý nghĩa: ở thời điểm đó pool chưa quá M nên hook chưa chặn, nhưng đã lệch hơn ngưỡng re-pin 20 bps; kéo giá về oracle là một giao dịch KÝ (CHECKLIST mục 8)
+và chưa được thực hiện. Gas thật của lần re-pin chưa được đo trên một lần ký thật: chỉ có đo chỉ-đọc eth_simulateV1 (xem docs/deploy/CHECKLIST-P7-4.md mục 8).
+Giá oracle nhích thì kế hoạch sẽ đổi: chạy lại dry-run ngay trước buổi demo.

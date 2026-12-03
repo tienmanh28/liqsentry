@@ -22,6 +22,7 @@ script/sepolia/repin.sh --manifest "$MANIFEST"          # --dry-run là mặc đ
 Đọc kết quả: dòng `REPIN_PLAN ... deviationBps=...` và `action=pull` (cần kéo) hoặc `action=noop` (lệch ≤ 20 bps, không làm gì);
 `CROSSCHECK PASS` nghĩa là phép tính bằng Solidity và bằng TypeScript độc lập khớp nhau. Mã thoát: 0 ổn, 1 thất bại (oracle cũ/lỗi, pool chưa khởi tạo, sai dây nối: công cụ
 **dừng, không gửi gì**), 2 sai cờ, 3 NOT RUN (chưa đặt RPC; không phải pass), 4 manifest/chain id/cross-check lệch.
+Riêng `--execute` (từ P7-4b) còn có các mã dừng **trước** ô xác nhận, chưa gửi gì: 10 (mô phỏng không-ký thất bại), 11 (không lập được bảng gas), 14 (node Sepolia không trả lời), 15 (một giao dịch revert trên node), 16 (vượt trần 16 777 216 gas mỗi giao dịch), 17 (chi phí tối đa vượt `LS_GAS_BUDGET_ETH` hoặc không đọc được giá gas).
 Nếu oracle cũ hơn `maxAge` (7200 s) thì cả hook lẫn công cụ đều từ chối: **chờ feed cập nhật, không tìm cách vòng qua**.
 
 ## 2. Nguyên nhân thường gặp trên Sepolia
@@ -67,6 +68,8 @@ MANIFEST=~/liqsentry-clean-checks/p7/p7-4/manifest-min.json
      --max-in <SỐ_THÔ_ĐÃ_DUYỆT> --account <TÊN_KEYSTORE> --sender <ĐỊA_CHỈ_VÍ_CỦA_BẠN>
    ```
 
+   **Gas (từ P7-4b):** giới hạn gas của các giao dịch re-pin lấy từ **node Sepolia** (`scripts/node_gas.py --stage R`, chỉ đọc), không từ mô phỏng cục bộ của `forge` (số cục bộ thấp hơn thực tế 3 đến 7 lần, xem `INCIDENT-P7-4-GAS.md`). Bảng chờ ký in nguồn từng số;
+   đo chỉ-đọc trên pool thật (03/12/2026): tổng 8 445 999 gas, giới hạn lớn nhất 10 393 959 = 62,0% trần mỗi giao dịch. **Gas thật của một lần ký re-pin chưa được kiểm**: đọc bảng của chính lần chạy đó trước khi gõ xác nhận.
    Công cụ chỉ kéo về giá **lấy từ oracle** (không có tham số giá đích): swap theo chiều cải thiện với `sqrtPriceLimitX96` bằng giá oracle, nên hook luôn cho qua. Nó triển khai
    `PoolSwapTest` của v4-core (tiện ích demo, dùng lại được qua `--swap-test`), mint phần token giả còn thiếu, `approve` đúng trần rồi `approve(0)` sau khi xong.
 3. Chỉ khi bước 4 báo `action=noop`, mới nạp thanh khoản (đường LP của sản phẩm: SDK `buildMintPosition` / màn hình LP của web). Script deploy **không** tiếp tục trên pool đã khởi tạo.
@@ -95,7 +98,7 @@ Lưu log ở `~/liqsentry-clean-checks/` (công cụ tự ghi vào `p7/p7-3b/rep
 - **Không nguyên tử như §8.2.2 viết.** Spec nói "kéo về giá oracle rồi nạp thanh khoản trong một giao dịch"; công cụ này kéo bằng giao dịch riêng, rồi LP nạp ở giao dịch khác.
   Giữa hai bước giá có thể bị dời lại; tiền của LP vẫn an toàn nhờ trần vốn gốc (TH-025), cùng lắm phải kéo lại. Chênh lệch này cần Owner biết.
 - **Công cụ chỉ chạy đúng với token giả mint công khai** (nó tự mint phần thiếu). Token không mint được thì phải có sẵn số dư đủ `--max-in`.
-- **Đường `--account` (keystore thật) và lời nhắc gõ chain id chưa được chạy thử** ngoài kiểm cú pháp cờ; lần đầu sẽ là ở P7-4 dưới sự duyệt của Owner.
+- **`repin.sh --execute --account` (keystore thật) và lời nhắc gõ chain id của nó chưa từng được chạy thật** ngoài kiểm cú pháp cờ và diễn tập trên fork; lần đầu sẽ là lần re-pin thật, dưới sự duyệt của Owner. (Đường `--account` và ô mật khẩu qua ống lọc của wrapper đã chạy thật ở `deploy_stage.sh`, ba chặng ngày 03/12/2026, nhưng `repin.sh` là script khác.)
 - **A-07 (ghi nhận là giới hạn đã chấp nhận cho phạm vi Sepolia demo):** một LP sở hữu 100% thanh khoản có thể đẩy giá pool lệch oracle hơn M (ví dụ 216 bps) và chặn một chiều swap của người khác;
   phí 0,1% trả cho chính LP đó nên chi phí đo được là 0. Hệ quả chỉ là **tê liệt pool của chính họ**: chiều cải thiện luôn qua, nên ai cũng kéo lại được bằng công cụ trên.
   Master Spec (§11.35, dòng A-07) vẫn ghi "CHỜ OWNER"; mục này theo chỉ thị của nhiệm vụ P7-3b Phần B và **không sửa Spec**. Owner chốt chính thức khi cập nhật Spec.
