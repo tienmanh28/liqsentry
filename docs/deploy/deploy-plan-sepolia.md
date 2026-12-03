@@ -10,7 +10,7 @@ từng hành động một. Trạng thái tối đa của gate: PASS_CANDIDATE; 
 0. Kiểm đọc-only trước mọi giao dịch: `chainid == 11155111`; feed có code, `decimals() == 8`, `description() == "ETH / USD"`; bộ deploy CREATE2 chuẩn,
    PoolManager, PositionManager, Permit2 có code; `PositionManager.poolManager()` và `.permit2()` khớp; `tx.gasprice <= GAS_PRICE_CAP_GWEI`.
 1. Tính trước địa chỉ của 4 hợp đồng (đều qua bộ deploy CREATE2 chuẩn, salt cố định theo `LS_SALT_VERSION`, mặc định `v1`) và đào salt của hook bằng
-   `HookMiner` của v4-periphery (không thêm dependency): địa chỉ hook phải có `addr & 0x3FFF == 0x0080` (chỉ beforeSwap).
+   `HookMiner.computeAddress` của v4-periphery (không thêm dependency; xem cảnh báo về `HookMiner.find` ở mục 6): địa chỉ hook phải có `addr & 0x3FFF == 0x0080` (chỉ beforeSwap).
 2. Đọc `slot0` của PoolKey (`sqrtPriceX96`). Nếu pool **đã khởi tạo** thì DỪNG, in "xử lý theo RUNBOOK R2-L3", không tự đi tiếp (kể cả ở lần chạy lại).
 3. Deploy (bỏ qua hợp đồng đã có code ở địa chỉ dự đoán): MockWETH (18) → MockUSDC (6) → `ChainlinkOracleAdapter` → `LiqSentryHook`.
 4. Mint token giả cho người ký (miễn phí), `ERC20.approve(Permit2)` rồi `Permit2.approve(token, PositionManager, số lượng, hạn)` cho cả hai token.
@@ -43,11 +43,76 @@ Không có khóa trong bất kỳ file nào. `--broadcast` chỉ trỏ tới `12
 
 - Địa chỉ Chainlink ETH/USD, PoolManager, PositionManager, Permit2 **chỉ** nằm ở `docs/deploy/sepolia-sources.md` (kèm nguồn). Runner `script/sepolia/` trích chúng
   từ file đó lúc chạy rồi truyền vào script bằng biến môi trường `LS_*`; script không chứa địa chỉ nào ngoài bộ deploy CREATE2 chuẩn và tự kiểm mọi thứ on-chain (bước 0).
-- `GAS_PRICE_CAP_GWEI` (mặc định 5) là điều kiện dừng. Gas ước tính từng bước: bổ sung ở G2 sau khi chạy dry-run.
+- File thực thi: `script/sepolia/DeploySepolia.s.sol` (deploy), `script/sepolia/CheckSepoliaDeployment.s.sol` (kiểm đọc-only + swap mô phỏng, **không bao giờ** `startBroadcast`),
+  `script/sepolia/addresses_env.sh` (trích `LS_*` từ `sepolia-sources.md`, mỗi nhãn phải khớp đúng 1 dòng), `script/sepolia/dry_run.sh` (dry-run trên Anvil fork).
+- `GAS_PRICE_CAP_GWEI` (mặc định 5) là điều kiện dừng: nếu `tx.gasprice` lúc mô phỏng cao hơn thì script revert `GasPriceAboveCap` trước mọi giao dịch (đã thử: cap 0 → revert,
+  0 block được đào). Giới hạn: đây là giá lúc mô phỏng (`eth_gasPrice` của node; trên fork lúc chạy thử là 1 gwei, `1000000008` wei); giá thật lúc gửi có thể khác.
+
+### Gas từng bước (đo từ receipt của lần dry-run trên Anvil fork Sepolia; 11 giao dịch)
+
+| Bước | Giao dịch | gasUsed |
+|---|---|---|
+| MockWETH (solmate `MockERC20`) | 1 | 713 389 |
+| MockUSDC | 1 | 691 243 |
+| `ChainlinkOracleAdapter` | 1 | 328 940 |
+| `LiqSentryHook` (CREATE2 đã đào salt) | 1 | 1 108 401 |
+| `mint` hai token giả | 2 | 68 098 + 68 178 |
+| `approve` + `Permit2.approve` cho hai token | 4 | 45 877 + 47 626 + 45 925 + 47 674 |
+| `multicall` (initializePool + MINT_POSITION + SETTLE_PAIR) | 1 | 468 973 |
+| **Tổng** | **11** | **3 634 324** |
+
+Chi phí ước tính = gas × giá gas: ≈ 0,0036 ETH ở 1 gwei, ≈ 0,0182 ETH ở mức trần 5 gwei (chỉ là phép nhân; không có đo trên Sepolia thật).
+Gas in trong script (`gas(simulation)`) là độ lệch `gasleft()` trong mô phỏng, không phải gas receipt; số có giá trị là bảng trên.
 
 ## 5. Manifest (ghi NGOÀI repo)
 
 Script in manifest JSON ra stdout (đánh dấu `LS_MANIFEST_JSON`); runner chụp vào `~/liqsentry-clean-checks/` (`foundry.toml` đóng băng, không có quyền ghi file).
-Lược đồ `liqsentry-p7-deploy-manifest/1`: `chainId`, `forkBlock`, `sender`, `saltVersion`, `contracts{mockWeth,mockUsdc,adapter,hook}`, `salts`, `uniswap{poolManager,positionManager,permit2}`,
-`feed`, `parameters{maxAge,maxDeviationBps,expectedDecimals,tickSpacing,fee}`, `pool{poolId,currency0,currency1,wethIsCurrency0,sqrtPriceX96,tickLower,tickUpper,liquidity,tokenId}`,
-`oracle{answer,price18,updatedAt}`, `gas{bước:số}`. Trong tài liệu chỉ có mẫu địa chỉ giả; manifest thật không vào Git.
+Lược đồ `liqsentry-p7-deploy-manifest/1` (một dòng JSON, ở đây xuống dòng cho dễ đọc; **mọi giá trị dưới đây là GIẢ**, không phải địa chỉ hay salt thật):
+
+```json
+{
+  "schema": "liqsentry-p7-deploy-manifest/1",
+  "chainId": 11155111,
+  "forkBlock": 1,
+  "sender": "0x1111111111111111111111111111111111111111",
+  "saltVersion": "v1",
+  "contracts": {"mockWeth": "0x2222222222222222222222222222222222222222", "mockUsdc": "0x3333333333333333333333333333333333333333",
+                "adapter": "0x4444444444444444444444444444444444444444", "hook": "0x5555555555555555555555555555555555555555"},
+  "salts": {"mockWeth": "<32 byte>", "mockUsdc": "<32 byte>", "adapter": "<32 byte>", "hook": "<32 byte>"},
+  "hookMinedIterations": 1,
+  "uniswap": {"poolManager": "<từ sepolia-sources.md>", "positionManager": "<...>", "permit2": "<...>"},
+  "feed": "<từ sepolia-sources.md>",
+  "parameters": {"maxAge": 7200, "maxDeviationBps": 200, "expectedDecimals": 8, "tickSpacing": 60, "fee": "DYNAMIC_FEE_FLAG"},
+  "pool": {"poolId": "<32 byte>", "currency0": "<địa chỉ>", "currency1": "<địa chỉ>", "wethIsCurrency0": false,
+           "sqrtPriceX96": "<số>", "tickLower": 0, "tickUpper": 0, "liquidity": "<số>", "tokenId": 0},
+  "oracle": {"price18": "<số>", "updatedAt": 0},
+  "gas": {"tokens": 0, "adapter": 0, "hook": 0, "mintApprove": 0, "initMint": 0}
+}
+```
+
+Manifest thật (dry-run) nằm ở `~/liqsentry-clean-checks/p7/p7-3b/dryrun/` và **không vào Git**. Sau lần chạy thật ở P7-4, địa chỉ thật sẽ được ghi vào tài liệu có nguồn do Owner duyệt.
+
+## 6. Kết quả dry-run trên Anvil fork và những điều dry-run đã phát hiện
+
+Chạy `script/sepolia/dry_run.sh` (Anvil fork của Sepolia, `--chain-id 11155111`, cổng loopback tự chọn, URL RPC không vào log; mọi `--broadcast` chỉ tới `127.0.0.1`):
+
+- Bước 1 (lần chạy đầu): thành công, 11 giao dịch. Giá khởi tạo pool = giá oracle chính xác đến mọi chữ số in ra (`deviation = 0`), dải tick rộng 12 000, thanh khoản `1e18`, NFT thuộc người ký,
+  `hook.maxAge() == adapter.maxAge() == 7200`, `addr & 0x3FFF == 0x0080`. `CheckSepoliaDeployment` (mô phỏng) qua: hai swap nhỏ (WETH→USDC, USDC→WETH) qua UniversalRouter → PoolManager → hook → adapter → feed thật.
+- Digest sha256 creation code mà script in ra **khớp** `freeze-manifest.md` mục 4 (hook `c3090093…76bc`, adapter `95bb586b…1e86`).
+- Bước 3 (chạy lại trên cùng fork): script **dừng** ở kiểm slot0 với "xử lý theo RUNBOOK R2-L3", thoát khác 0, **0 block** được đào thêm.
+- Bước 4: đặt `LS_SALT_VERSION=v2` cho bộ địa chỉ và `poolId` mới, chạy thành công (đây là núm xử lý của RUNBOOK R2-L3, nội dung RUNBOOK thuộc P7-3b Phần B).
+- Resume sau lỗi giữa chừng: các hợp đồng đã có code bị bỏ qua; nếu pool chưa khởi tạo thì script đi tiếp (mint thêm token giả miễn phí, approve, multicall). Chưa mô phỏng một lỗi giữa chừng thật; chỉ suy ra từ mã.
+
+Phát hiện của chính dry-run (ghi để Owner biết, đã sửa trong script):
+
+1. **`HookMiner.find` không dùng được cho chạy lại.** Nó bỏ qua địa chỉ đã có code (`lib/v4-periphery/test/shared/HookMiner.sol:36`), nên lần chạy thứ hai đào ra salt khác (`0x705e` thay vì `0x55a2`),
+   deploy một hook thứ hai và tạo pool thứ hai thay vì dừng. Script giờ lặp `HookMiner.computeAddress` từ salt 0 và nhận salt đầu tiên có đúng cờ beforeSwap, không phụ thuộc trạng thái chuỗi;
+   trên chuỗi sạch kết quả trùng `find`.
+2. Foundry cấm `address(this)` trong script: script kiểm dùng một địa chỉ trader cố định với `vm.startPrank` (chỉ trong mô phỏng).
+3. Tài khoản dev số 0 của Anvil trên Sepolia có **code 23 byte** (dạng ủy quyền EIP-7702) và nonce 48 745 vì khóa dev là công khai. Dry-run vẫn chạy bình thường; người ký thật ở P7-4 là ví của Owner (D5), không phải tài khoản này.
+
+## 7. Cách chạy
+
+- Dry-run (an toàn, chỉ Anvil fork cục bộ): `script/sepolia/dry_run.sh` (cần biến `LIQSENTRY_SEPOLIA_RPC_URL`; tự chọn cổng; log vào `~/liqsentry-clean-checks/p7/p7-3b/dryrun/`).
+- Lần chạy thật là việc của Owner ở P7-4, **không chạy ở P7-3b**, từng hành động một: trước hết `forge script script/sepolia/DeploySepolia.s.sol:DeploySepolia` **không** có `--broadcast`
+  (mô phỏng trên Sepolia thật, đọc-only), xem kết quả, rồi mới gửi với keystore `--account <tên>` (Owner tự gõ mật khẩu) và `--sender <địa chỉ ví>`. Không dùng `--private-key`, không đặt khóa trong biến môi trường.
