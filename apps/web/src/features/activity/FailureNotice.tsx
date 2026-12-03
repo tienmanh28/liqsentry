@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
 import type { Failure } from '../../lib/indexer/client.ts';
 import { viewOfFailure } from '../../lib/indexer/status.ts';
-import { failurePresentation } from './model.ts';
+import { failureKindNeedsColdStartHint, failurePresentation } from './model.ts';
+import { HOSTED } from '../../config/currentNetwork.ts';
 
 const BANNER = { ok: 'banner-ok', info: 'banner-info', warn: 'banner-warn', bad: 'banner-bad' } as const;
 
@@ -23,6 +24,11 @@ export function FailureNotice({ failure, onRetry, testId = 'failure' }: { failur
   return (
     <div className={`banner ${BANNER[p.tone]}`} role="alert" data-testid={testId} data-kind={viewOfFailure(failure).kind}>
       <p>{t(p.textKey)}</p>
+      {failureKindNeedsColdStartHint(HOSTED, viewOfFailure(failure).kind) && (
+        <p className="fine" data-testid={`${testId}-cold-start`}>
+          {t('idx.coldstart')}
+        </p>
+      )}
       {failure.kind === 'request_rejected' && (
         <p className="fine mono" data-testid={`${testId}-message`}>
           {failure.message}

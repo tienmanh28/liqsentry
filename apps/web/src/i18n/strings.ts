@@ -41,6 +41,15 @@ export const STRINGS = {
   'nav.risk': { vi: 'Rủi ro & Hoạt động', en: 'Risk & Activity' },
   'nav.label': { vi: 'Mục', en: 'Sections' },
   disclaimer: { vi: 'Chỉ chạy trên Anvil local · chưa được audit · không dùng cho production', en: 'Local Anvil only · not audited · not production' },
+  'brand.sub.sepolia': { vi: 'Uniswap v4 · testnet Sepolia · minh bạch rủi ro', en: 'safety-first v4 · Sepolia testnet' },
+  'disclaimer.sepolia': {
+    vi: 'Chỉ chạy trên Sepolia testnet (token giả, không có giá trị) · chưa được audit · không dùng cho production',
+    en: 'Sepolia testnet only (mock tokens, no value) · not audited · not production',
+  },
+  'config.error.sepolia': {
+    vi: 'Không tải được cấu hình deployment Sepolia ({error}). Hãy tải lại trang sau ít phút; nếu vẫn lỗi, bản triển khai của trang có thể chưa hoàn tất.',
+    en: 'The Sepolia deployment configuration could not be loaded ({error}). Reload the page in a few minutes; if it persists, the site may not be fully deployed.',
+  },
   'config.loading': { vi: 'Đang tải cấu hình…', en: 'Loading configuration…' },
   'config.error': {
     vi: 'Không có cấu hình deployment local ({error}). Khởi động stack local bằng npm run devstack trong apps/web, rồi tải lại trang.',
@@ -57,8 +66,8 @@ export const STRINGS = {
   'deploy.verifying': { vi: 'Đang xác minh deployment…', en: 'Verifying deployment…' },
   'deploy.verified': { vi: 'Đã xác minh deployment · chain {chain} · block {block}', en: 'Deployment verified · chain {chain} · block {block}' },
   'deploy.blocked': {
-    vi: 'Giao dịch bị chặn: không xác minh được deployment đã cấu hình trên RPC này ({reason}). Nếu Anvil vừa khởi động lại, chạy lại devstack và tải lại trang.',
-    en: 'Transactions are blocked: the configured deployment could not be verified on this RPC ({reason}). If Anvil was restarted, run the devstack again and reload.',
+    vi: 'Giao dịch bị chặn: không xác minh được deployment đã cấu hình trên RPC này ({reason}). Nếu đang chạy local và Anvil vừa khởi động lại, chạy lại devstack rồi tải lại trang; với bản Sepolia, RPC công khai có thể đang lỗi: thử tải lại sau ít phút.',
+    en: 'Transactions are blocked: the configured deployment could not be verified on this RPC ({reason}). On a local run, if Anvil was restarted, run the devstack again and reload; on the Sepolia site the public RPC may be failing: reload in a few minutes.',
   },
 
   // ---- display preferences
@@ -72,7 +81,7 @@ export const STRINGS = {
 
   // ---- wallet (four states, Master Spec §3.M)
   'wallet.none': { vi: 'Không phát hiện ví trong trình duyệt', en: 'No browser wallet detected' },
-  'wallet.none.help': { vi: 'Cài một tiện ích ví (EIP-1193) và thêm mạng local chain 31337 để giao dịch.', en: 'Install a wallet extension (EIP-1193) and add the local chain 31337 to transact.' },
+  'wallet.none.help': { vi: 'Cài một tiện ích ví (EIP-1193) và thêm mạng của bản này (chain {chain}) để giao dịch.', en: 'Install a wallet extension (EIP-1193) and add the network of this deployment (chain {chain}) to transact.' },
   'wallet.notConnected': { vi: 'Chưa kết nối ví', en: 'Wallet not connected' },
   'wallet.connect': { vi: 'Kết nối ví', en: 'Connect wallet' },
   'wallet.connecting': { vi: 'Đang chờ ví xác nhận…', en: 'Waiting for the wallet…' },
@@ -81,8 +90,8 @@ export const STRINGS = {
   'wallet.disconnect': { vi: 'Ngắt kết nối', en: 'Disconnect' },
   'wallet.chain': { vi: 'chain {chain}', en: 'chain {chain}' },
   'wallet.wrongChain': {
-    vi: 'Ví của bạn đang ở chain {chain}. LiqSentry chỉ gửi giao dịch trên chain local {expected}.',
-    en: 'Your wallet is on chain {chain}. LiqSentry only sends transactions on the local chain {expected}.',
+    vi: 'Ví của bạn đang ở chain {chain}. LiqSentry chỉ gửi giao dịch trên chain {expected}.',
+    en: 'Your wallet is on chain {chain}. LiqSentry only sends transactions on chain {expected}.',
   },
   'wallet.switch': { vi: 'Chuyển mạng', en: 'Switch network' },
   'wallet.err.CONNECT_REJECTED': { vi: 'Bạn đã từ chối yêu cầu kết nối trong ví.', en: 'connection request rejected in the wallet' },
@@ -96,7 +105,7 @@ export const STRINGS = {
     en: 'The wallet did not respond within {seconds} s (it may be locked or have no account). Check the extension and retry.',
   },
   'wallet.err.SWITCH_REJECTED': { vi: 'Bạn đã từ chối chuyển mạng.', en: 'network switch rejected' },
-  'wallet.err.SWITCH_FAILED': { vi: 'Ví không chuyển được mạng; hãy thêm chain 31337 thủ công.', en: 'the wallet could not switch network; add chain 31337 manually' },
+  'wallet.err.SWITCH_FAILED': { vi: 'Ví không chuyển được mạng; hãy thêm mạng của bản này thủ công (chain hiển thị ở trên).', en: 'the wallet could not switch network; add the network of this deployment manually (the chain shown above)' },
 
   // ---- swap
   'swap.title': { vi: 'Swap', en: 'Swap' },
@@ -168,9 +177,9 @@ export const STRINGS = {
   'swap.raw.unavailable': { vi: 'Chưa dựng được bản xem trước: {reason}', en: 'Preview unavailable: {reason}' },
   'swap.raw.needWallet': { vi: 'kết nối ví để dựng bản xem trước', en: 'connect a wallet to build the preview' },
   'swap.insufficient': { vi: 'Số dư {symbol} không đủ cho swap này', en: 'Insufficient {symbol} balance for this swap' },
-  'swap.btn.noWallet': { vi: 'Kết nối ví để swap', en: 'Connect a wallet on chain 31337' },
+  'swap.btn.noWallet': { vi: 'Kết nối ví để swap', en: 'Connect a wallet to swap' },
   'swap.btn.wrongChain': { vi: 'Chuyển ví sang chain {chain}', en: 'Connect a wallet on chain {chain}' },
-  'swap.btn.notVerified': { vi: 'Deployment chưa được xác minh', en: 'Connect a wallet on chain 31337' },
+  'swap.btn.notVerified': { vi: 'Deployment chưa được xác minh', en: 'Deployment not verified' },
   'swap.btn.busy': { vi: 'Đang có giao dịch…', en: 'Transaction in progress…' },
   'quote.btn.requote': { vi: 'Lấy lại báo giá', en: 'Get a new quote' },
   'swap.btn.needQuote': { vi: 'Lấy báo giá trước khi swap', en: 'Review & swap' },

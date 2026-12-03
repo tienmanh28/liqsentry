@@ -10,13 +10,15 @@ import {
   type ReadClient,
 } from '../../../../packages/sdk/src/index.ts';
 import { checkHookedPools, parseHookedPools, type GuardInfo } from './hookedPools.ts';
+import { LOCAL_CHAIN_ID, SEPOLIA_CHAIN_ID } from './network.ts';
 
 /**
- * Runtime configuration written by scripts/devstack.ts for ONE local deployment. It is fetched at
- * page load (never bundled), so a new Anvil run never reuses addresses of an old one.
- * Policy for this MVP: local chain 31337 over a loopback RPC only.
+ * Runtime configuration of ONE deployment: written by scripts/devstack.ts for a local Anvil run, or by the hosted build for Sepolia
+ * (vite.config.ts). It is fetched at page load (never bundled), so a new Anvil run never reuses addresses of an old one.
+ * Policy: chain 31337 over a loopback http RPC, or chain 11155111 over a public https RPC that is a bare origin (a key in a path or a
+ * query would be published with the page). No other chain: mainnet is refused.
  */
-export const LOCAL_CHAIN_ID = 31337;
+export { LOCAL_CHAIN_ID, SEPOLIA_CHAIN_ID };
 
 export type TokenInfo = { readonly address: Address; readonly symbol: string; readonly decimals: number };
 /** `guard` is set only for a TradeGuard pool (its key is in `allowedHookedPools`, see hookedPools.ts). */
@@ -47,19 +49,39 @@ function addr(v: unknown, what: string): Address {
   return getAddress(v);
 }
 
-export function parseRuntimeConfig(raw: unknown): RuntimeConfig {
+function checkRpcUrl(chainId: number, rpcUrl: string): void {
+  let u: URL;
+  try {
+    u = new URL(rpcUrl);
+  } catch {
+    bad('rpcUrl is not a URL');
+  }
+  if (chainId === LOCAL_CHAIN_ID) {
+    if (u.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(u.hostname)) bad('rpcUrl must be a loopback http URL');
+    return;
+  }
+  const host = u.hostname;
+  const literalOrLocal = /^[0-9.]+$/.test(host) || host.includes(':') || host === 'localhost' || !host.includes('.');
+  if (u.protocol !== 'https:' || u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '' || u.pathname !== '/' || literalOrLocal) {
+    bad('rpcUrl must be a public https origin (a host name; no path, query, credentials, IP or localhost)');
+  }
+}
+
+/** `expectedChainId`: the chain this build is for (resolveNetwork); a file of another chain is refused. */
+export function parseRuntimeConfig(raw: unknown, expectedChainId?: number): RuntimeConfig {
   if (typeof raw !== 'object' || raw === null) bad('not an object');
   const r = raw as Record<string, unknown>;
   if (r['version'] !== 1) bad('unsupported version');
-  if (r['chainId'] !== LOCAL_CHAIN_ID) bad(`chainId must be ${LOCAL_CHAIN_ID} (local Anvil only)`);
+  const chainId = r['chainId'];
+  if (chainId !== LOCAL_CHAIN_ID && chainId !== SEPOLIA_CHAIN_ID) bad(`chainId must be ${LOCAL_CHAIN_ID} (local Anvil) or ${SEPOLIA_CHAIN_ID} (Sepolia)`);
+  if (expectedChainId !== undefined && chainId !== expectedChainId) bad(`chainId must be ${expectedChainId} for this build`);
   const rpcUrl = r['rpcUrl'];
   if (typeof rpcUrl !== 'string') bad('rpcUrl missing');
-  const u = new URL(rpcUrl);
-  if (u.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(u.hostname)) bad('rpcUrl must be a loopback http URL');
+  checkRpcUrl(chainId, rpcUrl);
   const d = r['deployment'] as Record<string, unknown> | undefined;
   if (d === undefined) bad('deployment missing');
   const deployment = defineDeployment({
-    chainId: LOCAL_CHAIN_ID,
+    chainId,
     poolManager: addr(d['poolManager'], 'poolManager'),
     positionManager: addr(d['positionManager'], 'positionManager'),
     permit2: addr(d['permit2'], 'permit2'),
@@ -80,7 +102,7 @@ export function parseRuntimeConfig(raw: unknown): RuntimeConfig {
     return { address: addr(t['address'], `tokens[${i}]`), symbol, decimals };
   });
   const poolsRaw = r['pools'];
-  if (!Array.isArray(poolsRaw) || poolsRaw.length === 0) bad('pools missing');
+  if (!Array.isArray(poolsRaw)) bad('pools missing');
   const pools = poolsRaw.map((p: Record<string, unknown>, i) => {
     const name = p['name'];
     if (typeof name !== 'string' || name.length === 0 || name.length > 40) bad(`pools[${i}].name`);
@@ -90,9 +112,10 @@ export function parseRuntimeConfig(raw: unknown): RuntimeConfig {
     return { name, key: createPoolKey({ tokenA, tokenB, fee: Number(p['fee']), tickSpacing: Number(p['tickSpacing']) }) };
   });
   const hooked = parseHookedPools(r['hookedPools'], tokens.map((t) => t.address));
+  if (pools.length + hooked.length === 0) bad('pools missing');
   return {
     version: 1,
-    chainId: LOCAL_CHAIN_ID,
+    chainId,
     rpcUrl,
     deployment,
     quoter: addr(r['quoter'], 'quoter'),

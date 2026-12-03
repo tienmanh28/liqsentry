@@ -72,8 +72,8 @@ const KNOWN_ERRORS: readonly KnownError[] = [
   {
     test: /\b(?:STALE_DEPLOYMENT|DEPLOYMENT_INVALID)\b/,
     sentence: {
-      vi: 'Mạng thử nghiệm (Anvil) có vẻ đã khởi động lại hoặc không còn khớp với bản triển khai mà trang này biết, nên chưa gửi gì cả. Nạp lại trang sau khi triển khai lại, rồi thử lại.',
-      en: 'The test network (Anvil) seems to have restarted or no longer matches the deployment this page knows, so nothing was sent. Reload the page after redeploying, then try again.',
+      vi: 'Mạng thử nghiệm hoặc RPC có vẻ đã khởi động lại (Anvil local) hoặc không còn khớp với bản triển khai mà trang này biết, nên chưa gửi gì cả. Nạp lại trang (sau khi triển khai lại nếu chạy local), rồi thử lại.',
+      en: 'The test network or the RPC seems to have restarted (local Anvil) or no longer matches the deployment this page knows, so nothing was sent. Reload the page (after redeploying if you run locally), then try again.',
     },
   },
   {

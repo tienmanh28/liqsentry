@@ -1,0 +1,81 @@
+/**
+ * The hosted (Cloudflare Pages) build of the web app, P7-5. Build-time only, Node side; nothing here is bundled into the app.
+ *
+ * A hosted site cannot guess where its API or its chain RPC is, and a CSP that names a wrong origin silently blocks the page's own requests, so
+ * with VITE_LIQSENTRY_NETWORK=sepolia the build REFUSES to run without three values, each checked strictly and never echoed in an error:
+ *   VITE_LIQSENTRY_API_URL            the https origin of the API (the Render service; create it first, its URL is fixed by its name)
+ *   LIQSENTRY_WEB_RPC_URL             a PUBLIC https RPC origin, no key: the page publishes it (connect-src, deployment.sepolia.json)
+ *   LIQSENTRY_DEPLOYMENT_BLOCK_HASH   0x + 64 hex, the hash of the deployment start block (the same value the indexer is given)
+ * The public addresses come from deployments/sepolia.json (no RPC, no hash); the build assembles dist/deployment.sepolia.json from the two parts.
+ * After `_headers` is written, assertHostedHeaders re-reads it and fails the build unless connect-src is exactly 'self' <api> <rpc>.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { SEPOLIA_CHAIN_ID } from '../src/config/network.ts';
+import { parseRuntimeConfig } from '../src/config/runtime.ts';
+import { headersFor, parseCsp, parseHeaders, type BuildOrigins } from './security-headers.ts';
+
+export const SEPOLIA_PUBLIC_FILE = join(import.meta.dirname, '..', 'deployments', 'sepolia.json');
+export type HostedEnv = {
+  VITE_LIQSENTRY_API_URL?: string | undefined;
+  LIQSENTRY_WEB_RPC_URL?: string | undefined;
+  LIQSENTRY_DEPLOYMENT_BLOCK_HASH?: string | undefined;
+};
+
+const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+
+/** an https origin with a real host name and nothing else; the error names the variable and never repeats its value */
+function hostedOrigin(raw: string | undefined, name: string): string {
+  if (raw === undefined || raw === '') throw new Error(`${name} is required for a Sepolia build (there is no default)`);
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new Error(`${name} is not a URL`);
+  }
+  const bad = u.protocol !== 'https:' || u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '' || u.pathname !== '/' || !HOST.test(u.hostname) || /^[0-9.]+$/.test(u.hostname);
+  if (bad) throw new Error(`${name} must be an https origin with a host name and nothing else (no path, query, credentials, wildcard, IP or localhost)`);
+  return u.origin;
+}
+
+export function hostedOrigins(env: HostedEnv): BuildOrigins {
+  const api = hostedOrigin(env.VITE_LIQSENTRY_API_URL, 'VITE_LIQSENTRY_API_URL');
+  const rpc = hostedOrigin(env.LIQSENTRY_WEB_RPC_URL, 'LIQSENTRY_WEB_RPC_URL');
+  if (api === rpc) throw new Error('VITE_LIQSENTRY_API_URL and LIQSENTRY_WEB_RPC_URL must be different origins');
+  return { api, rpc };
+}
+
+export function readSepoliaPublic(file: string = SEPOLIA_PUBLIC_FILE): Record<string, unknown> {
+  return JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+}
+
+/** dist/deployment.sepolia.json: the public file + the RPC origin + the block hash, validated by the app's own parser (same code the browser runs) */
+export function hostedRuntime(pub: unknown, env: HostedEnv): Record<string, unknown> {
+  if (typeof pub !== 'object' || pub === null || Array.isArray(pub)) throw new Error('deployments/sepolia.json: an object expected');
+  const p = pub as Record<string, unknown>;
+  for (const k of ['rpcUrl', 'deploymentBlockHash']) if (k in p) throw new Error(`deployments/sepolia.json must not hold ${k} (it comes from the build environment)`);
+  if (p['chainId'] !== SEPOLIA_CHAIN_ID) throw new Error(`deployments/sepolia.json: chainId must be ${SEPOLIA_CHAIN_ID}`);
+  const hash = env.LIQSENTRY_DEPLOYMENT_BLOCK_HASH;
+  if (hash === undefined || hash === '') throw new Error('LIQSENTRY_DEPLOYMENT_BLOCK_HASH is required for a Sepolia build');
+  if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new Error('LIQSENTRY_DEPLOYMENT_BLOCK_HASH must be 0x followed by 64 hex characters');
+  const rt = { ...p, rpcUrl: hostedOrigins(env).rpc, deploymentBlockHash: hash };
+  parseRuntimeConfig(rt, SEPOLIA_CHAIN_ID);
+  return rt;
+}
+
+const EXPECTED: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ['default-src', ["'self'"]], ['script-src', ["'self'"]], ['style-src', ["'self'"]], ['object-src', ["'none'"]], ['base-uri', ["'none'"]],
+  ['form-action', ["'none'"]], ['frame-ancestors', ["'none'"]], ['img-src', ["'self'", 'data:']],
+];
+
+/** the written `_headers` of a hosted build: the CSP is exactly the strict one with connect-src 'self' <api> <rpc>, nothing wider */
+export function assertHostedHeaders(headersText: string, o: BuildOrigins): void {
+  const h = headersFor(parseHeaders(headersText), '/');
+  const value = h['Content-Security-Policy'];
+  if (value === undefined) throw new Error('_headers: no Content-Security-Policy for /');
+  const csp = parseCsp(value);
+  const same = (got: readonly string[] | undefined, want: readonly string[]): boolean => got !== undefined && got.length === want.length && got.every((s, i) => s === want[i]);
+  for (const [directive, want] of EXPECTED) if (!same(csp.get(directive), want)) throw new Error(`_headers: ${directive} must be exactly ${want.join(' ')}`);
+  if (!same(csp.get('connect-src'), ["'self'", o.api, o.rpc])) throw new Error(`_headers: connect-src must be exactly 'self' <API origin> <RPC origin>`);
+  if (h['X-Content-Type-Options'] !== 'nosniff' || h['X-Frame-Options'] !== 'DENY' || h['Referrer-Policy'] !== 'no-referrer') throw new Error('_headers: the basic security headers are missing');
+}

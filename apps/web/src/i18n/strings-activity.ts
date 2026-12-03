@@ -53,6 +53,10 @@ const TEXT = {
   'idx.api': { vi: 'API indexer: {url}', en: 'Indexer API: {url}' },
   'idx.configError': { vi: 'Địa chỉ API indexer không hợp lệ ({error}). Sửa VITE_LIQSENTRY_API_URL rồi tải lại trang.', en: 'The indexer API address is invalid ({error}). Fix VITE_LIQSENTRY_API_URL and reload the page.' },
   'idx.chainMismatch': { vi: 'API indexer đang phục vụ chain {got}, còn ví/app dùng chain {want}. Dữ liệu không được hiển thị.', en: 'The indexer API serves chain {got}, but the app uses chain {want}. No data is shown.' },
+  'idx.coldstart': {
+    vi: 'Bản chạy thử này dùng máy chủ miễn phí: sau khoảng 15 phút không ai truy cập nó tự ngủ và cần chừng 1 phút để thức dậy. Sau đó indexer còn phải đọc bù các khối bị bỏ lỡ, nên vài phút đầu số liệu có thể cũ hoặc ghi "Chưa đồng bộ". Hãy đợi rồi thử lại; không coi số liệu đó là hiện trạng.',
+    en: 'This demo runs on a free server: after about 15 minutes without visitors it sleeps and needs about 1 minute to wake up. The indexer then has to read the blocks it missed, so for the first minutes the data can be old or marked "Not in sync". Wait and try again; do not read that data as the current state.',
+  },
   'idx.sync.label': { vi: 'Trạng thái đồng bộ của indexer', en: 'Indexer sync status' },
   'idx.sync.lag': { vi: 'Chậm {n} khối', en: '{n} blocks behind' },
   'idx.sync.lagUnknown': { vi: 'Độ trễ: không có dữ liệu', en: 'Lag: unavailable' },

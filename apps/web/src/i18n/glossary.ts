@@ -101,6 +101,11 @@ export const GLOSSARY = {
     vi: 'Anvil là blockchain thử nghiệm chạy trên máy của bạn; 31337 là mã chain của nó. Token và giao dịch ở đây không có giá trị thật.',
     en: 'Anvil is a test blockchain running on your machine; 31337 is its chain id. Tokens and transactions here have no real value.',
   },
+  sepolia: {
+    name: 'Sepolia / chain 11155111',
+    vi: 'Sepolia là mạng thử nghiệm công khai của Ethereum; 11155111 là mã chain của nó. Token ở đây là token giả, không có giá trị thật; giao dịch vẫn được ghi công khai và không thể hoàn tác.',
+    en: 'Sepolia is a public Ethereum test network; 11155111 is its chain id. The tokens here are mock tokens with no real value; transactions are still public and cannot be undone.',
+  },
   quote: {
     name: 'Quote',
     vi: 'Giá ước tính đọc từ hợp đồng V4Quoter của Uniswap tại một block. Giá có thể đổi trước khi giao dịch được khớp.',

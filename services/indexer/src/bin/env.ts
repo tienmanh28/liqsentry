@@ -14,7 +14,7 @@ import { parseManifest, type IndexerConfig } from '../ingest/config.ts';
 import { RpcClient } from '../ingest/rpc.ts';
 import { MAX_TRUSTED_PROXY_HOPS } from '../api/client-ip.ts';
 import { resolveDbSsl } from '../db/tls.ts';
-import { UsageError } from './usage-error.ts';
+import { DbConnectError, UsageError } from './usage-error.ts';
 
 export { UsageError };
 type Env = Record<string, string | undefined>;
@@ -54,6 +54,6 @@ export async function openTools(env: Env = process.env, signal?: AbortSignal): P
   const rpc = new RpcClient({ url: env['LIQSENTRY_RPC_URL'] ?? cfg.rpcUrl, ...(signal === undefined ? {} : { signal }), ...(rateLimitRetries === undefined ? {} : { rateLimitRetries }) });
   const ssl = resolveDbSsl(env, 'LIQSENTRY_DATABASE_URL', databaseUrl); // LIQSENTRY_DB_TLS: off (default) | verify
   const db = new Client({ connectionString: databaseUrl, application_name: 'liqsentry-indexer', ssl });
-  await db.connect().catch((e: Error) => { throw new UsageError(`database: cannot connect (${e.name})`); });
+  await db.connect().catch((e: Error) => { throw new DbConnectError(`database: cannot connect (${e.name})`); });
   return { cfg, rpc, db };
 }

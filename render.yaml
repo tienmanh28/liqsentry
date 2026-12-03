@@ -1,0 +1,49 @@
+# Render Blueprint for the LiqSentry hosted API + worker (P7-5). NOT applied by anything in this repository: the Owner creates the service
+# by hand following docs/deploy/RUNBOOK-P7-5-HOSTING.md. Field names are those of https://render.com/docs/blueprint-spec.
+#
+# ONE free web service runs two processes in the same container (src/bin/hosted.ts): the read-only API (listens on $PORT) and the
+# worker (reads Sepolia, writes the database). Render's free plan has no background worker, and a free web service sleeps after 15 minutes
+# without traffic (about 1 minute to wake); on wake-up the worker catches up from its checkpoint.
+#
+# No secret is in this file. Every value that is a secret or depends on the Owner's accounts is `sync: false`: Render asks for it in the
+# dashboard when the Blueprint is first created and never stores it here. The names are listed in the runbook with a fake example each.
+previews:
+  generation: "off" # no pull-request preview services (each would need its own database and secrets, and would count against the free hours)
+
+services:
+  - type: web
+    # The name fixes the public URL (https://<name>.onrender.com, if the name is free). The web build needs that origin BEFORE it is built
+    # (VITE_LIQSENTRY_API_URL goes into the page's CSP), so create this service first and read the real URL from the dashboard.
+    name: liqsentry-api
+    runtime: node
+    plan: free
+    region: singapore # cannot be changed after creation; keep it next to the Neon project
+    rootDir: services/indexer
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/bin/hosted.ts
+    healthCheckPath: /v1/health
+    autoDeployTrigger: "off" # a deploy happens only when the Owner starts it (a wrong push must not restart the indexer)
+    maxShutdownDelaySeconds: 30 # longer than the supervisor's own 20 s grace for stopping both processes
+    envVars:
+      # --- not secret: fixed by this deployment -------------------------------------------------------------------------------------------
+      - key: NODE_VERSION
+        value: 24.19.0 # native TypeScript (the indexer has no build step); the package needs >= 22.18
+      - key: LIQSENTRY_CHAIN_ID
+        value: "11155111" # must equal the chain of services/indexer/deployments/sepolia.json, otherwise start-up refuses
+      - key: LIQSENTRY_DB_TLS
+        value: verify # a hosted database is always reached over verified TLS; "off" is accepted only for loopback
+      - key: LIQSENTRY_INTERVAL_MS
+        value: "12000" # one poll per Sepolia block time; faster only spends the public RPC and keeps Neon awake
+      - key: LIQSENTRY_TRUSTED_PROXY_HOPS
+        value: "0" # Render's documentation does not say how many proxy hops precede the container: see the runbook before changing it
+      # --- secret or account-specific: asked for in the dashboard, never written here ---------------------------------------------------
+      - key: LIQSENTRY_DATABASE_URL
+        sync: false # Neon DIRECT endpoint, user indexer_writer (the worker and the namespace initialisation)
+      - key: LIQSENTRY_API_DATABASE_URL
+        sync: false # Neon DIRECT endpoint, user api_reader (the API; read-only)
+      - key: LIQSENTRY_RPC_URL
+        sync: false # the Sepolia RPC URL of the indexer; may hold a provider key, so it is a secret
+      - key: LIQSENTRY_DEPLOYMENT_BLOCK_HASH
+        sync: false # hash of the deployment start block (public chain data, but the repository scan bans such strings, so it is an input)
+      - key: LIQSENTRY_API_ORIGIN
+        sync: false # the ONE origin allowed by CORS: the Cloudflare Pages URL of the web app, https, no path or trailing slash
