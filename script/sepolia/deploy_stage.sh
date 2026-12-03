@@ -186,8 +186,9 @@ grep -E '^ *(stage=|sender=|mockWETH=|adapter=|hookSalt=|poolId=|previous stage|
 # The URL goes to the helper through the environment only, never through argv, and is never printed.
 GAS_PRICE=$(cast gas-price --rpc-url "$RPC" 2>/dev/null || echo 0)
 [[ "$GAS_PRICE" =~ ^[0-9]+$ ]] || GAS_PRICE=0
+# The helper rewrites this file on every run that has transactions to sign (exit 0 or a STOP 15/16/17); a re-run of a
+# FINISHED stage (exit 4, nothing to sign) leaves the file of the original run untouched: it is the evidence of that run.
 NODE_GAS_JSON="$OUT_REAL/stage-$STAGE-node-gas.json"
-rm -f -- "$NODE_GAS_JSON"
 set +e
 LS_NODE_GAS_RPC="$RPC" python3 -I -B scripts/node_gas.py \
   --record "broadcast/DeploySepolia.s.sol/${CHAIN}/dry-run/run-latest.json" --start-ms "$START_MS" --stage "$STAGE" \

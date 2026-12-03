@@ -184,12 +184,14 @@ expect "A H3 --stage A PASS rows" 22 "$(count_pass "$OUT/h3-stage-a.log")"
 note "== X5a: stage A again (finished stage)"
 B0=$(blk)
 cp "$D/manifest-A.json" "$OUT/manifest-A.before-rerun.json"
+cp "$D/stage-A-node-gas.json" "$OUT/node-gas-A.before-rerun.json" 2>/dev/null || true
 run_stage x5a-rerun-a A "APPROVE-A-11155111"
 expect "X5a exit (no-op = 0)" 0 "$RC"
 expect_grep "X5a says nothing to sign" 'nothing to sign' "$OUT/x5a-rerun-a.log"
 expect "X5a blocks mined" 0 "$(( $(blk) - B0 ))"
 cmp -s "$D/manifest-A.json" "$OUT/manifest-A.before-rerun.json" && note "  OK   X5a saved manifest unchanged" || { note "  FAIL X5a manifest changed"; FAILS=$((FAILS + 1)); }
-rm -f "$OUT/manifest-A.before-rerun.json"
+cmp -s "$D/stage-A-node-gas.json" "$OUT/node-gas-A.before-rerun.json" && note "  OK   X5a gas evidence of the original run kept (stage-A-node-gas.json)" || { note "  FAIL X5a gas evidence file lost or changed by the re-run"; FAILS=$((FAILS + 1)); }
+rm -f "$OUT/manifest-A.before-rerun.json" "$OUT/node-gas-A.before-rerun.json"
 
 # ---------------------------------------------------------------------------------------------- X4
 note "== X4: stage B with a WRONG confirmation (three variants, each must send nothing)"
