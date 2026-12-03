@@ -129,3 +129,17 @@ Phát hiện của chính dry-run (ghi để Owner biết, đã sửa trong scri
   (3) hook và adapter lệch `maxAge`: giới hạn hiệu lực là `min(hook.maxAge, adapter.maxAge)` ở cả hai chiều lệch (khoảng trống đã nêu ở P73A mục 6: hook không đọc `maxAge` của adapter, nên hai giá trị phải được giữ bằng nhau ở deploy; script deploy và script kiểm đều kiểm `== 7200` cả hai);
   (4) `vm.mockCall` đổi `decimals()` của feed thành 18 thì swap bị chặn bằng `OracleDecimalsMismatch(18, 8)`; bỏ mock thì swap lại qua.
 - Red-before-green đã làm: triển khai với 7201 thay 7200 → test (1) và (2) đỏ; mock `decimals()` trả 8 (không đổi) → test (4) đỏ. Đã khôi phục, 4/4 xanh.
+
+## 9. Quét vệ sinh (G4) trên các file đổi từ `1fb7b29` (7 file: 2 docs, 4 script, 1 test)
+
+Quét bằng `grep` trên đúng danh sách file `git diff --name-only 1fb7b29..HEAD` và trên log bằng chứng ngoài repo (`~/liqsentry-clean-checks/p7/p7-3b/`):
+
+- `PRIVATE_KEY`, `--private-key`, `envUint`, `vm.envBytes32`, `envBytes`, `readFile`, `mnemonic`: **không có** trong `script/sepolia/` và `test/fork/` (chỉ có chữ "keystore" trong một dòng chú thích hướng dẫn `--account`).
+- URL, tên nhà cung cấp RPC, `api key`, `secret`, `password`: **không có**; chỉ có tên biến `LIQSENTRY_SEPOLIA_RPC_URL` (giá trị không bao giờ in/ghi) và `http://127.0.0.1:<cổng>` của node Anvil cục bộ. Log fork/anvil đã lọc URL bằng `sed` trước khi lưu; quét lại log không thấy URL ngoài máy.
+- `broadcast/`, `cache/`, `out/` nằm trong `.gitignore`, không có file nào được track.
+- Địa chỉ 40-hex thật chỉ có hai hằng hạ tầng trong script, không phải địa chỉ Chainlink/Uniswap (các địa chỉ đó chỉ nằm ở `sepolia-sources.md` và được truyền qua biến `LS_*`):
+  - CREATE2 deployer chuẩn `0x4e59…956C` (`DeploySepolia.s.sol:82`): nguồn là hằng đã có sẵn trong repo `script/local/P4TradeGuardLocal.s.sol:61` và `script/local/WP2LocalQuoter.s.sol:26`; script kiểm có code trên chuỗi trong `_preChecks` (lần dry-run trên fork Sepolia đã qua).
+  - Địa chỉ ghi log của Foundry `0x…636F6e736F6c652e6c6f67` (`DeploySepolia.s.sol:79`, `CheckSepoliaDeployment.s.sol:52`): phần đuôi giải mã ASCII thành `console.log`; chỉ dùng cho `staticcall` ghi log, lỗi thì bỏ qua.
+  - Các địa chỉ `0x1111…`, `0x2222…`, `0x3333…`, `0x4444…`, `0x5555…` ở mục 5 là giá trị giả của mẫu manifest.
+- Chuỗi 64-hex: chỉ có trong `freeze-manifest.md` (17 digest sha256 của file `src/` và của creation/runtime code, viết **không** có tiền tố `0x`). Đây là digest của mã nguồn công khai theo yêu cầu G1(b), không phải tx hash, khóa hay secret;
+  được giữ như một ngoại lệ có chủ đích và nêu trong báo cáo để Owner xác nhận. Không có tx hash đầy đủ nào được ghi vào file tracked (manifest thật và receipts chỉ ở ngoài repo).
