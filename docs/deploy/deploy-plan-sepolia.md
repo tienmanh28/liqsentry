@@ -44,7 +44,8 @@ Không có khóa trong bất kỳ file nào. `--broadcast` chỉ trỏ tới `12
 - Địa chỉ Chainlink ETH/USD, PoolManager, PositionManager, Permit2 **chỉ** nằm ở `docs/deploy/sepolia-sources.md` (kèm nguồn). Runner `script/sepolia/` trích chúng
   từ file đó lúc chạy rồi truyền vào script bằng biến môi trường `LS_*`; script không chứa địa chỉ nào ngoài bộ deploy CREATE2 chuẩn và tự kiểm mọi thứ on-chain (bước 0).
 - File thực thi: `script/sepolia/DeploySepolia.s.sol` (deploy), `script/sepolia/CheckSepoliaDeployment.s.sol` (kiểm đọc-only + swap mô phỏng, **không bao giờ** `startBroadcast`),
-  `script/sepolia/addresses_env.sh` (trích `LS_*` từ `sepolia-sources.md`, mỗi nhãn phải khớp đúng 1 dòng), `script/sepolia/dry_run.sh` (dry-run trên Anvil fork).
+  `script/sepolia/addresses_env.sh` (trích `LS_*` từ `sepolia-sources.md`, mỗi nhãn phải khớp đúng 1 dòng), `script/sepolia/dry_run.sh` (dry-run trên Anvil fork),
+  `script/sepolia/ForkCheckMaxAge.s.sol` + `script/sepolia/fork_check.sh` (kiểm maxAge 7200 trên feed Chainlink thật, mục 8).
 - `GAS_PRICE_CAP_GWEI` (mặc định 5) là điều kiện dừng: nếu `tx.gasprice` lúc mô phỏng cao hơn thì script revert `GasPriceAboveCap` trước mọi giao dịch (đã thử: cap 0 → revert,
   0 block được đào). Giới hạn: đây là giá lúc mô phỏng (`eth_gasPrice` của node; trên fork lúc chạy thử là 1 gwei, `1000000008` wei); giá thật lúc gửi có thể khác.
 
@@ -117,29 +118,33 @@ Phát hiện của chính dry-run (ghi để Owner biết, đã sửa trong scri
 - Lần chạy thật là việc của Owner ở P7-4, **không chạy ở P7-3b**, từng hành động một: trước hết `forge script script/sepolia/DeploySepolia.s.sol:DeploySepolia` **không** có `--broadcast`
   (mô phỏng trên Sepolia thật, đọc-only), xem kết quả, rồi mới gửi với keystore `--account <tên>` (Owner tự gõ mật khẩu) và `--sender <địa chỉ ví>`. Không dùng `--private-key`, không đặt khóa trong biến môi trường.
 
-## 8. Fork test maxAge 7200 trên feed Chainlink thật (p7-25)
+## 8. Kiểm maxAge 7200 trên feed Chainlink thật (p7-25, chuyển thành runner ở p7-27)
 
-`test/fork/SepoliaChainlinkFork.t.sol` (self-review, không phải independent review). Chạy trên fork Sepolia chỉ-đọc; không ký, không gửi giao dịch; token là mock tự mint trong test.
+`script/sepolia/ForkCheckMaxAge.s.sol` + `script/sepolia/fork_check.sh` (self-review, không phải independent review). Chạy trên fork Sepolia chỉ-đọc; không bao giờ `startBroadcast`; không ký, không gửi giao dịch; token là mock tự mint trong lần chạy.
 
-- Điều kiện chạy: biến `LIQSENTRY_SEPOLIA_RPC_URL` + các biến `LS_*` do `script/sepolia/addresses_env.sh` trích từ `sepolia-sources.md` (không có địa chỉ nào trong file test).
-  Lệnh: `. script/sepolia/addresses_env.sh >/dev/null && forge test --match-path test/fork/SepoliaChainlinkFork.t.sol`. Không đặt `LIQSENTRY_SEPOLIA_RPC_URL` thì `setUp` gọi `vm.skip(true)` (báo "1 skipped"), bộ test mặc định giữ nguyên 405 pass.
-- Dùng adapter thật + hook thật (đào salt cùng quy tắc với script) + PositionManager thật (init + mint atomic) + UniversalRouter thật, `maxAge` = 7200 cho cả adapter lẫn hook.
-- Bốn test: (1) `latestPrice18` bằng `answer * 1e10` tính tay từ `latestRoundData`, 18 decimals, pool khởi tạo trong 1 bp quanh giá oracle;
+- **Vì sao là runner chứ không phải `forge test`:** p7-25 ban đầu là một test Foundry gọi `vm.skip(true)` khi `LIQSENTRY_SEPOLIA_RPC_URL` chưa đặt. `script/ci/verify.sh:60` chỉ chấp nhận "0 skipped", nên 1 test bị skip làm `verify.sh` thoát mã 4
+  (đã xảy ra thật khi chạy G5). `verify.sh` không được sửa trong gate này, nên các kiểm tra chuyển ra khỏi `forge test` (tên hàm không bắt đầu bằng `test`): bộ test mặc định giữ đúng 405 pass / 0 skipped,
+  và "chưa đặt biến" là **NOT RUN** (thoát mã 3), không bao giờ là pass.
+- Điều kiện chạy: biến `LIQSENTRY_SEPOLIA_RPC_URL`; các biến `LS_*` do `script/sepolia/addresses_env.sh` trích từ `sepolia-sources.md` (runner tự nạp; không có địa chỉ Chainlink/Uniswap nào trong file `.sol`).
+  Lệnh: `script/sepolia/fork_check.sh` (mỗi kiểm tra một tiến trình `forge script`, mỗi lần từ fork mới; log đã lọc URL vào `~/liqsentry-clean-checks/p7/p7-3b/forkcheck/`). Thoát: 0 cả 4 PASS, 1 có kiểm tra FAIL, 3 NOT RUN, 4 trích địa chỉ lỗi.
+  Không nằm trong `verify.sh` (cần mạng), nên không tự chạy trong CI.
+- Dùng adapter thật + hook thật (đào salt cùng quy tắc với script deploy) + PositionManager thật (init + mint atomic) + UniversalRouter thật, `maxAge` = 7200 cho cả adapter lẫn hook.
+- Bốn kiểm tra: (1) `latestPrice18` bằng `answer * 1e10` tính tay từ `latestRoundData`, 18 decimals, pool khởi tạo trong 1 bp quanh giá oracle;
   (2) warp tới `updatedAt + 7200` swap qua; `updatedAt + 7201` bị chặn bằng `StaleOraclePrice(updatedAt, now, 7200)`, cả hai chiều swap;
   (3) hook và adapter lệch `maxAge`: giới hạn hiệu lực là `min(hook.maxAge, adapter.maxAge)` ở cả hai chiều lệch (khoảng trống đã nêu ở P73A mục 6: hook không đọc `maxAge` của adapter, nên hai giá trị phải được giữ bằng nhau ở deploy; script deploy và script kiểm đều kiểm `== 7200` cả hai);
   (4) `vm.mockCall` đổi `decimals()` của feed thành 18 thì swap bị chặn bằng `OracleDecimalsMismatch(18, 8)`; bỏ mock thì swap lại qua.
-- Red-before-green đã làm: triển khai với 7201 thay 7200 → test (1) và (2) đỏ; mock `decimals()` trả 8 (không đổi) → test (4) đỏ. Đã khôi phục, 4/4 xanh.
+- Red-before-green (làm lại trên dạng runner): triển khai với 7201 thay 7200 → kiểm tra 1 và 2 đỏ (3, 4 vẫn xanh); mock `decimals()` trả 8 (không đổi) → kiểm tra 4 đỏ (1–3 xanh). Đã khôi phục, 4/4 xanh.
 
-## 9. Quét vệ sinh (G4) trên các file đổi từ `1fb7b29` (7 file: 2 docs, 4 script, 1 test)
+## 9. Quét vệ sinh (G4) trên các file đổi từ `1fb7b29` (8 file: 2 docs, 6 file trong `script/sepolia/`; không còn file trong `test/`)
 
 Quét bằng `grep` trên đúng danh sách file `git diff --name-only 1fb7b29..HEAD` và trên log bằng chứng ngoài repo (`~/liqsentry-clean-checks/p7/p7-3b/`):
 
-- `PRIVATE_KEY`, `--private-key`, `envUint`, `vm.envBytes32`, `envBytes`, `readFile`, `mnemonic`: **không có** trong `script/sepolia/` và `test/fork/` (chỉ có chữ "keystore" trong một dòng chú thích hướng dẫn `--account`).
+- `PRIVATE_KEY`, `--private-key`, `envUint`, `vm.envBytes32`, `envBytes`, `readFile`, `mnemonic`: **không có** trong `script/sepolia/` (chỉ có chữ "keystore" trong một dòng chú thích hướng dẫn `--account`).
 - URL, tên nhà cung cấp RPC, `api key`, `secret`, `password`: **không có**; chỉ có tên biến `LIQSENTRY_SEPOLIA_RPC_URL` (giá trị không bao giờ in/ghi) và `http://127.0.0.1:<cổng>` của node Anvil cục bộ. Log fork/anvil đã lọc URL bằng `sed` trước khi lưu; quét lại log không thấy URL ngoài máy.
 - `broadcast/`, `cache/`, `out/` nằm trong `.gitignore`, không có file nào được track.
 - Địa chỉ 40-hex thật chỉ có hai hằng hạ tầng trong script, không phải địa chỉ Chainlink/Uniswap (các địa chỉ đó chỉ nằm ở `sepolia-sources.md` và được truyền qua biến `LS_*`):
   - CREATE2 deployer chuẩn `0x4e59…956C` (`DeploySepolia.s.sol:82`): nguồn là hằng đã có sẵn trong repo `script/local/P4TradeGuardLocal.s.sol:61` và `script/local/WP2LocalQuoter.s.sol:26`; script kiểm có code trên chuỗi trong `_preChecks` (lần dry-run trên fork Sepolia đã qua).
-  - Địa chỉ ghi log của Foundry `0x…636F6e736F6c652e6c6f67` (`DeploySepolia.s.sol:79`, `CheckSepoliaDeployment.s.sol:52`): phần đuôi giải mã ASCII thành `console.log`; chỉ dùng cho `staticcall` ghi log, lỗi thì bỏ qua.
+  - Địa chỉ ghi log của Foundry `0x…636F6e736F6c652e6c6f67` (`DeploySepolia.s.sol:79`, `CheckSepoliaDeployment.s.sol:52`, `ForkCheckMaxAge.s.sol:81`): phần đuôi giải mã ASCII thành `console.log`; chỉ dùng cho `staticcall` ghi log, lỗi thì bỏ qua.
   - Các địa chỉ `0x1111…`, `0x2222…`, `0x3333…`, `0x4444…`, `0x5555…` ở mục 5 là giá trị giả của mẫu manifest.
 - Chuỗi 64-hex: chỉ có trong `freeze-manifest.md` (17 digest sha256 của file `src/` và của creation/runtime code, viết **không** có tiền tố `0x`). Đây là digest của mã nguồn công khai theo yêu cầu G1(b), không phải tx hash, khóa hay secret;
   được giữ như một ngoại lệ có chủ đích và nêu trong báo cáo để Owner xác nhận. Không có tx hash đầy đủ nào được ghi vào file tracked (manifest thật và receipts chỉ ở ngoài repo).

@@ -25,8 +25,8 @@ import {
     IUniversalRouter
 } from "@uniswap/universal-router/contracts/interfaces/IUniversalRouter.sol";
 import {Commands} from "@uniswap/universal-router/contracts/libraries/Commands.sol";
-import {MockUSDC} from "../integration/v4/helpers/MockUSDC.sol";
-import {FixturePrice} from "../integration/v4/helpers/FixturePrice.sol";
+import {MockUSDC} from "../../test/integration/v4/helpers/MockUSDC.sol";
+import {FixturePrice} from "../../test/integration/v4/helpers/FixturePrice.sol";
 import {LiqSentryHook} from "../../src/tradeguard/LiqSentryHook.sol";
 import {IPriceOracle} from "../../src/tradeguard/interfaces/IPriceOracle.sol";
 import {IAggregatorV3Minimal} from "../../src/tradeguard/interfaces/IAggregatorV3Minimal.sol";
@@ -46,7 +46,8 @@ interface ForkVm {
     function createSelectFork(string calldata urlOrAlias, uint256 blockNumber)
         external
         returns (uint256);
-    function skip(bool skipTest) external;
+    function makePersistent(address account) external;
+    function toString(uint256 value) external pure returns (string memory);
     function warp(uint256 newTimestamp) external;
     function mockCall(address callee, bytes calldata data, bytes calldata returnData) external;
     function clearMockedCalls() external;
@@ -57,21 +58,27 @@ interface IForkToken {
     function balanceOf(address owner) external view returns (uint256);
 }
 
-/// @title P7-3b (p7-25): fork test of the UNCHANGED hook + ChainlinkOracleAdapter on the REAL Sepolia
-///        Chainlink ETH/USD feed, official v4 PoolManager / PositionManager / UniversalRouter, maxAge 7200.
+/// @title P7-3b (p7-25/p7-27): fork check of the UNCHANGED hook + ChainlinkOracleAdapter on the REAL
+///        Sepolia Chainlink ETH/USD feed, official v4 PoolManager / PositionManager / UniversalRouter,
+///        maxAge 7200. Run through `script/sepolia/fork_check.sh` (one forge-script run per check).
 /// @dev Self-review by the model family that wrote the code, NOT an independent review.
-///      Runs only when LIQSENTRY_SEPOLIA_RPC_URL is set (else every test is skipped, so the default
-///      suite is unchanged). The Chainlink and Uniswap addresses are NOT in this file: they come from
-///      the LS_* variables that `script/sepolia/addresses_env.sh` extracts from
-///      docs/deploy/sepolia-sources.md. Read-only against the network: nothing is signed or sent;
-///      the fork's state changes stay in the test EVM. Tokens are free mocks minted inside the test.
-///      The fork block is "latest" unless LS_FORK_BLOCK is set; the block number is not recorded here
-///      because the boundary tests are relative to the feed's own `updatedAt`.
-contract SepoliaChainlinkForkTest {
+///      WHY a script and not a `forge test` test: p7-25 first shipped this as a Foundry test that
+///      called `vm.skip(true)` when LIQSENTRY_SEPOLIA_RPC_URL was unset; script/ci/verify.sh:60
+///      accepts only "0 skipped", so that skip made verify.sh exit 4. The checks therefore live
+///      outside `forge test` (function names do not start with `test`), the default suite stays
+///      405 pass / 0 skipped, and "variable unset" is an explicit NOT RUN, never a silent pass.
+///      The Chainlink and Uniswap addresses are NOT in this file: they come from the LS_* variables
+///      that `script/sepolia/addresses_env.sh` extracts from docs/deploy/sepolia-sources.md.
+///      Read-only against the network: this file never calls `vm.startBroadcast`, nothing is signed
+///      or sent; state changes stay in forge's local EVM. Tokens are free mocks minted in the run.
+///      The fork block is "latest" unless LS_FORK_BLOCK is set; the boundary checks are relative to
+///      the feed's own `updatedAt`, so no block number needs recording.
+contract ForkCheckHarness {
     using PoolIdLibrary for PoolKey;
 
     ForkVm internal constant vm = ForkVm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
+    address internal constant CONSOLE = 0x000000000000000000636F6e736F6c652e6c6f67;
     uint256 internal constant SEPOLIA = 11155111;
     uint256 internal constant MAX_AGE = 7200; // P7 decision: adapter AND hook
     uint256 internal constant MAX_DEV = 200; // bps
@@ -96,13 +103,35 @@ contract SepoliaChainlinkForkTest {
     MockUSDC internal usdc;
     Market internal main;
 
-    function setUp() public {
-        string memory url = vm.envOr("LIQSENTRY_SEPOLIA_RPC_URL", string(""));
-        if (bytes(url).length == 0) {
-            vm.skip(true); // default suite: no network, no fork
-            return;
+    /// @dev Entry used by the script wrapper below: build the fork market, then run ONE check.
+    ///      Each check runs in its own forge-script process, so every check starts from a fresh fork.
+    function exec(uint256 which) external {
+        _setUp();
+        if (which == 1) {
+            check1_realFeed_latestPrice18_matchesHandComputation();
+        } else if (which == 2) {
+            check2_swap_passes_at_age7200_blocked_at_age7201();
+        } else if (which == 3) {
+            check3_unequalMaxAge_effectiveLimitIsMin();
+        } else if (which == 4) {
+            check4_decimalsChanged_blocksSwap_failClosed();
+        } else {
+            revert("unknown check number (1..4)");
         }
-        // RPC set but addresses missing: fail loudly (envAddress reverts), never silently skip.
+        _log(string.concat("FORK CHECK ", vm.toString(which), " PASS"));
+    }
+
+    function _log(string memory s) private view {
+        (bool ok,) = CONSOLE.staticcall(abi.encodeWithSignature("log(string)", s));
+        ok; // logging is best effort
+    }
+
+    function _setUp() internal {
+        string memory url = vm.envOr("LIQSENTRY_SEPOLIA_RPC_URL", string(""));
+        // Running this on purpose without the variable is NOT RUN, never a pass.
+        require(bytes(url).length != 0, "NOT RUN: LIQSENTRY_SEPOLIA_RPC_URL is not set");
+        // RPC set but addresses missing: fail loudly (envAddress reverts).
+        vm.makePersistent(address(this)); // this harness must survive the fork switch
         feed = vm.envAddress("LS_CHAINLINK_ETH_USD");
         poolManager = vm.envAddress("LS_POOL_MANAGER");
         posm = vm.envAddress("LS_POSITION_MANAGER");
@@ -123,7 +152,7 @@ contract SepoliaChainlinkForkTest {
     // ------------------------------------------------------------------ (1) price math
 
     /// latestPrice18 on the real feed: 18 decimals, equal to the hand computation from latestRoundData.
-    function test_realFeed_latestPrice18_matchesHandComputation() public {
+    function check1_realFeed_latestPrice18_matchesHandComputation() internal {
         require(IAggregatorV3Minimal(feed).decimals() == 8, "feed decimals != 8");
         (, int256 answer,, uint256 updatedAt,) = IAggregatorV3Minimal(feed).latestRoundData();
         require(answer > 0 && updatedAt > 0, "feed round not usable");
@@ -148,7 +177,7 @@ contract SepoliaChainlinkForkTest {
 
     // ------------------------------------------------------------------ (2) boundary 7200 / 7201
 
-    function test_swap_passes_at_age7200_blocked_at_age7201() public {
+    function check2_swap_passes_at_age7200_blocked_at_age7201() internal {
         (, uint256 u) = main.adapter.latestPrice18(MAX_AGE);
 
         vm.warp(u + MAX_AGE); // age == maxAge is still fresh (ChainlinkOracleAdapter.sol:132 uses >)
@@ -178,7 +207,7 @@ contract SepoliaChainlinkForkTest {
 
     /// The hook does not read the adapter's maxAge (P73A section 6 gap): the effective limit is
     /// min(hook.maxAge, adapter.maxAge). Both directions are recorded here.
-    function test_unequalMaxAge_effectiveLimitIsMin() public {
+    function check3_unequalMaxAge_effectiveLimitIsMin() internal {
         (, uint256 u) = main.adapter.latestPrice18(MAX_AGE);
         uint256 low = 3600;
 
@@ -211,7 +240,7 @@ contract SepoliaChainlinkForkTest {
 
     // ------------------------------------------------------------------ (4) decimals changed
 
-    function test_decimalsChanged_blocksSwap_failClosed() public {
+    function check4_decimalsChanged_blocksSwap_failClosed() internal {
         (bool ok,,) = _swap(main, true, 0.01 ether);
         require(ok, "baseline swap must pass");
 
@@ -415,5 +444,14 @@ contract SepoliaChainlinkForkTest {
             if (same) return true;
         }
         return false;
+    }
+}
+
+/// @notice Script entry: `forge script script/sepolia/ForkCheckMaxAge.s.sol:ForkCheckMaxAge --sig "run(uint256)" <1..4>`.
+/// @dev Deliberately thin: Foundry rejects `address(this)` inside the script contract itself, and the
+///      harness needs its own address, so the work happens in `ForkCheckHarness`. No broadcast.
+contract ForkCheckMaxAge {
+    function run(uint256 which) external {
+        new ForkCheckHarness().exec(which);
     }
 }
