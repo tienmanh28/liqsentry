@@ -3,8 +3,8 @@
 **Phạm vi.** Lần deploy thật đầu tiên lên Sepolia (testnet) của bộ demo P7-3b: token giả, adapter Chainlink ETH/USD, hook TradeGuard, một pool.
 **Căn cứ.** `docs/deploy/deploy-plan-sepolia.md` (kế hoạch, tham số, gas), `docs/deploy/RUNBOOK-R2-L3.md` (khi pool đã bị khởi tạo/dời giá),
 `docs/deploy/sepolia-sources.md` (địa chỉ tham chiếu có nguồn), `docs/deploy/freeze-manifest.md` (mã đóng băng), Master Spec (nguồn sự thật; nếu mâu thuẫn, Master Spec và chỉ thị mới nhất của Owner thắng).
-**Trạng thái tài liệu.** Do model viết, tự rà (self-review), KHÔNG phải independent review. Chưa có lệnh nào trong tài liệu này được chạy trên Sepolia thật; mỗi bước ghi rõ
-**[đã thử trên Anvil fork]** hoặc **[chưa thử]**. Deploy chia **ba chặng A, B, C** (P7-3b phần C); mỗi chặng là một lệnh riêng, có bảng giao dịch chờ ký và một chuỗi xác nhận phải gõ lại. Trạng thái tối đa của việc này là PASS_CANDIDATE; chỉ Owner cấp PASS.
+**Trạng thái tài liệu.** Do model viết, tự rà (self-review), KHÔNG phải independent review. Viết ở P7-3b trước khi có lần ký thật; cập nhật ở P7-4b (03/12/2026) sau khi Owner đã chạy thật ba chặng A, B, C trên Sepolia. Mỗi bước ghi rõ
+**[đã chạy thật trên Sepolia 03/12/2026]**, **[đã thử trên Anvil fork]** hoặc **[chưa thử]**; phần còn chưa từng chạy được liệt kê ở mục 10. Deploy chia **ba chặng A, B, C** (P7-3b phần C); mỗi chặng là một lệnh riêng, có bảng giao dịch chờ ký và một chuỗi xác nhận phải gõ lại. Trạng thái tối đa của việc này là PASS_CANDIDATE; chỉ Owner cấp PASS.
 
 **Ai gõ lệnh.** Mọi lệnh **ký** do Owner tự gõ trong terminal của Owner và tự nhập mật khẩu keystore. AI không ký, không giữ khóa, không thấy mật khẩu.
 Các lệnh chỉ đọc (mục 2, 4, 8) có thể nhờ AI chạy nếu Owner muốn.
@@ -52,7 +52,7 @@ git diff --quiet 216b3ff -- src foundry.toml lib packages apps script/ci; echo "
 **Kết quả mong đợi:** `0` dòng thay đổi chưa commit; nhánh và commit đúng bản Owner đã duyệt cho P7-4 (ghi lại vào ghi chú); `diff-với-bản-đóng-băng=0`.
 **Nếu khác:** DỪNG. Không deploy từ cây làm việc có thay đổi lạ; mã hook phải khớp `freeze-manifest.md`.
 
-### 1.3 Keystore (ví của Owner, mật khẩu gõ tay)  **[chưa thử]**
+### 1.3 Keystore (ví của Owner, mật khẩu gõ tay)  **[đã dùng thật: ví keystore của Owner đã ký cả ba chặng 03/12/2026; Owner làm bước này ngoài phiên AI nên AI không thấy cách tạo]**
 Chọn **một** cách. Chỉ dùng ví **riêng cho testnet**, không dùng ví đang giữ tiền thật.
 
 Cách A (khuyên dùng, không phải gõ hay dán khóa nào): tạo ví mới, `cast` tự sinh khóa và lưu thẳng vào keystore mã hóa; bạn chỉ gõ mật khẩu ở ô ẩn.
@@ -70,7 +70,7 @@ cast wallet import "$KEYSTORE" --interactive
 **Nếu khác:** nếu thấy một chuỗi 64 ký tự hex (khóa riêng) in ra màn hình hoặc lỡ dán khóa vào đâu đó, coi ví đó đã lộ: bỏ, tạo ví khác.
 Sao lưu file keystore và mật khẩu ngoài máy (giấy hoặc trình quản lý mật khẩu). Mất mật khẩu = mất ví testnet đó (chỉ mất gas, không mất tiền thật).
 
-### 1.4 Địa chỉ ví → biến `OWNER_ADDR`  **[chưa thử]**
+### 1.4 Địa chỉ ví → biến `OWNER_ADDR`  **[đã dùng thật: địa chỉ này là `--sender` của ba chặng và `--expect-owner` của H3 (P05 PASS); AI không thấy cách Owner lấy nó]**
 ```bash
 OWNER_ADDR=$(cast wallet address --account "$KEYSTORE")     # hỏi mật khẩu keystore (ô ẩn)
 echo "$OWNER_ADDR"
@@ -145,7 +145,7 @@ cast block latest --field timestamp --rpc-url "$LIQSENTRY_SEPOLIA_RPC_URL"
 **Kết quả mong đợi:** `8`; `"ETH / USD"`; ở `latestRoundData` cột thứ hai (giá, nhân 1e8) **dương**; **tuổi = (timestamp block) − (cột thứ tư `updatedAt`) không quá 7200 giây**.
 **Nếu khác:** giá bằng 0/âm hoặc tuổi hơn 7200 giây thì DỪNG (hook sẽ chặn mọi swap vì oracle cũ; chờ feed cập nhật rồi đọc lại).
 
-### 2.3 Mô phỏng từng chặng trên Sepolia thật (KHÔNG ký, không cần keystore)  **[đã thử trên Anvil fork; trên Sepolia thật chưa]**
+### 2.3 Mô phỏng từng chặng trên Sepolia thật (KHÔNG ký, không cần keystore)  **[đã thử trên Anvil fork; đã chạy thật trên Sepolia 03/12/2026 ở nửa đầu của mỗi chặng]**
 Mỗi chặng ở mục 3 **tự mô phỏng trước** rồi mới hỏi xác nhận, nên mô phỏng chính là nửa đầu của lệnh ở 3.1. Script tự kiểm mọi địa chỉ tham chiếu on-chain (kể cả feed còn tươi) trước khi làm gì,
 tính trước địa chỉ 4 hợp đồng (CREATE2, salt theo `LS_SALT_VERSION`, mặc định `v1`), đào salt cho hook và **dừng nếu pool đã khởi tạo**. Chặng B và C còn kiểm lại **trên chuỗi** những gì chặng trước đã tạo (mục 3.1).
 Trần giá gas của script là `GAS_PRICE_CAP_GWEI` (mặc định 5; Owner có thể đặt thấp hơn, ví dụ 3).
@@ -162,7 +162,7 @@ LS_STAGE=A forge script script/sepolia/DeploySepolia.s.sol:DeploySepolia \
 **Kết quả mong đợi:** dòng `Script ran successfully.`, các dòng kế hoạch (chain id 11155111, địa chỉ 4 hợp đồng, hook có `addr & 0x3FFF == 0x0080`), `gasprice(wei)=` không vượt trần, dòng gas cục bộ (chỉ tham khảo, mục 2.4) và một dòng `LS_MANIFEST_JSON`.
 **Nếu khác:** xem bảng sự cố ở mục 9. Gặp `GasPriceAboveCap` thì giá gas đang cao hơn trần: chờ rồi mô phỏng lại, hoặc Owner tự quyết đổi trần (ghi lại).
 
-### 2.4 Đọc gas từ node và chọn trần  **[cơ chế đã thử trên Anvil fork; trên Sepolia thật chưa chạy lại sau sửa]**
+### 2.4 Đọc gas từ node và chọn trần  **[đã chạy thật trên Sepolia 03/12/2026: bảng gas lập từ node trước cả ba chặng; `gasUsed` thật bằng dự đoán ở 11 trên 11 giao dịch]**
 **Quy tắc mới (sự cố gas P7-4):** mọi giới hạn gas lấy **từ node Sepolia**, không từ mô phỏng cục bộ. Wrapper (`script/sepolia/deploy_stage.sh`, qua `scripts/node_gas.py`) gửi MỘT lệnh chỉ-đọc `eth_simulateV1` chứa cả chặng (giao dịch sau thấy trạng thái của giao dịch trước, nên chặng C chạy được), lấy `gasUsed` node báo cho từng giao dịch và đặt **giới hạn = gasUsed × 1,30**. Không ký, không gửi gì trong bước này, không cần keystore.
 
 **Cách đọc bảng mới** (mỗi chặng in một bảng; ví dụ chặng A):
@@ -198,9 +198,10 @@ node check: OK. …
 |---|---|---|---|---|
 | A | MockWETH / MockUSDC / `ChainlinkOracleAdapter` | 4 686 425 / 4 555 201 / 2 066 478 (tổng **11 308 104**) | 713 389 / 691 243 / 328 940 | 6,3 đến 6,6 |
 | B | `LiqSentryHook` | **7 528 399** | 1 108 401 | 6,8 |
-| C | 2 `mint`, 2 `approve`, 2 `Permit2.approve`, `multicall` | 238 138 + 238 218 + 127 797 + 129 646 + 127 845 + 129 694 + 1 807 917 (tổng **2 799 255**) | 468 781 cho `multicall`, 45 877 đến 68 178 cho các giao dịch còn lại | 2,7 đến 3,9 |
-| | **Tổng 11 giao dịch** | **21 635 758** (× 1,30 ≈ 28,1 triệu) | 3 634 132 | 5,95 |
+| C | 2 `mint`, 2 `approve`, 2 `Permit2.approve`, `multicall` | 238 138 + 238 218 + 127 797 + 129 646 + 127 845 + 129 694 + 1 807 917 (tổng **2 799 255** đo trước deploy; thật: `multicall` 1 807 881, tổng **2 799 219**) | 468 781 cho `multicall`, 45 877 đến 68 178 cho các giao dịch còn lại | 2,7 đến 3,9 |
+| | **Tổng 11 giao dịch** | **21 635 758** đo trước deploy, **21 635 722** thật (× 1,30 ≈ 28,1 triệu) | 3 634 132 | 5,95 |
 
+**Biên lai thật (03/12/2026):** cả 11 giao dịch `status ok`, `gasUsed` **bằng đúng** số node dự đoán lúc lập bảng ngay trước khi ký (A 11 308 104, B 7 528 399, C 2 799 219; tổng 21 635 722). Chênh 36 gas so với phép đo trước deploy nằm hết ở `multicall`: calldata của phép đo lấy từ diễn tập cục bộ. Chi tiết: `docs/evidence/p7/sepolia-deploy-2026-12-03.txt`; sự cố: `docs/deploy/INCIDENT-P7-4-GAS.md`.
 Chi phí tối đa theo giới hạn ≈ 28,1 triệu gas: **≈ 0,028 ETH nếu giá gas là 1 gwei**, ≈ 0,14 ETH nếu chạm trần 5 gwei; ở giá lúc đo (vài chục wei) dưới 10⁻⁹ ETH. Nên giá gas lúc ký quyết định tất cả: đọc dòng `gas price now`.
 Giao dịch lớn nhất là hook: gasUsed = 44,9% trần mỗi giao dịch, giới hạn ×1,3 = 58,3%. Dưới ngưỡng cảnh báo 80% nên **không dừng**; nếu một lần sau bảng báo `WARNING` hoặc dừng mã 16, đó là tín hiệu mới: DỪNG và báo Owner.
 Nguyên nhân gas thật cao gấp 3 đến 7 lần **chưa xác nhận** (giả thuyết: cấu hình gas của hard fork mới trên Sepolia). Không cần biết nguyên nhân để dùng quy tắc trên; đừng nêu giả thuyết như sự thật.
@@ -240,13 +241,13 @@ Trước khi sang mục 3, Owner xem lại và đánh dấu:
 ### 3.0 Ba chặng (một script, một người ký, 11 giao dịch chia 3 lệnh)
 `script/sepolia/deploy_stage.sh --stage A|B|C` chạy từng chặng. Cột gas là `gasUsed` đo chỉ-đọc trên **node Sepolia thật** (mục 2.4); số trên Anvil fork nay chỉ là tham chiếu. `token0/token1` là hai token giả sắp theo địa chỉ (script tự sắp).
 
-| Chặng | Giao dịch | gasUsed trên node thật (đo chỉ-đọc; giới hạn gửi = ×1,30) | Chuỗi phải gõ lại | Kiểm sau chặng |
+| Chặng | Giao dịch | gasUsed thật (= node dự đoán lúc lập bảng; giới hạn gửi = ×1,30) | Chuỗi phải gõ lại | Kiểm sau chặng |
 |---|---|---|---|---|
 | **A** | T1 deploy MockWETH (CREATE2) · T2 deploy MockUSDC (CREATE2) · T3 deploy `ChainlinkOracleAdapter` (CREATE2): feed, 8, 7200, MockWETH, MockUSDC | 11 308 104 (3 giao dịch) | `APPROVE-A-11155111` | `--stage A` (22 dòng) |
 | **B** | T4 deploy `LiqSentryHook` (CREATE2, salt đã đào; địa chỉ có `addr & 0x3FFF == 0x0080`): `(PoolManager, adapter, MockWETH, MockUSDC, 60, 7200, 200)` | 7 528 399 (1 giao dịch) | `APPROVE-B-11155111` | `--stage B` (31 dòng) |
-| **C** | T5, T6 `mint` token giả cho ví Owner (miễn phí) · T7–T10 `approve` token → Permit2 và `Permit2.approve` → PositionManager (đúng số tiền cần, hạn 1 giờ, không vô hạn) · T11 `PositionManager.multicall([initializePool, MINT_POSITION + SETTLE_PAIR])`: khởi tạo pool và nạp thanh khoản trong **một** giao dịch (TH-025) | 2 799 255 (7 giao dịch) | `APPROVE-C-11155111` | `--stage C` rồi đủ bộ (38 dòng) |
+| **C** | T5, T6 `mint` token giả cho ví Owner (miễn phí) · T7–T10 `approve` token → Permit2 và `Permit2.approve` → PositionManager (đúng số tiền cần, hạn 1 giờ, không vô hạn) · T11 `PositionManager.multicall([initializePool, MINT_POSITION + SETTLE_PAIR])`: khởi tạo pool và nạp thanh khoản trong **một** giao dịch (TH-025) | 2 799 219 (7 giao dịch; đo trước deploy là 2 799 255) | `APPROVE-C-11155111` | `--stage C` rồi đủ bộ (38 dòng) |
 
-Tổng 21 635 758 gas trên node thật. **Tham chiếu Anvil, không dùng để duyệt:** A 1 733 572, B 1 108 401, C 792 447, tổng 3 634 420 (số cũ từng ghi ở đây; thấp hơn thực tế 3 đến 7 lần, là nguyên nhân sự cố gas: giao dịch 1 của chặng A bị ký với giới hạn 985 367 và hết gas). Chuỗi xác nhận có dạng `APPROVE-<chặng>-<chain id>`; gõ thiếu (`APPROVE-B-1`), chữ thường, để trống, hoặc chuỗi của chặng khác thì **không gửi gì** (mã thoát 5; đã thử đủ bốn kiểu trên fork).
+Tổng 21 635 722 gas thật (biên lai 03/12/2026; đo chỉ-đọc trước deploy là 21 635 758). **Tham chiếu Anvil, không dùng để duyệt:** A 1 733 572, B 1 108 401, C 792 447, tổng 3 634 420 (số cũ từng ghi ở đây; thấp hơn thực tế 3 đến 7 lần, là nguyên nhân sự cố gas: giao dịch 1 của chặng A bị ký với giới hạn 985 367 và hết gas). Chuỗi xác nhận có dạng `APPROVE-<chặng>-<chain id>`; gõ thiếu (`APPROVE-B-1`), chữ thường, để trống, hoặc chuỗi của chặng khác thì **không gửi gì** (mã thoát 5; đã thử đủ bốn kiểu trên fork).
 
 **Cổng thật sự ở đâu, và giới hạn nói thẳng.**
 - Trước khi gọi bộ ký, wrapper in **bảng giao dịch chờ ký** (đích, hàm, tham số, giới hạn gas từng giao dịch **kèm nguồn: node**, tổng, giá gas lúc đó, chi phí tối đa so với ngân sách) rồi chờ đúng **một** lần gõ chuỗi xác nhận. Nếu node không trả lời, một giao dịch revert, một giao dịch vượt trần 16 777 216 gas hoặc chi phí tối đa vượt ngân sách, wrapper dừng **trước** ô xác nhận với mã 14 đến 17 (mục 2.4). Không có cờ nào bỏ qua bước này (không `--yes`, không `--force`; đã thử: cờ lạ bị từ chối mã 2). Ctrl+C trước lúc gõ thì chưa gửi gì.
@@ -258,7 +259,7 @@ Tổng 21 635 758 gas trên node thật. **Tham chiếu Anvil, không dùng đ�
 
 **Chặng trước phải đúng thì chặng sau mới chạy.** Wrapper đọc `manifest-A.json` (cho B) hoặc `manifest-B.json` (cho C) trong `$P74/deploy/` (**ngoài** repo). Thiếu file thì dừng trước khi gọi `forge` (mã 6, đã thử). Script sau đó **kiểm lại trên chuỗi** từng địa chỉ trong manifest (có mã, `decimals`, getter của adapter và hook, `maxAge` 7200, mặt nạ hook, `latestPrice18` không revert), so với địa chỉ CREATE2 tính lại, phiên bản salt và **ví ký phải là ví đã ký chặng trước**. Sai một thứ là dừng, không gửi gì (đã thử: không có A, adapter sai/không có mã, manifest của ví khác).
 
-### 3.1 [KÝ] Owner duyệt trước khi ký: ba lệnh, theo thứ tự  **[đã thử trên Anvil fork với `--local-fork`; đường `--account` chưa thử]**
+### 3.1 [KÝ] Owner duyệt trước khi ký: ba lệnh, theo thứ tự  **[đã thử trên Anvil fork với `--local-fork`; đường `--account` đã chạy thật trên Sepolia 03/12/2026 ở cả ba chặng]**
 Chuẩn bị chung (một lần):
 ```bash
 export FOUNDRY_SOLC="$PWD/.tools/solc-0.8.26"
@@ -289,7 +290,7 @@ Gõ `APPROVE-C-11155111`. Script đọc `slot0` của pool ở đầu cả lần
 **Kết quả mong đợi:** `RESULT: PASS (38 checks)`.
 
 `--sender` phải đúng địa chỉ của keystore (1.4), và **phải là cùng một ví ở cả ba chặng**. RPC lấy từ `LIQSENTRY_SEPOLIA_RPC_URL` (không in ra). Wrapper không đọc khóa, không có cờ khóa riêng, không có file mật khẩu; không in tên keystore.
-**Chưa thử (nói thẳng):** ô hỏi mật khẩu keystore khi đầu ra của `forge` đi qua ống lọc URL/hash của wrapper. Tạo keystore thử bị cấm ở phần C nên chưa kiểm. Nếu sau 10 giây kể từ lúc gõ xác nhận không thấy ô hỏi mật khẩu: **Ctrl+C** (chưa ký gì vì mật khẩu chưa được nhập), ghi lại, và báo AI/Owner; đừng thử cách khác tự chế.
+**Đã chạy thật (03/12/2026):** ô hỏi mật khẩu keystore khi đầu ra của `forge` đi qua ống lọc URL/hash của wrapper đã chạy ở cả ba chặng (Owner tự nhập mật khẩu; 11 trên 11 giao dịch ký xong). Nếu một lần sau, sau 10 giây kể từ lúc gõ xác nhận, không thấy ô hỏi mật khẩu: **Ctrl+C** (chưa ký gì vì mật khẩu chưa được nhập), ghi lại, và báo AI/Owner; đừng thử cách khác tự chế.
 **Kết quả mong đợi mỗi chặng:** bảng (mỗi giao dịch có dòng `gas: source: node …`, cuối bảng có `node check: OK`), xác nhận, rồi `ONCHAIN EXECUTION COMPLETE & SUCCESSFUL`, các dòng `gasUsed` từng giao dịch kèm `(node predicted N)` (không in hash), đường dẫn manifest, và lệnh kiểm kế tiếp. Wrapper còn lưu `$P74/deploy/stage-<chặng>-node-gas.json` (gas theo node, không có khóa/URL/hash).
 **Nếu khác:** xem 3.3 và mục 9.
 
@@ -322,7 +323,7 @@ Wrapper tự in gas receipt từng giao dịch sau mỗi chặng và lưu vào `
 cat "$P74/deploy/stage-A-receipts.txt" "$P74/deploy/stage-B-receipts.txt" "$P74/deploy/stage-C-receipts.txt" | tee "$P74/receipts-gas.txt"
 ```
 `broadcast/` bị Git bỏ qua và chứa hash giao dịch: **không bao giờ `git add` thư mục này**; `run-latest.json` ở đó chỉ giữ chặng **cuối cùng** đã chạy.
-**Kết quả mong đợi:** `total gasUsed=… in 3 transactions` (A), `in 1 transactions` (B), `in 7 transactions` (C): đủ 11 dòng, mọi dòng `status=ok`; mỗi dòng có `(node predicted N)`: N là `gasUsed` node dự đoán lúc lập bảng, nên gần với `gasUsed` thật (tổng cỡ 21,6 triệu theo đo chỉ-đọc ở 2.4, **không** phải 3,6 triệu của Anvil). Chênh lớn thì ghi lại và báo Owner trước khi sang chặng sau.
+**Kết quả mong đợi:** `total gasUsed=… in 3 transactions` (A), `in 1 transactions` (B), `in 7 transactions` (C): đủ 11 dòng, mọi dòng `status=ok`; mỗi dòng có `(node predicted N)`: N là `gasUsed` node dự đoán lúc lập bảng, nên gần với `gasUsed` thật (tổng cỡ 21,6 triệu theo đo chỉ-đọc ở 2.4, **không** phải 3,6 triệu của Anvil; lần chạy thật 03/12/2026: 11 trên 11 `status=ok`, tổng 21 635 722, `gasUsed` bằng `node predicted` ở cả 11 dòng). Chênh lớn thì ghi lại và báo Owner trước khi sang chặng sau.
 **Nếu khác:** có `status` khác `ok` hoặc ít hơn 11 giao dịch: DỪNG, không làm demo.
 
 ### 4.2 Kiểm `tokenId`
@@ -335,7 +336,7 @@ echo "$OWNER_ADDR"
 **Kết quả mong đợi:** hai địa chỉ giống nhau. **Nếu khác:** chỉ khi **chỉ** các kiểm P05–P07 ở 4.3 FAIL mà mọi kiểm khác PASS thì nghi lệch `tokenId`; đọc `nextTokenId()` của PositionManager,
 tìm NFT của ví, **báo Owner** trước khi sửa manifest bằng tay (ghi rõ trong ghi chú). Không tự đoán.
 
-### 4.3 Kiểm đủ bộ bằng script H3 với manifest  **[đã thử trên Anvil fork: 38/38 PASS; trên Sepolia thật chưa, vì chưa có deploy]**
+### 4.3 Kiểm đủ bộ bằng script H3 với manifest  **[đã thử trên Anvil fork: 38/38 PASS; đã chạy thật trên Sepolia 03/12/2026: chặng A 22/22, B 31/31, C 38/38, đủ bộ 38/38]**
 ```bash
 python3 -I scripts/post_deploy_check.py --manifest "$MANIFEST" --expect-owner "$OWNER_ADDR" 2>&1 | tee "$P74/h3-full.txt"
 echo "exit=${PIPESTATUS[0]}"
@@ -347,7 +348,7 @@ mã hook và adapter khớp digest đóng băng (bỏ vùng immutable); mặt n�
 **Nếu khác:** `RESULT: FAIL (k of 38 checks failed)` kèm `FAILED_IDS=…`: DỪNG, không làm demo. `exit=3` là NOT RUN (chưa đặt RPC), không phải pass.
 Giới hạn: script chứng minh mã và dây nối khớp bản đóng băng và tài liệu nguồn; **không** chứng minh mã nguồn đúng (đó là việc của verify ở mục 6) và không kiểm Universal Router có hoạt động.
 
-### 4.4 Swap mô phỏng qua UniversalRouter → PoolManager → hook → adapter → feed thật  **[đã thử trên Anvil fork]**
+### 4.4 Swap mô phỏng qua UniversalRouter → PoolManager → hook → adapter → feed thật  **[đã thử trên Anvil fork; đã chạy thật trên Sepolia 03/12/2026: `CHECK RESULT: ALL PASSED`, chỉ mô phỏng, không gửi giao dịch]**
 Chạy **ngay sau deploy**: script này đòi giá pool nằm trong 1 bp quanh giá oracle, mà oracle thật sẽ nhích theo thời gian; để lâu nó báo FAIL dù không có lỗi (khi đó dùng 4.3, ngưỡng 200 bps).
 ```bash
 . script/sepolia/addresses_env.sh >/dev/null
@@ -371,7 +372,7 @@ Không tự tiếp tục deploy trên pool đã khởi tạo; script cố tình 
 
 ---
 
-## 6. Verify từng hợp đồng trên Etherscan  **[chưa thử; chưa gate nào từng chạy verify]**
+## 6. Verify từng hợp đồng trên Etherscan  **[đã chạy thật 03/12/2026: cả bốn hợp đồng "Pass - Verified" với bảy cờ ở 6.1; xem `docs/evidence/p7/sepolia-checks-2026-12-03.txt` mục 3]**
 Cần: 1.7 (khóa API trong biến môi trường), manifest ở `$MANIFEST`, bản build nóng (1.9). Cả bốn hợp đồng biên dịch bằng solc 0.8.26, `optimizer_runs` 200, `via_ir`, EVM `cancun`
 (`foundry.toml`: `src/tradeguard/**`, `test/integration/v4/**` và `lib/v4-periphery/**` đều thuộc hồ sơ viaIR). Hook, adapter và token đều deploy qua bộ deploy CREATE2 chuẩn, nên đừng trông chờ Etherscan hay `forge` tự suy ra đối số constructor: luôn đưa đúng (6.1).
 
@@ -434,12 +435,12 @@ Mọi thứ dưới đây nằm ở `~/liqsentry-clean-checks/p7/p7-4/` (ngoài 
 Chỉ sau khi Owner duyệt mới đưa **bản tóm tắt đã làm sạch** vào `docs/evidence/…` (không hash giao dịch đầy đủ, không URL RPC).
 
 ### 7.3 Ba loại bằng chứng Owner yêu cầu và công cụ hiện có
-1. **Swap thành công.** Có: swap **mô phỏng** qua router thật (4.4). Chưa có: script gửi swap thật có `--broadcast` trên Sepolia; không tự gõ `cast send` tay vào UniversalRouter. (Nếu re-pin phải kéo giá ở mục 8, giao dịch kéo là một swap thật theo chiều cải thiện, có cổng duyệt riêng.)
+1. **Swap thành công.** Có: swap **mô phỏng** qua router thật (4.4; đã chạy thật trên Sepolia 03/12/2026, `ALL PASSED`, không gửi giao dịch). Có công cụ ký ở mức fork: `scripts/evidence_swap.ts --execute` (SDK dựng calldata, đã thử trên fork bằng `script/sepolia/evidence_swap_fork.sh`, cả hai chiều); **chưa dùng trên Sepolia thật**. Swap thật trên Sepolia làm ở **P7-5 qua giao diện web** (Owner đã chốt); không tự gõ `cast send` tay vào UniversalRouter. (Nếu re-pin phải kéo giá ở mục 8, giao dịch kéo là một swap thật theo chiều cải thiện, có cổng duyệt riêng.)
 2. **Swap bị guard chặn (mô phỏng/eth_call, không gửi giao dịch).** Có, trên **fork** của Sepolia (không phải pool thật): `script/sepolia/fork_check.sh` cho `StaleOraclePrice` (oracle cũ hơn 7200 giây, cả hai chiều) và `OracleDecimalsMismatch`; script H3 chạy lại trên fork cho thấy giá pool lệch bị kiểm P03 bắt  **[đã thử trên fork]**.
-   Trên **pool thật**: có chế độ chỉ-đọc `real-readonly` (mục 7.4): `eth_call` tại một block, không khóa, không giao dịch, thử chiều nào cũng được  **[đã thử trên fork; trên Sepolia thật chưa, vì chưa có deploy]**. Đây là bằng chứng `eth_call` (Master Spec P0-D06, dòng 1985), **không** phải giao dịch đã xác nhận; Owner còn phải chọn có chấp nhận loại bằng chứng này hay không (mục 10, quyết định 2).
-3. **Vòng đời LP.** Có: nạp thanh khoản ban đầu là T11 (H3 kiểm chủ NFT, `PoolKey` NFT và thanh khoản vị thế). Vòng đời đầy đủ (tăng, giảm, thu phí, đốt NFT) đã có trên **Anvil local** (`script/local/p302_run.sh`, Master Spec P3-02), chưa có đường Sepolia; `README.md` ghi Sepolia "Not started". Quyết định 3 ở mục 10.
+   Trên **pool thật**: có chế độ chỉ-đọc `real-readonly` (mục 7.4): `eth_call` tại một block, không khóa, không giao dịch, thử chiều nào cũng được  **[đã thử trên fork; đã chạy thật (chỉ đọc) trên Sepolia 03/12/2026 tại block 12263049, cả hai chiều PASS: `docs/evidence/p7/sepolia-guard-readonly-2026-12-03.txt`]**. Đây là bằng chứng `eth_call` (Master Spec P0-D06, dòng 1985), **không** phải giao dịch đã xác nhận; Owner đã chốt chấp nhận loại bằng chứng này cho P7-4 (mục 10, quyết định 2), còn Master Spec vẫn ghi OPEN.
+3. **Vòng đời LP.** Có: nạp thanh khoản ban đầu là T11 (H3 kiểm chủ NFT, `PoolKey` NFT và thanh khoản vị thế). Vòng đời đầy đủ (tăng, giảm, thu phí, đốt NFT) đã có trên **Anvil local** (`script/local/p302_run.sh`, Master Spec P3-02) và công cụ ở mức **fork Sepolia** (`scripts/evidence_lp.ts`, thử bằng `script/sepolia/evidence_lp_fork.sh`); **chưa chạy trên Sepolia thật**. Owner đã chốt làm vòng đời LP trên Sepolia ở **P7-5 qua giao diện web** (quyết định 3 ở mục 10). `README.md` vẫn ghi Sepolia "Not started": chưa sửa ở P7-4b, việc của Owner.
 
-### 7.4 Bằng chứng: swap bị guard chặn trên pool thật  **[đã thử trên Anvil fork (cả hai thứ tự token v1/v2, `script/sepolia/evidence_guard_fork.sh`); trên Sepolia thật chưa, vì chưa có deploy]**
+### 7.4 Bằng chứng: swap bị guard chặn trên pool thật  **[đã thử trên Anvil fork (cả hai thứ tự token v1/v2, `script/sepolia/evidence_guard_fork.sh`); đã chạy thật (chỉ đọc) trên Sepolia 03/12/2026 tại block 12263049, cả hai chiều PASS]**
 Chỉ đọc, **không cần khóa, keystore hay mật khẩu**. Cần biến `LIQSENTRY_SEPOLIA_RPC_URL` (mục 1.6) và `manifest-C.json`. Chạy **sau khi deploy xong và 4.3 PASS**. Người gọi mặc định là ví deployer ghi trong manifest (ví giữ token giả); đổi bằng `--caller <địa chỉ>`.
 ```bash
 node scripts/evidence_blocked_swap.ts real-readonly --manifest "$MANIFEST" 2>&1 | nourl | tee "$P74/guard-real-readonly.txt"
@@ -476,9 +477,9 @@ cast send "$(mf contracts.mockWeth)" "mint(address,uint256)" "$OWNER_ADDR" <UNIT
    Đầu ra của `cast send` chứa hash giao dịch: chỉ lưu ở `$P74/` (ngoài repo), không đưa vào file tracked (quy tắc 7.1).
 3. Chạy lại lệnh `real-readonly` ở trên. Chỉ cần mint cho chiều nào Owner muốn chứng minh; ghi rõ chiều nào đã làm.
 
-**Quyết định P0-D06 (Master Spec dòng 1985):** bằng chứng này là `eth_call` kèm ngữ cảnh block (số block ở `R01`), cho phép thay cho giao dịch revert thật để khỏi tốn gas chỉ vì cần một hash; **tuyệt đối không gọi nó là giao dịch đã xác nhận**, và hàng `R03` của công cụ in sẵn câu đó. Nếu Owner chọn `eth_call`, Owner phải sửa tiêu chí P7 baseline; Master Spec dòng 917 và 2700 vẫn ghi lựa chọn là OPEN. Công cụ **không** gửi giao dịch revert thật; muốn có hash thì cần một cổng ký riêng và tốn gas.
+**Quyết định P0-D06 (Master Spec dòng 1985):** bằng chứng này là `eth_call` kèm ngữ cảnh block (số block ở `R01`), cho phép thay cho giao dịch revert thật để khỏi tốn gas chỉ vì cần một hash; **tuyệt đối không gọi nó là giao dịch đã xác nhận**, và hàng `R03` của công cụ in sẵn câu đó. Owner đã chọn `eth_call` (P7-4b, 03/12/2026); việc sửa tiêu chí P7 baseline là của Owner và **chưa làm**: Master Spec dòng 917 và 2700 vẫn ghi lựa chọn là OPEN. Công cụ **không** gửi giao dịch revert thật; muốn có hash thì cần một cổng ký riêng và tốn gas.
 
-**Giới hạn nói thẳng:** (a) đây là mô phỏng tại một block, oracle Sepolia nhích theo thời gian nên lượng chặn thay đổi giữa các lần chạy; (b) hai swap trong một lệnh dựa vào R2-L1: nó chứng minh hook chặn khi giá trước swap đã lệch quá M, không phải một swap đơn bị chặn trên pool đang đúng giá (với hook này điều đó không xảy ra); (c) chưa chạy trên Sepolia thật; (d) trên pool thật, lượng đẩy khoảng 400 nghìn USD mỗi chiều tính theo số liệu fork, nên cần mint số lớn token giả.
+**Giới hạn nói thẳng:** (a) đây là mô phỏng tại một block, oracle Sepolia nhích theo thời gian nên lượng chặn thay đổi giữa các lần chạy; (b) hai swap trong một lệnh dựa vào R2-L1: nó chứng minh hook chặn khi giá trước swap đã lệch quá M, không phải một swap đơn bị chặn trên pool đang đúng giá (với hook này điều đó không xảy ra); (c) đã chạy thật một lần ở block 12263049 (03/12/2026); số liệu của lần sau sẽ khác vì oracle nhích; (d) lượng đẩy làm hook chặn ở lần chạy thật: ≈ 607 665 USD (chiều WETH vào, 403,39 mockWETH) và ≈ 173 115 USD (chiều USDC vào), nên Owner đã mint thêm token giả cho ví deployer (3 giao dịch, `docs/evidence/p7/sepolia-deploy-2026-12-03.txt` mục 6).
 
 ---
 
@@ -491,7 +492,11 @@ python3 -I scripts/post_deploy_check.py --manifest "$MANIFEST" --expect-owner "$
 ```
 **Kết quả mong đợi:** `action=noop`, `deviationBps` không quá 20, `CROSSCHECK PASS`; rồi `RESULT: PASS (38 checks)`.
 **Nếu `action=pull`** (pool lệch hơn ngưỡng): đó là một giao dịch ký. **Owner duyệt trước khi ký**, làm đúng `RUNBOOK-R2-L3.md` mục 3 (mô phỏng có `--max-in`, rồi `--execute --chain-id 11155111 --account "$KEYSTORE" --sender "$OWNER_ADDR"`).
-Công cụ chỉ kéo về giá **lấy từ oracle** (không có tham số giá đích). Đường `--account` của `repin.sh` và lời nhắc gõ chain id chưa được chạy thử.
+Công cụ chỉ kéo về giá **lấy từ oracle** (không có tham số giá đích).
+**Dry-run chỉ-đọc trên pool thật (03/12/2026):** oracle 1506,4; giá pool 1523,04; lệch 111 bps (ngưỡng re-pin 20); `action=pull`; `CROSSCHECK PASS` (`docs/evidence/p7/sepolia-guard-readonly-2026-12-03.txt` mục 5). Chưa ký gì.
+**Gas của re-pin (P7-4b).** Từ `6ea6848`, `repin.sh --execute` lấy giới hạn gas từ **node Sepolia** (`scripts/node_gas.py --stage R`, một `eth_simulateV1` chỉ-đọc), in bảng có nguồn từng số và dừng **trước** ô xác nhận, chưa gửi gì, với mã 10 (mô phỏng không-ký thất bại), 11 (không lập được bảng gas), 14 (node không trả lời), 15 (một giao dịch revert trên node), 16 (vượt trần 16 777 216 gas), 17 (chi phí tối đa vượt `LS_GAS_BUDGET_ETH` hoặc không đọc được giá gas). Trước đó nó dùng gas của mô phỏng cục bộ, cùng lỗi với sự cố gas ở mục 2.4.
+Đo chỉ-đọc trên pool thật: 4 giao dịch (tạo `PoolSwapTest` 7 995 353; `approve` 127 869; `swap` 298 885; `approve(0)` 23 892), tổng **8 445 999** so với 1 832 101 cục bộ (4,61 lần); giới hạn lớn nhất 10 393 959 = **62,0%** trần mỗi giao dịch (dưới ngưỡng cảnh báo 80%). Ví đủ token nên bước mint phần thiếu không nằm trong phép đo.
+**Chưa từng được thử (nói thẳng):** `repin.sh --execute --account` chưa bao giờ ký thật, lời nhắc gõ chain id của nó cũng vậy, và **gas thật của lần re-pin chưa được kiểm bằng biên lai**: chỉ có phép đo chỉ-đọc ở trên. (Đường `--account` và ô mật khẩu qua ống lọc của wrapper đã chạy thật ở `deploy_stage.sh`, mục 3.1; `repin.sh` là script khác.)
 
 ---
 
@@ -520,15 +525,16 @@ Công cụ chỉ kéo về giá **lấy từ oracle** (không có tham số giá
 
 ## 10. Giới hạn nói thẳng và quyết định chờ Owner
 
-**Chưa từng được thử (lần đầu sẽ là ở P7-4, dưới sự duyệt của Owner):** tạo keystore (1.3); `forge script --account` trên Sepolia thật (đường `deploy_stage.sh --account`); ô hỏi mật khẩu khi đầu ra `forge` đi qua ống lọc của wrapper; `forge verify-contract` (cờ viaIR/hồ sơ biên dịch có thể cần chỉnh); kiểm đủ bộ H3 trên deploy thật;
-đường `--account` và lời nhắc chain id của `repin.sh`; RUNBOOK trường hợp A (chỉ chạy trên fork).
-**Số liệu gas:** số trên Anvil fork chỉ là tham chiếu (thấp hơn Sepolia thật 3 đến 7 lần). Số thật là `eth_simulateV1` chỉ-đọc trên node Sepolia (2.4), chưa phải biên lai của một lần ký thật; cơ chế "gas từ node" mới chỉ được diễn tập trên Anvil (chứng minh cơ chế, không chứng minh số gas). Trần `GAS_PRICE_CAP_GWEI` chỉ kiểm giá lúc mô phỏng; `forge` hỏi node lại lúc gửi nên giới hạn gửi có thể lệch vài phần trăm so với bảng.
+**Đã chạy thật ở P7-4 (03/12/2026, Owner ký):** `forge script --account` qua `deploy_stage.sh` (ba chặng A, B, C); ô hỏi mật khẩu khi đầu ra `forge` đi qua ống lọc của wrapper; `forge verify-contract` (cả bốn "Pass - Verified"); kiểm H3 trên deploy thật (38/38); `CheckSepoliaDeployment` (mô phỏng); bằng chứng `real-readonly` (hai chiều PASS); dry-run re-pin.
+**Vẫn chưa từng được thử:** `repin.sh --execute --account` và lời nhắc chain id của nó (chưa ký re-pin thật); gas thật của re-pin; RUNBOOK trường hợp A (chỉ chạy trên fork); swap thật, nạp/rút thanh khoản và đốt NFT trên Sepolia (P7-5, qua web); một giao dịch swap bị guard chặn có hash thật (Owner chọn bằng chứng `eth_call`); tạo keystore trong phiên có AI (1.3).
+**Số liệu gas:** số trên Anvil fork chỉ là tham chiếu (thấp hơn Sepolia thật 3 đến 7 lần). Số thật là biên lai ba chặng ngày 03/12/2026 (tổng 21 635 722, bằng đúng dự đoán của node lúc lập bảng; 2.4). Cơ chế "gas từ node" đã chạy thật ở ba chặng của `deploy_stage.sh`; ở `repin.sh` mới chỉ diễn tập trên Anvil (chứng minh cơ chế, không chứng minh số gas) và đo chỉ-đọc (mục 8). Trần `GAS_PRICE_CAP_GWEI` chỉ kiểm giá lúc mô phỏng; `forge` hỏi node lại lúc gửi nên giới hạn gửi có thể lệch vài phần trăm so với bảng.
 **Kỳ vọng "pool đúng giá oracle"** chỉ đúng ở thời điểm khởi tạo; sau đó cần re-pin (mục 8).
 
 **Quyết định chờ Owner:**
 1. ~~Ký theo lô hay chia chặng?~~ **Đã giải quyết ở P7-3b phần C:** ba chặng A/B/C (mục 3), mỗi chặng có bảng giao dịch chờ ký và chuỗi xác nhận. Còn mở: Owner có muốn cổng chi tiết hơn (từng giao dịch trong chặng) hay không; hiện chưa có và nói thẳng ở 3.0.
-2. **Bằng chứng "swap bị chặn" trên pool thật:** công cụ chỉ-đọc đã có ở P7-3b phần D (mục 7.4, chế độ `real-readonly`; chạy trên fork, chưa trên Sepolia thật). Còn mở cho Owner: (a) chấp nhận bằng chứng `eth_call` kèm block (P0-D06) hay đòi giao dịch revert thật (chọn `eth_call` thì phải sửa tiêu chí P7 baseline); (b) duyệt thêm một giao dịch mint token giả cho ví deployer khi công cụ báo "KHÔNG ĐỦ SỐ DƯ".
-3. **Vòng đời LP và swap thật trên Sepolia:** chưa có đường chạy; web chưa nối Sepolia.
-4. **Nơi lưu bằng chứng trong repo:** `docs/evidence/p7/` hay `docs/evidence/P7/`, và có tạo `SEPOLIA-RECEIPTS.md` (kèm liên kết giao dịch) hay không.
-5. **Ngân sách và giá tham chiếu gas (sự cố gas P7-4):** `LS_GAS_BUDGET_ETH` (mặc định 0,03 ETH) hiện tính **cho một chặng** và chi phí tối đa dùng **2 lần giá gas hiện tại**; Owner có thể muốn ngân sách cho cả ba chặng, hoặc giá tham chiếu khác (ví dụ trần `GAS_PRICE_CAP_GWEI`; ở trần 5 gwei ba chặng cần ≈ 0,14 ETH, vượt 0,03). Hook ở 45 đến 58% trần giao dịch: chấp nhận được hay đòi giảm kích thước hook là việc của Owner.
-6. Các việc còn mở từ trước: D4 (LICENSE) và D5 (ví deployer riêng của Owner; checklist này giả định ví ở 1.3 chính là D5).
+2. **Bằng chứng "swap bị chặn" trên pool thật:** **ĐÃ CHỐT (Owner, P7-4b, 03/12/2026):** chấp nhận `eth_call` kèm block (P0-D06), không đòi giao dịch revert thật; đã chạy thật ở block 12263049 (mục 7.4, `docs/evidence/p7/sepolia-guard-readonly-2026-12-03.txt`). Còn mở cho Owner: Master Spec dòng 917 và 2700 vẫn ghi OPEN và tiêu chí P7 baseline chưa sửa (AI không sửa Master Spec); và việc mint thêm token giả: bằng chứng có **3** giao dịch mint (2 mockWETH, 1 mockUSDC) trong khi chỉ dẫn gốc nói 2, Owner cần xác nhận lần mint mockWETH thứ hai là chủ ý.
+3. **Vòng đời LP và swap thật trên Sepolia:** **ĐÃ CHỐT:** làm ở **P7-5 qua giao diện web**, không có script ký riêng ở P7-4. Công cụ ở mức fork có sẵn (mục 7.3).
+4. **Nơi lưu bằng chứng trong repo:** **ĐÃ CHỐT:** `docs/evidence/p7/` (chữ thường); **không** tạo `SEPOLIA-RECEIPTS.md` lúc này. Ba file tóm tắt đã làm sạch (không hash giao dịch, không URL) nằm ở đó; bản gốc ngoài repo.
+5. **Ngân sách và giá tham chiếu gas (sự cố gas P7-4):** **ĐÃ CHỐT:** `LS_GAS_BUDGET_ETH` 0,03 ETH **mỗi chặng**, trần `GAS_PRICE_CAP_GWEI` 5. Ở trần 5 gwei chặng A cần ≈ 0,0735 ETH, vượt 0,03 (chỉ thông tin, không phải điều kiện dừng); ở giá lúc ký (24 đến 25 wei) chi phí tối đa dưới 10⁻⁹ ETH mỗi chặng. Còn mở: hook ở 45 đến 58% trần giao dịch (chấp nhận hay đòi giảm kích thước), hệ số ×1,30, và giá tham chiếu 2 lần giá hiện tại cho chi phí tối đa.
+6. **Duyệt lần ký thật của re-pin** (mục 8) sau khi Owner đọc bảng gas của chính nó (gas thật chưa kiểm bằng biên lai).
+7. Các việc còn mở từ trước: D4 (LICENSE) và D5 (ví deployer riêng của Owner; checklist này giả định ví ở 1.3 chính là D5).

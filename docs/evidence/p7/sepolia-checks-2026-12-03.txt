@@ -1,0 +1,57 @@
+LiqSentry P7-4: các kiểm sau deploy trên Sepolia thật (đã làm sạch)
+====================================================================
+Ngày chạy: 03/12/2026. Chain id 11155111. Người viết tóm tắt: Claude Code (Sonnet 5.5), self-review, KHÔNG phải independent review.
+Trạng thái tối đa: PASS_CANDIDATE; chỉ Owner cấp PASS.
+Mọi kiểm ở file này là CHỈ ĐỌC (không khóa, không giao dịch) trừ bước verify Etherscan (gửi mã nguồn công khai, không ký gì).
+Bản gốc: ~/liqsentry-clean-checks/p7/p7-4/ (sources-only.txt, h3-stage-A/B/C.txt, h3-full.txt, check-swaps.log, verify-*.txt).
+Cố ý không có ở đây: hash giao dịch, URL, poolId, salt, địa chỉ ví Owner, GUID/liên kết của Etherscan, đối số constructor đã mã hóa.
+
+1. Kiểm H3 (scripts/post_deploy_check.py) trên deploy thật
+---------------------------------------------------------
+Chế độ                    Block      Kết quả
+sources-only (trước deploy) 12262130  RESULT: PASS (11 checks)   nguồn địa chỉ Chainlink/Uniswap có mã và khớp tài liệu
+--stage A (sau chặng A)     12262806  RESULT: PASS (22 checks)
+--stage B (sau chặng B)     12262844  RESULT: PASS (31 checks)
+--stage C (sau chặng C)     12262879  RESULT: PASS (38 checks)
+đủ bộ (không --stage)       12262917  RESULT: PASS (38 checks), exit 0
+
+Trong bản đủ bộ, các điểm đáng chú ý (xem ID hàng ở h3-full.txt ngoài repo):
+- chain id: node = manifest = Sepolia (N01);
+- mã của MockWETH, MockUSDC, adapter, hook có trên chuỗi; decimals 18 và 6 (C01 đến C05);
+- mã hook và adapter khớp digest sha256 đóng băng của docs/deploy/freeze-manifest.md (bỏ vùng immutable);
+- địa chỉ hook & 0x3FFF = 0x0080;
+- poolId tính lại từ địa chỉ đã deploy khớp manifest (P01); pool đã khởi tạo (P02);
+- giá pool lệch oracle 0 bps, không quá M = 200 (P03); thanh khoản lớn hơn 0;
+- NFT vị thế tokenId 42834 thuộc ví deployer, PoolKey và thanh khoản của NFT đúng (P05 đến P07).
+Giới hạn: H3 chứng minh mã và dây nối khớp bản đóng băng và tài liệu nguồn; nó KHÔNG chứng minh mã nguồn đúng,
+và không kiểm UniversalRouter có chạy (việc đó là mục 2).
+
+2. Kiểm swap mô phỏng (CheckSepoliaDeployment, CHECKLIST 4.4): ĐÃ CHẠY, mô phỏng, không gửi giao dịch
+--------------------------------------------------------------------------------------------------
+Lệnh: forge script ... CheckSepoliaDeployment (không có --broadcast). Dòng cuối: "CHECK RESULT: ALL PASSED (simulation only; nothing was broadcast)".
+- Mọi dòng CHECK PASS: dây nối hook/adapter/PoolManager, feed Chainlink ETH/USD, maxAge 7200 ở cả hai phía, mặt nạ hook 0x0080, pool đã khởi tạo,
+  vị thế NFT thuộc người ký, thanh khoản vị thế > 0.
+- Giá pool = giá oracle = 1523,04 USD/ETH (pool P18 = oracle P18 = 1523040000000000000000), độ lệch 0, tick 203035; tuổi oracle lúc chạy 3444 s (dưới maxAge 7200);
+  thanh khoản pool 1 x 10^18.
+- swap 0,01 mWETH -> MockUSDC qua UniversalRouter -> PoolManager -> hook -> adapter -> feed thật: nhận 15 215 163 đơn vị nhỏ nhất (cỡ 15,215 USDC giả). PASS.
+- swap 20 MockUSDC -> mWETH: nhận 13 118 503 355 262 346 đơn vị nhỏ nhất (cỡ 0,013119 mWETH). PASS.
+NÓI THẲNG: đây là mô phỏng `forge script` tại một block, KHÔNG phải swap đã xác nhận trên chuỗi. Swap thật trên Sepolia sẽ làm ở P7-5 qua web.
+Script này đòi giá pool trong 1 bp của oracle, nên chỉ có nghĩa ngay sau deploy; để lâu, oracle thật nhích và nó có thể báo FAIL mà không có lỗi (khi đó dùng H3, ngưỡng 200 bps).
+
+3. Verify mã nguồn trên Etherscan (CHECKLIST mục 6): ĐÃ CHẠY, cả 4 hợp đồng "Pass - Verified"
+----------------------------------------------------------------------------------------------
+Dùng `forge verify-contract` với bảy cờ: --chain 11155111 --compiler-version 0.8.26 --num-of-optimizations 200 --via-ir --evm-version cancun --watch,
+kèm --constructor-args đã mã hóa cho MockWETH, adapter và hook (MockUSDC không có đối số). Khóa API Etherscan lấy từ biến môi trường của Owner, không có trong lệnh.
+Địa chỉ                                        Hợp đồng                 Kết quả
+0x4E397C8Bc06ad9FB4bEaA38447758f07F02AF3D8     MockWETH (MockERC20)     Pass - Verified / Contract successfully verified
+0x3c16EaBca07170CeeDAB410A918CBA3AF74D437e     MockUSDC                 Pass - Verified / Contract successfully verified
+0x59C92F283546eBF7F43465D7AA27686E4f4fb658     ChainlinkOracleAdapter   Pass - Verified / Contract successfully verified
+0x6ac6CF7FAaa32FEDab2786f6EA9CbD8bC7Cd4080     LiqSentryHook            Pass - Verified / Contract successfully verified
+Giới hạn: verify là mã nguồn công khai khớp bytecode; nó không thay cho review độc lập. Không có kết quả "partial match" trong bốn log.
+Liên kết trang hợp đồng Etherscan cố ý không ghi (có thể mở từ địa chỉ ở trên).
+
+4. Điều các kiểm này KHÔNG chứng minh
+-------------------------------------
+- Không có swap, nạp/rút thanh khoản hay đốt NFT nào được ký trên Sepolia trong P7-4; vòng đời LP và swap thật làm ở P7-5 qua web (Owner đã chốt).
+- Bằng chứng "guard chặn swap" trên pool thật là một kiểu khác (eth_call tại một block): xem sepolia-guard-readonly-2026-12-03.txt.
+- Chưa có độc lập review mã; chưa có PASS của Owner.
