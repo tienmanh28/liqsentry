@@ -16,6 +16,7 @@ import {
 } from './evidence_lib.ts';
 import { meetsExpectation, parseExpect } from './evidence_blocked_swap.ts';
 import { defaultAmountIn } from './evidence_swap.ts';
+import { maxWithSlippage, minWithSlippage } from './evidence_lp.ts';
 
 /** Runs fn with process.exit replaced by a throw; returns the exit code it asked for (or null when it did not exit). */
 function exitCodeOf(fn: () => unknown): number | null {
@@ -238,4 +239,26 @@ test('Report: table has one line per row + SUMMARY + FAILED_IDS; JSON keeps the 
   assert.deepEqual(j.failedIds, ['A02']);
   assert.equal(j.data.big, '123456789012345678901234567890');
   assert.ok(!JSON.stringify(j).includes('x.invalid'));
+});
+
+// ------------------------------------------------------------------------------------------ LP slippage helpers
+test('LP slippage: the maximum to pay rounds UP, the minimum to receive rounds DOWN, zero stays zero, bounds are not crossed', () => {
+  assert.equal(maxWithSlippage(0n, 100n), 0n);
+  assert.equal(minWithSlippage(0n, 100n), 0n);
+  assert.equal(maxWithSlippage(10000n, 100n), 10100n);
+  assert.equal(minWithSlippage(10000n, 100n), 9900n);
+  // 1 raw unit with 1 % slippage: the maximum is 2 (never 1: it would leave no room), the minimum is 0
+  assert.equal(maxWithSlippage(1n, 100n), 2n);
+  assert.equal(minWithSlippage(1n, 100n), 0n);
+  // 333 * 1.01 = 336.33 -> 337 ; 333 * 0.99 = 329.67 -> 329
+  assert.equal(maxWithSlippage(333n, 100n), 337n);
+  assert.equal(minWithSlippage(333n, 100n), 329n);
+  for (const x of [1n, 7n, 999n, 10n ** 18n + 1n, 10n ** 30n + 12345n]) {
+    for (const bps of [0n, 1n, 50n, 100n, 500n]) {
+      assert.ok(maxWithSlippage(x, bps) >= x, `max >= x for ${x}/${bps}`);
+      assert.ok(minWithSlippage(x, bps) <= x, `min <= x for ${x}/${bps}`);
+    }
+  }
+  assert.equal(maxWithSlippage(10n ** 30n, 0n), 10n ** 30n);
+  assert.equal(minWithSlippage(10n ** 30n, 0n), 10n ** 30n);
 });
