@@ -5,13 +5,22 @@
 //              (P0-D06: this is eth_call evidence at a block, never a "confirmed transaction"). The revert is decoded
 //              ExecutionFailed > WrappedError(target = the pool hook) > WorseningSwapBlocked(poolPrice18, oraclePrice18);
 //              the leaf selector is recorded. `--expect weth-in=blocked,usdc-in=allowed` turns the verdicts into PASS/FAIL.
+//   real-readonly  (READ-ONLY, any network incl. the real Sepolia pool; P7-3b part D) shows the guard blocking on the pool AS IT
+//              IS, with eth_call only: no transaction, no key, no anvil_*, no state override (the client refuses any RPC
+//              method outside a five-method allowlist). The hook decides on the price BEFORE a swap, so the size of one
+//              swap never matters; the mode therefore simulates two same-direction swaps in ONE router command (a "push",
+//              then a probe of a few USD) and finds, by repeated halving, the smallest push after which the hook rejects
+//              the probe. The search is capped by the caller's real mock-token balance; if that is not enough it prints
+//              KHÔNG ĐỦ SỐ DƯ, the amount to mint, and exits 3 (NOT RUN). A pool that is already beyond the limit is
+//              reported as "bị chặn tự nhiên". See scripts/evidence_guard_probe.ts and docs/deploy/CHECKLIST-P7-4.md.
 //   scenario   LOCAL NODE ONLY (loopback + --unlocked). Creates the state in which the guard blocks, WITHOUT any code
 //              change: with the mock tokens' public mint and exact Permit2 approvals it pushes the pool price with
 //              ordinary swaps (each one is allowed because the pre-swap deviation is still inside the limit) until the
 //              deviation exceeds the limit. Then the same direction is blocked and the opposite direction is allowed.
 //
-//   node scripts/evidence_blocked_swap.ts [check|scenario] --manifest <manifest-C.json> [--rpc-url http://127.0.0.1:PORT]
+//   node scripts/evidence_blocked_swap.ts [check|scenario|real-readonly] --manifest <manifest-C.json> [--rpc-url http://127.0.0.1:PORT]
 //        [--expect weth-in=blocked,usdc-in=allowed] [--caller 0x..] [--json]
+//        real-readonly: [--ceiling-usd 1000000000] [--probe-usd 10]   (no --execute/--unlocked/--push/--expect; exit 0 | 1 | 3)
 //        scenario: --push weth-in|usdc-in [--target-bps 225] [--round-usd 250000] [--max-rounds 12] [--control-swap]
 //                  --execute --unlocked
 import { fileURLToPath } from 'node:url';
@@ -20,6 +29,7 @@ import {
   sdk, viem, type Classified, type Ctx, type Signer,
 } from './evidence_lib.ts';
 import { defaultAmountIn, runSwap } from './evidence_swap.ts';
+import { finishReadOnly, runRealReadonly } from './evidence_guard_probe.ts';
 
 export type Direction = 'weth-in' | 'usdc-in';
 export type Want = 'blocked' | 'allowed' | 'any';
@@ -140,12 +150,27 @@ async function main(): Promise<void> {
     manifest: { type: 'string' }, 'rpc-url': { type: 'string' }, caller: { type: 'string' }, expect: { type: 'string' }, push: { type: 'string' },
     'target-bps': { type: 'string' }, 'round-usd': { type: 'string' }, 'max-rounds': { type: 'string' }, 'control-swap': { type: 'boolean' },
     execute: { type: 'boolean' }, unlocked: { type: 'boolean' }, json: { type: 'boolean' },
+    'ceiling-usd': { type: 'string' }, 'probe-usd': { type: 'string' },
   });
   const mode = positionals[0] ?? 'check';
-  if (!['check', 'scenario'].includes(mode) || positionals.length > 1) die(EXIT.USAGE, 'usage: mode must be check or scenario');
+  if (!['check', 'scenario', 'real-readonly'].includes(mode) || positionals.length > 1) die(EXIT.USAGE, 'usage: mode must be check, scenario or real-readonly');
   if (v.manifest === undefined) die(EXIT.USAGE, 'usage: --manifest <manifest-C.json> is required');
   const expect = v.expect === undefined ? {} : parseExpect(String(v.expect));
   const report = new Report('blocked-swap');
+  if (mode === 'real-readonly') {
+    const forbidden = ['execute', 'unlocked', 'push', 'expect', 'target-bps', 'round-usd', 'max-rounds', 'control-swap'].filter((k) => v[k] !== undefined);
+    if (forbidden.length > 0) die(EXIT.USAGE, `usage: real-readonly is read-only and takes no --${forbidden.join(' / --')}`);
+    const usd = (name: string, dflt: string): bigint => {
+      const raw = String(v[name] ?? dflt);
+      if (!/^[1-9][0-9]{0,12}$/.test(raw)) die(EXIT.USAGE, `usage: --${name} must be a whole number of USD`);
+      return BigInt(raw);
+    };
+    const opts = { ceilingUsd: usd('ceiling-usd', '1000000000'), probeUsd: usd('probe-usd', '10') };
+    if (opts.ceilingUsd <= opts.probeUsd) die(EXIT.USAGE, 'usage: --ceiling-usd must be larger than --probe-usd');
+    const roCtx = await loadContext({ manifest: v.manifest, rpcUrl: v['rpc-url'], caller: v.caller, report, readOnly: true });
+    await runRealReadonly(roCtx, report, opts);
+    finishReadOnly(report, v.json === true, { chainId: roCtx.chainId, mode: 'real-readonly' });
+  }
   const ctx = await loadContext({ manifest: v.manifest, rpcUrl: v['rpc-url'], caller: v.caller, report });
 
   if (mode === 'check') {

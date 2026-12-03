@@ -11,8 +11,11 @@
 //  - the RPC URL comes from LIQSENTRY_SEPOLIA_RPC_URL or a LOOPBACK --rpc-url, is handed to cast through the child
 //    environment, and is never printed (every message passes scrub());
 //  - full transaction hashes are never printed (10 hex characters only).
-// Exit codes: 0 ok | 1 a check failed | 2 usage | 3 NOT RUN (no RPC) | 4 wrong chain / bad manifest |
-//             5 confirmation mismatch | 13 a broadcast failed.
+//  - the READ-ONLY mode of the blocked-swap tool (P7-3b part D) builds its client with `readOnlyTransport`: an allowlist
+//    of five JSON-RPC methods (below). A transaction, anvil_*, evm_*, debug_* or an eth_call with a state override is
+//    refused inside this process, before anything is sent.
+// Exit codes: 0 ok | 1 a check failed | 2 usage | 3 NOT RUN (no RPC; also: read-only mode could not run for lack of
+//             test-token balance) | 4 wrong chain / bad manifest | 5 confirmation mismatch | 13 a broadcast failed.
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -288,6 +291,32 @@ export function classifySimulation(sim: { ok: boolean; cause?: unknown }, hook: 
   return { verdict: 'FAILED_AFTER_HOOK', chain, leaf: dec.leaf, viaHook };
 }
 
+// ------------------------------------------------------------------------------------------ read-only transport
+/** The only JSON-RPC methods the read-only mode may use: what the SDK reads (chain id, block, code) and eth_call. */
+export const READ_ONLY_RPC_METHODS: readonly string[] = ['eth_chainId', 'eth_blockNumber', 'eth_getBlockByNumber', 'eth_call', 'eth_getCode'];
+export type RpcStats = Map<string, number>;
+type RpcRequest = (args: { method: string; params?: unknown }, opts?: unknown) => Promise<unknown>;
+/**
+ * Wraps a viem transport request: a method outside READ_ONLY_RPC_METHODS is refused (nothing leaves the process), and an
+ * eth_call with a third parameter (state override) is refused. Counts the calls that were let through.
+ */
+export function guardRequest(inner: RpcRequest, stats: RpcStats): RpcRequest {
+  return async (args, opts) => {
+    if (!READ_ONLY_RPC_METHODS.includes(args.method)) throw new Error(`read-only mode: the RPC method ${args.method} is refused`);
+    if (args.method === 'eth_call' && Array.isArray(args.params) && args.params.length > 2) throw new Error('read-only mode: eth_call with a state override is refused');
+    stats.set(args.method, (stats.get(args.method) ?? 0) + 1);
+    return inner(args, opts);
+  };
+}
+/** viem http transport whose `request` passes through guardRequest. */
+export function readOnlyTransport(url: string, stats: RpcStats): any {
+  const make = viem.http(url);
+  return (o: any) => {
+    const t = make(o);
+    return { ...t, request: guardRequest(t.request, stats) };
+  };
+}
+
 // ------------------------------------------------------------------------------------------ context
 export type Ctx = {
   rpcUrl: string;
@@ -307,6 +336,8 @@ export type Ctx = {
   maxBps: bigint;
   caller: string;
   chainId: number;
+  /** Set only by the read-only mode: the RPC methods that went out, counted. */
+  rpcStats?: RpcStats;
 };
 
 export const erc20Abi: any = viem.parseAbi([
@@ -317,7 +348,7 @@ export const erc20Abi: any = viem.parseAbi([
 export const oracleAbi: any = viem.parseAbi(['function latestPrice18(uint256 callerMaxAge) view returns (uint256 price18, uint256 updatedAt)']);
 
 /** Everything the tools need, built from files and checked against the chain. Rows go to `report`. */
-export async function loadContext(o: { manifest: string; rpcUrl?: string; caller?: string; report: Report }): Promise<Ctx> {
+export async function loadContext(o: { manifest: string; rpcUrl?: string; caller?: string; report: Report; readOnly?: boolean }): Promise<Ctx> {
   const { report } = o;
   const rpc = resolveRpc(o.rpcUrl);
   let manifest: Manifest;
@@ -326,7 +357,8 @@ export async function loadContext(o: { manifest: string; rpcUrl?: string; caller
   } catch (e: any) {
     return die(EXIT.CHAIN, `manifest unreadable: ${errText(e)}`);
   }
-  const client = viem.createPublicClient({ transport: viem.http(rpc.url) });
+  const rpcStats: RpcStats | undefined = o.readOnly === true ? new Map() : undefined;
+  const client = viem.createPublicClient({ transport: rpcStats === undefined ? viem.http(rpc.url) : readOnlyTransport(rpc.url, rpcStats) });
   let chainId: number;
   try {
     chainId = await client.getChainId();
@@ -372,6 +404,7 @@ export async function loadContext(o: { manifest: string; rpcUrl?: string; caller
   return {
     rpcUrl: rpc.url, loopback: rpc.loopback, client, manifest, deployment, quoter, poolKey, allowed, weth, usdc, decimals, hook,
     adapter: viem.getAddress(manifest.contracts.adapter), maxAge: BigInt(manifest.parameters.maxAge), maxBps: BigInt(manifest.parameters.maxDeviationBps), caller, chainId,
+    ...(rpcStats === undefined ? {} : { rpcStats }),
   };
 }
 
