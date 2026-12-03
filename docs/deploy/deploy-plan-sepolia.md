@@ -148,3 +148,30 @@ Quét bằng `grep` trên đúng danh sách file `git diff --name-only 1fb7b29..
   - Các địa chỉ `0x1111…`, `0x2222…`, `0x3333…`, `0x4444…`, `0x5555…` ở mục 5 là giá trị giả của mẫu manifest.
 - Chuỗi 64-hex: chỉ có trong `freeze-manifest.md` (17 digest sha256 của file `src/` và của creation/runtime code, viết **không** có tiền tố `0x`). Đây là digest của mã nguồn công khai theo yêu cầu G1(b), không phải tx hash, khóa hay secret;
   được giữ như một ngoại lệ có chủ đích và nêu trong báo cáo để Owner xác nhận. Không có tx hash đầy đủ nào được ghi vào file tracked (manifest thật và receipts chỉ ở ngoài repo).
+
+## 10. Chia chặng (P7-3b Phần C) — BẢN NHÁP C0, sẽ cập nhật theo hành vi thật ở C1
+
+Self-review, không phải review độc lập. Mục tiêu: thay "một mật khẩu, 11 giao dịch" bằng **3 chặng**; mỗi chặng là MỘT lệnh riêng, Owner chạy rồi kiểm xong mới chạy chặng sau.
+Danh sách giao dịch T1–T11 là bảng thật ở `docs/deploy/CHECKLIST-P7-4.md` mục 3.0 (11 giao dịch, không phải 10); gas là số receipt đo ở dry-run Phần A (mục 4).
+
+| Giao dịch | Việc | Chặng | Vì sao ranh giới ở đây |
+|---|---|---|---|
+| T1 | deploy MockWETH (CREATE2) | **A** | Token giả công khai, ai cũng mint được; sai thì chỉ mất gas và đổi `LS_SALT_VERSION`. |
+| T2 | deploy MockUSDC (CREATE2) | **A** | Như T1. |
+| T3 | deploy `ChainlinkOracleAdapter` (feed, 8, 7200, MockWETH, MockUSDC) | **A** | Tham số adapter (feed, decimals, maxAge, base, quote) là bất biến; hook ở T4 trỏ vào đây. Dừng sau T3 để Owner kiểm adapter trên chuỗi (`post_deploy_check.py --stage A`) TRƯỚC khi gắn hook vào nó. |
+| T4 | deploy `LiqSentryHook` (CREATE2, salt đã đào, `addr & 0x3FFF == 0x0080`) | **B** | Địa chỉ hook là một phần của PoolKey vĩnh viễn; hook không có `beforeInitialize` nên không chặn được ai khởi tạo pool sớm. Chặng riêng để kiểm mặt nạ địa chỉ, `hook.maxAge == adapter.maxAge == 7200` và getter của hook TRƯỚC khi có tiền/pool nào gắn vào nó. |
+| T5 | `mint` token0 giả cho ví Owner | **C** | Số lượng cần mint phụ thuộc giá oracle đọc LÚC chạy chặng C (dải tick quanh giá đó), nên không mint sớm hơn. |
+| T6 | `mint` token1 giả cho ví Owner | **C** | Như T5. |
+| T7 | `token0.approve(Permit2, số cần)` | **C** | Số tiền approve bằng đúng vốn gốc của T11 (không approve vô hạn) nên đi cùng chặng với T11. |
+| T8 | `Permit2.approve(token0, PositionManager, số cần, hạn 1 giờ)` | **C** | Hạn Permit2 = 3600 s tính từ lúc chạy; tách khỏi T11 sẽ để hạn hết trước khi dùng. |
+| T9 | `token1.approve(Permit2, số cần)` | **C** | Như T7. |
+| T10 | `Permit2.approve(token1, PositionManager, số cần, hạn 1 giờ)` | **C** | Như T8. |
+| T11 | `PositionManager.multicall([initializePool, MINT_POSITION + SETTLE_PAIR])` | **C** | Nguyên tử (TH-025): khởi tạo pool và nạp thanh khoản trong MỘT giao dịch, vốn tối đa = vốn gốc; có ai khởi tạo trước ở giá khác thì cả giao dịch revert. KHÔNG được tách đôi. Ngay trước khi gửi, chặng C đọc lại `slot0`: pool đã khởi tạo thì DỪNG và chỉ chỉ tới RUNBOOK R2-L3. |
+
+Gas dry-run theo chặng (Phần A, Anvil fork): A = 713 389 + 691 243 + 328 940 = 1 733 572; B = 1 108 401; C = 68 098 + 68 178 + 45 877 + 47 626 + 45 925 + 47 674 + 468 973 = 792 351; tổng 3 634 324.
+
+Quy tắc chung của cả ba chặng (thiết kế C1, chưa chạy ở thời điểm viết bản nháp này):
+
+- Trạng thái chặng trước đọc từ manifest NGOÀI repo **và** kiểm lại trên chuỗi (có code, tham số getter khớp) trước khi chặng sau gửi bất kỳ giao dịch nào; thiếu hoặc lệch thì DỪNG.
+- Mỗi chặng in "bảng giao dịch sắp gửi" (đích, hàm, tham số, gas ước tính, tổng) và đòi gõ lại đúng MỘT chuỗi xác nhận (`APPROVE-<chặng>-<chainId>`) trước khi gọi bộ ký. Không có cờ bỏ qua ở chế độ thật; Ctrl+C chỉ là phanh phụ.
+- Script không đọc khóa từ biến môi trường hay file: người ký đến từ cờ `--account <tên keystore>` (Owner gõ mật khẩu); dry-run dùng `--unlocked --sender` của Anvil loopback.
