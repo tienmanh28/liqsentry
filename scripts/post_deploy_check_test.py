@@ -238,6 +238,9 @@ class FakeRpc:
         self.calls: dict[tuple[str, str], object] = {}
         self.slots: dict[tuple[str, int], int] = {}
         self.fail_all = False
+        self.called: set[tuple[str, str]] = set()  # (address, signature) pairs actually called
+        self.storage_reads = 0  # pool slot0/liquidity reads
+        self.touched: set[str] = set()  # every address the engine actually read (code, call or storage)
         self.slot0_key: tuple[str, int] = ("", 0)
         self.liq_key: tuple[str, int] = ("", 0)
 
@@ -251,11 +254,14 @@ class FakeRpc:
         return self.now
 
     def code(self, addr: str) -> bytes:
+        self.touched.add(addr.lower())
         if self.fail_all:
             raise pdc.CastError("node down at http://127.0.0.1:1")
         return self.codes.get(addr.lower(), b"")
 
     def call(self, addr: str, sig: str, *args: object) -> list:
+        self.touched.add(addr.lower())
+        self.called.add((addr.lower(), sig))
         if self.fail_all:
             raise pdc.CastError("node down")
         v = self.calls.get((addr.lower(), sig))
@@ -264,6 +270,8 @@ class FakeRpc:
         return v  # type: ignore[return-value]
 
     def storage(self, addr: str, slot: int) -> int:
+        self.touched.add(addr.lower())
+        self.storage_reads += 1
         return self.slots.get((addr.lower(), slot), 0)
 
     def set(self, addr: str, sig: str, *vals: object) -> None:
@@ -562,6 +570,87 @@ class EngineTests(unittest.TestCase):
         self.assertNotIn("\n", s)
 
 
+# ----------------------------------------------------------------------------------------------- stages
+class StageTests(unittest.TestCase):
+    """P7-3b part C: `--stage A|B|C` runs only what that deploy stage has created."""
+
+    IDS_A = ["N01"] + ["S%02d" % i for i in range(1, 11)] + ["C01", "C02", "C03", "C05", "B01", "A01", "A02", "A04", "A05", "A06", "A07"]
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.dir = self._tmp.name
+
+    def run_stage(self, stage, mutate=None, price=ORACLE, strip=True):  # type: ignore[no-untyped-def]
+        n, ctx = build(self.dir, price)
+        ctx.stage = stage
+        if strip and stage in ("A", "B"):  # a stage manifest only holds what that stage deployed
+            if stage == "A":
+                del ctx.manifest["contracts"]["hook"]
+                n.codes.pop(A["hook"].lower())
+            del ctx.manifest["pool"]
+            n.slots.clear()
+        if mutate:
+            mutate(n, ctx)
+        return pdc.run_checks(n, ctx), n, ctx
+
+    def test_id_sets(self) -> None:
+        res, _, _ = self.run_stage("A")
+        self.assertEqual([r.id for r in res], self.IDS_A)
+        self.assertEqual(len(res), 22)
+        self.assertEqual(failed(res), [])
+        res, _, _ = self.run_stage("B")
+        ids = [r.id for r in res]
+        self.assertEqual(len(res), 31)
+        self.assertEqual(failed(res), [])
+        self.assertEqual(sorted(ids), sorted(self.IDS_A + ["C04", "A03"] + ["H%02d" % i for i in range(1, 8)]))
+        self.assertFalse([i for i in ids if i.startswith("P")])
+        for stage in ("C", None):
+            res, _, _ = self.run_stage(stage, strip=False)
+            self.assertEqual(len(res), 38)
+            self.assertEqual(failed(res), [])
+
+    def test_stage_c_is_exactly_the_full_check(self) -> None:
+        full, _, _ = self.run_stage(None, strip=False)
+        c, _, _ = self.run_stage("C", strip=False)
+        self.assertEqual([(r.id, r.ok, r.actual) for r in full], [(r.id, r.ok, r.actual) for r in c])
+
+    def test_unknown_stage_is_refused(self) -> None:
+        n, ctx = build(self.dir)
+        ctx.stage = "D"
+        with self.assertRaises(pdc.DocError):
+            pdc.run_checks(n, ctx)
+
+    def test_stage_a_does_not_touch_the_hook_or_the_pool(self) -> None:
+        _, n, _ = self.run_stage("A")
+        self.assertNotIn(A["hook"].lower(), n.touched)
+        self.assertEqual(n.storage_reads, 0, "no pool state is read before the pool exists")
+        self.assertEqual([c for c in n.called if c[1].startswith(("ownerOf", "getPosition"))], [], "no NFT read before the NFT exists")
+        _, n, _ = self.run_stage("B")
+        self.assertIn(A["hook"].lower(), n.touched)
+        self.assertEqual(n.storage_reads, 0, "stage B still has no pool")
+
+    def test_stage_a_still_catches_a_wrong_adapter(self) -> None:
+        res, _, _ = self.run_stage("A", lambda n, c: n.set(A["adapter"], "feed()(address)", A["usdc"]))
+        self.assertEqual(failed(res), ["A04"])
+        res, _, _ = self.run_stage("A", lambda n, c: n.set(A["adapter"], "maxAge()(uint256)", "3600"))
+        self.assertEqual(failed(res), ["A02"])
+        res, _, _ = self.run_stage("A", lambda n, c: n.codes.pop(A["adapter"].lower()))
+        self.assertIn("C03", failed(res))
+        self.assertIn("A01", failed(res))
+
+    def test_stage_b_catches_a_hook_that_disagrees_with_the_adapter(self) -> None:
+        res, _, _ = self.run_stage("B", lambda n, c: n.set(A["hook"], "maxAge()(uint256)", "3600"))
+        self.assertEqual(failed(res), ["H03", "A03"])
+        res, _, _ = self.run_stage("B", lambda n, c: n.set(A["hook"], "oracle()(address)", A["usdc"]))
+        self.assertEqual(failed(res), ["H05"])
+
+    def test_stage_c_needs_the_pool(self) -> None:
+        res, _, _ = self.run_stage("C", lambda n, c: n.slots.clear(), strip=False)
+        self.assertIn("P02", failed(res))
+        self.assertIn("P04", failed(res))
+
+
 # --------------------------------------------------------------------------------------------------- CLI
 class CliTests(unittest.TestCase):
     def run_main(self, argv: list[str], env_rpc: str | None = None) -> tuple[int, str, str]:
@@ -617,6 +706,31 @@ class CliTests(unittest.TestCase):
         rc, out, err = self.run_main(["--sources-only", "--rpc-url", "http://127.0.0.1:19"])
         self.assertIn(rc, (1, 3))  # 1 = node unreachable; 3 only if `cast` is missing
         self.assertNotIn("http://", out + err)
+
+
+    def test_stage_needs_a_manifest_and_a_known_value(self) -> None:
+        self.assertEqual(self.run_main(["--sources-only", "--stage", "A"], "http://127.0.0.1:1")[0], 2)
+        self.assertEqual(self.run_main(["--stage", "A"], "http://127.0.0.1:1")[0], 2)
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "m.json")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("{}")
+            self.assertEqual(self.run_main(["--manifest", p, "--stage", "D"], "http://127.0.0.1:1")[0], 2)
+
+    def test_stage_manifest_requirements(self) -> None:
+        addr = "0x" + "11" * 20
+        base = {"schema": pdc.SCHEMA, "chainId": pdc.SEPOLIA, "sender": addr}
+        a_only = dict(base, contracts={"mockWeth": addr, "mockUsdc": addr, "adapter": addr})
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "m.json")
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(a_only, f)
+            # stage A accepts a manifest without hook/pool: it gets past the manifest step (node then unreachable)
+            rc, _, _ = self.run_main(["--manifest", p, "--stage", "A", "--rpc-url", "http://127.0.0.1:19"])
+            self.assertIn(rc, (1, 3))
+            # stage B and the full check refuse it (no hook), exit 4
+            self.assertEqual(self.run_main(["--manifest", p, "--stage", "B"], "http://127.0.0.1:19")[0], 4)
+            self.assertEqual(self.run_main(["--manifest", p], "http://127.0.0.1:19")[0], 4)
 
 
 if __name__ == "__main__":

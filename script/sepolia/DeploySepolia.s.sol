@@ -33,6 +33,7 @@ interface SepoliaVm {
     function stopBroadcast() external;
     function envAddress(string calldata name) external view returns (address);
     function envOr(string calldata name, uint256 defaultValue) external view returns (uint256);
+    function envOr(string calldata name, address defaultValue) external view returns (address);
     function envOr(string calldata name, string calldata defaultValue)
         external
         view
@@ -54,8 +55,20 @@ interface IPosmReads {
     function ownerOf(uint256 tokenId) external view returns (address);
 }
 
-/// @title DeploySepolia: P7-3b Part A deploy script (Sepolia; Owner-driven real run is P7-4).
+/// @title DeploySepolia: P7-3b deploy script in three STAGES (Sepolia; the Owner-driven real run is P7-4).
 /// @dev Self-review by the model family that wrote the code, NOT an independent review.
+///
+/// STAGES (P7-3b part C). `LS_STAGE` is REQUIRED (A, B or C): there is no all-in-one mode.
+///   A = MockWETH + MockUSDC + ChainlinkOracleAdapter (CREATE2).
+///   B = LiqSentryHook (CREATE2, mined salt, flag 0x0080, maxAge = adapter = 7200).
+///   C = mint mock tokens, Permit2 approvals, then ONE PositionManager.multicall
+///       (initializePool + modifyLiquidities MINT_POSITION/SETTLE_PAIR).
+/// Stage B and C re-verify the previous stage ON-CHAIN (code, decimals, every getter, price answers)
+/// from the previous manifest, which arrives in LS_PREV_* env vars (the frozen foundry.toml grants no
+/// file access, so the script cannot read the manifest file itself; the wrapper
+/// script/sepolia/deploy_stage.sh passes it). A missing or mismatching value is a STOP before any
+/// transaction. A finished stage A/B is a read-only no-op that re-verifies and re-emits its manifest;
+/// stage C STOPs when the pool already exists (RUNBOOK R2-L3).
 ///
 /// SIGNING MODEL. The script never reads a private key (no env key, no file): it uses
 /// `vm.startBroadcast()` with NO argument, so the signer comes from forge CLI flags
@@ -66,11 +79,10 @@ interface IPosmReads {
 ///
 /// DETERMINISM. All four contracts (two mock tokens, adapter, hook) are deployed through the
 /// standard CREATE2 deployer with salts fixed by LS_SALT_VERSION, so the PoolKey is known before
-/// the first transaction. A rerun skips contracts that already have code and then STOPS at the
-/// slot0 check once the pool exists (RUNBOOK R2-L3). Pool creation and the first liquidity are ONE
-/// PositionManager.multicall with exact-principal maxima, so a front-run initialize at a different
-/// price reverts the whole call (TH-025). Unlike `script/local/**`, this script is for a public
-/// network; it carries no node-unlocked assumption.
+/// the first transaction. Pool creation and the first liquidity are ONE PositionManager.multicall
+/// with exact-principal maxima, so a front-run initialize at a different price reverts the whole
+/// call (TH-025). Unlike `script/local/**`, this script is for a public network; it carries no
+/// node-unlocked assumption.
 contract DeploySepolia {
     using PoolIdLibrary for PoolKey;
 
@@ -106,6 +118,11 @@ contract DeploySepolia {
     error RangeOutOfBounds(int24 lower, int24 upper);
     error PostCheckFailed(string what);
     error HookSaltNotFound();
+    error StageRequired(string got);
+    error ManifestMissing(string name);
+    error ManifestMismatch(string what, address got, address expected);
+    error ManifestVersionMismatch(string got, string expected);
+    error PrevCheckFailed(string what);
 
     struct Env {
         address feed;
@@ -149,43 +166,85 @@ contract DeploySepolia {
         uint256 initMint;
     }
 
+    /// @dev What the previous stage's manifest claims (LS_PREV_* env vars); all of it is re-verified on-chain.
+    struct Prev {
+        address weth;
+        address usdc;
+        address adapter;
+        address hook;
+        address sender;
+        string version;
+    }
+
     function run() external {
+        uint8 stage = _stage();
         Env memory e = _env();
         _preChecks(e);
 
         Plan memory p = _plan(e);
-        _logPlan(e, p);
+        _logPlan(e, p, stage);
 
-        // R2-L3: never continue past an already-initialised pool on our own.
-        (uint160 existing,,,) = StateLibrary.getSlot0(IPoolManager(e.poolManager), p.key.toId());
-        if (existing != 0) {
-            _log(string.concat("STOP: poolId ", vm.toString(PoolId.unwrap(p.key.toId()))));
-            revert(
-                unicode"STOP: pool đã khởi tạo, xử lý theo RUNBOOK R2-L3 (không tiếp tục)"
-            );
-        }
+        if (stage == 1) _stageA(e, p);
+        else if (stage == 2) _stageB(e, p);
+        else _stageC(e, p);
+    }
 
+    // ------------------------------------------------------------------ the three stages
+
+    /// @dev Stage A: tokens + adapter. A rerun on a finished stage sends nothing.
+    function _stageA(Env memory e, Plan memory p) private {
         Gas memory g;
-        uint256 gs = gasleft();
+        Price memory q;
+        if (p.weth.code.length != 0 && p.usdc.code.length != 0 && p.adapter.code.length != 0) {
+            _log("stage A already complete on-chain: nothing to send (read-only re-verification)");
+        } else {
+            _poolGuard(e, p);
+            uint256 gs = gasleft();
+            vm.startBroadcast();
+            _deployTokens(p);
+            g.tokens = gs - gasleft();
+            gs = gasleft();
+            _deployAdapter(e, p);
+            g.adapter = gs - gasleft();
+            vm.stopBroadcast();
+        }
+        _verifyTokens(p.weth, p.usdc);
+        _verifyAdapter(e, p.adapter, p.weth, p.usdc);
+        _logGas(g);
+        _manifest(e, p, q, 0, g, 1);
+    }
 
-        // ---- window 1: deterministic deployments (skipped when code already exists)
-        vm.startBroadcast();
-        _deployTokens(p);
-        g.tokens = gs - gasleft();
-        gs = gasleft();
-        _deployAdapter(e, p);
-        g.adapter = gs - gasleft();
-        gs = gasleft();
-        _deployHook(e, p);
-        g.hook = gs - gasleft();
-        vm.stopBroadcast();
+    /// @dev Stage B: the hook. Needs and re-verifies stage A. A rerun on a finished stage sends nothing.
+    function _stageB(Env memory e, Plan memory p) private {
+        _verifyPrev(e, p, _prev(false), false);
+        Gas memory g;
+        Price memory q;
+        if (p.hook.code.length != 0) {
+            _log("stage B already complete on-chain: nothing to send (read-only re-verification)");
+        } else {
+            _poolGuard(e, p);
+            uint256 gs = gasleft();
+            vm.startBroadcast();
+            _deployHook(e, p);
+            vm.stopBroadcast();
+            g.hook = gs - gasleft();
+        }
+        _verifyHook(e, p.hook, p.adapter, p.weth, p.usdc);
+        _logGas(g);
+        _manifest(e, p, q, 0, g, 2);
+    }
 
-        // ---- oracle price at run time (simulation state already holds the adapter)
+    /// @dev Stage C: fund, approve, initialise + mint (atomic). Needs and re-verifies stages A and B.
+    function _stageC(Env memory e, Plan memory p) private {
+        _verifyPrev(e, p, _prev(true), true);
+        // R2-L3: never continue past an already-initialised pool on our own (read right before sending).
+        _poolGuard(e, p);
+
         Price memory q = _price(p);
         _logPrice(q);
 
-        // ---- window 2: mint (free), Permit2, then ONE multicall = init + mint
-        gs = gasleft();
+        Gas memory g;
+        uint256 gs = gasleft();
         vm.startBroadcast();
         _fundAndApprove(e, p, q);
         g.mintApprove = gs - gasleft();
@@ -197,7 +256,17 @@ contract DeploySepolia {
 
         _postChecks(e, p, q, tokenId);
         _logGas(g);
-        _manifest(e, p, q, tokenId, g);
+        _manifest(e, p, q, tokenId, g, 3);
+    }
+
+    function _poolGuard(Env memory e, Plan memory p) private view {
+        (uint160 existing,,,) = StateLibrary.getSlot0(IPoolManager(e.poolManager), p.key.toId());
+        if (existing != 0) {
+            _log(string.concat("STOP: poolId ", vm.toString(PoolId.unwrap(p.key.toId()))));
+            revert(
+                unicode"STOP: pool đã khởi tạo, xử lý theo RUNBOOK R2-L3 (không tiếp tục)"
+            );
+        }
     }
 
     // ------------------------------------------------------------------ inputs and checks
@@ -223,6 +292,11 @@ contract DeploySepolia {
         if (keccak256(bytes(f.description())) != keccak256("ETH / USD")) {
             revert FeedMismatch('description != "ETH / USD"');
         }
+        (, int256 answer,, uint256 updatedAt,) = f.latestRoundData();
+        if (
+            answer <= 0 || updatedAt == 0 || updatedAt > block.timestamp
+                || block.timestamp - updatedAt > MAX_AGE
+        ) revert FeedMismatch("feed answer <= 0 or older than maxAge (7200 s)");
         address pm = IPosmReads(e.posm).poolManager();
         if (pm != e.poolManager) revert GetterMismatch("posm.poolManager()", pm, e.poolManager);
         address p2 = IPosmReads(e.posm).permit2();
@@ -239,6 +313,159 @@ contract DeploySepolia {
 
     function _needCode(string memory what, address a) private view {
         if (a.code.length == 0) revert MissingCode(what, a);
+    }
+
+    function _stage() private view returns (uint8) {
+        string memory s = vm.envOr("LS_STAGE", string(""));
+        bytes32 h = keccak256(bytes(s));
+        if (h == keccak256("A")) return 1;
+        if (h == keccak256("B")) return 2;
+        if (h == keccak256("C")) return 3;
+        revert StageRequired(s);
+    }
+
+    function _prev(bool withHook) private view returns (Prev memory v) {
+        v.weth = _needAddr("LS_PREV_WETH");
+        v.usdc = _needAddr("LS_PREV_USDC");
+        v.adapter = _needAddr("LS_PREV_ADAPTER");
+        if (withHook) v.hook = _needAddr("LS_PREV_HOOK");
+        v.sender = _needAddr("LS_PREV_SENDER");
+        v.version = vm.envOr("LS_PREV_SALT_VERSION", string(""));
+        if (bytes(v.version).length == 0) revert ManifestMissing("LS_PREV_SALT_VERSION");
+    }
+
+    function _needAddr(string memory name) private view returns (address a) {
+        a = vm.envOr(name, address(0));
+        if (a == address(0)) revert ManifestMissing(name);
+    }
+
+    // ------------------------------------------------------------------ on-chain re-verification
+
+    /// @dev The previous manifest is only a claim: first check on-chain what it points at (code and
+    ///      every getter), then check that it equals the deterministic plan, the signer and the salt version.
+    function _verifyPrev(Env memory e, Plan memory p, Prev memory v, bool withHook) private view {
+        _needCode("mock WETH (manifest)", v.weth);
+        _needCode("mock USDC (manifest)", v.usdc);
+        _needCode("adapter (manifest)", v.adapter);
+        _verifyTokens(v.weth, v.usdc);
+        _verifyAdapter(e, v.adapter, v.weth, v.usdc);
+        if (withHook) {
+            _needCode("hook (manifest)", v.hook);
+            _verifyHook(e, v.hook, v.adapter, v.weth, v.usdc);
+        }
+        if (v.weth != p.weth) revert ManifestMismatch("mock WETH vs plan", v.weth, p.weth);
+        if (v.usdc != p.usdc) revert ManifestMismatch("mock USDC vs plan", v.usdc, p.usdc);
+        if (v.adapter != p.adapter) {
+            revert ManifestMismatch("adapter vs plan", v.adapter, p.adapter);
+        }
+        if (withHook && v.hook != p.hook) revert ManifestMismatch("hook vs plan", v.hook, p.hook);
+        if (keccak256(bytes(v.version)) != keccak256(bytes(e.version))) {
+            revert ManifestVersionMismatch(v.version, e.version);
+        }
+        if (v.sender != e.sender) {
+            revert ManifestMismatch("signer differs from the previous stage", e.sender, v.sender);
+        }
+        _log("previous stage re-verified on-chain and equal to the plan");
+    }
+
+    function _verifyTokens(address weth, address usdc) private view {
+        if (_read(weth, abi.encodeWithSignature("decimals()"), "MockWETH.decimals()") != 18) {
+            revert PrevCheckFailed("MockWETH.decimals() != 18");
+        }
+        if (_read(usdc, abi.encodeWithSignature("decimals()"), "MockUSDC.decimals()") != 6) {
+            revert PrevCheckFailed("MockUSDC.decimals() != 6");
+        }
+    }
+
+    function _verifyAdapter(Env memory e, address a, address weth, address usdc) private view {
+        _needCode("adapter", a);
+        if (_readAddr(a, "feed()", "adapter.feed()") != e.feed) {
+            revert PrevCheckFailed("adapter.feed() != Chainlink ETH/USD");
+        }
+        if (
+            _read(a, abi.encodeWithSignature("expectedDecimals()"), "adapter.expectedDecimals()")
+                != FEED_DECIMALS
+        ) {
+            revert PrevCheckFailed("adapter.expectedDecimals() != 8");
+        }
+        if (_read(a, abi.encodeWithSignature("maxAge()"), "adapter.maxAge()") != MAX_AGE) {
+            revert PrevCheckFailed("adapter.maxAge() != 7200");
+        }
+        if (_readAddr(a, "baseToken()", "adapter.baseToken()") != weth) {
+            revert PrevCheckFailed("adapter.baseToken() != MockWETH");
+        }
+        if (_readAddr(a, "quoteToken()", "adapter.quoteToken()") != usdc) {
+            revert PrevCheckFailed("adapter.quoteToken() != MockUSDC");
+        }
+        (bool ok,) = a.staticcall(abi.encodeWithSignature("latestPrice18(uint256)", MAX_AGE));
+        if (!ok) {
+            revert PrevCheckFailed("adapter.latestPrice18(7200) reverts (feed stale or invalid)");
+        }
+    }
+
+    function _verifyHook(Env memory e, address h, address adapter, address weth, address usdc)
+        private
+        view
+    {
+        _needCode("hook", h);
+        if (uint160(h) & Hooks.ALL_HOOK_MASK != Hooks.BEFORE_SWAP_FLAG) revert HookBitsWrong(h);
+        if (_readAddr(h, "oracle()", "hook.oracle()") != adapter) {
+            revert PrevCheckFailed("hook.oracle() != adapter");
+        }
+        if (_readAddr(h, "poolManager()", "hook.poolManager()") != e.poolManager) {
+            revert PrevCheckFailed("hook.poolManager() != PoolManager");
+        }
+        if (_readAddr(h, "weth()", "hook.weth()") != weth) {
+            revert PrevCheckFailed("hook.weth() != MockWETH");
+        }
+        if (_readAddr(h, "quoteToken()", "hook.quoteToken()") != usdc) {
+            revert PrevCheckFailed("hook.quoteToken() != MockUSDC");
+        }
+        if (
+            _read(h, abi.encodeWithSignature("tickSpacing()"), "hook.tickSpacing()")
+                != uint256(uint24(SPACING))
+        ) {
+            revert PrevCheckFailed("hook.tickSpacing() != 60");
+        }
+        if (_read(h, abi.encodeWithSignature("maxAge()"), "hook.maxAge()") != MAX_AGE) {
+            revert PrevCheckFailed("hook.maxAge() != 7200");
+        }
+        if (
+            _read(h, abi.encodeWithSignature("maxDeviationBps()"), "hook.maxDeviationBps()")
+                != MAX_DEV
+        ) {
+            revert PrevCheckFailed("hook.maxDeviationBps() != 200");
+        }
+        uint256 w0 =
+            _read(h, abi.encodeWithSignature("wethIsCurrency0()"), "hook.wethIsCurrency0()");
+        if ((w0 == 1) != (weth < usdc) || w0 > 1) {
+            revert PrevCheckFailed("hook.wethIsCurrency0() wrong");
+        }
+        if (
+            _read(h, abi.encodeWithSignature("maxAge()"), "hook.maxAge()")
+                != _read(adapter, abi.encodeWithSignature("maxAge()"), "adapter.maxAge()")
+        ) revert PrevCheckFailed("hook.maxAge() != adapter.maxAge()");
+    }
+
+    /// @dev One 32-byte word from a view getter; anything else (revert, short or long data) fails closed.
+    function _read(address t, bytes memory callData, string memory what)
+        private
+        view
+        returns (uint256 w)
+    {
+        (bool ok, bytes memory r) = t.staticcall(callData);
+        if (!ok || r.length != 32) revert PrevCheckFailed(what);
+        w = abi.decode(r, (uint256));
+    }
+
+    function _readAddr(address t, string memory sig, string memory what)
+        private
+        view
+        returns (address)
+    {
+        uint256 w = _read(t, abi.encodeWithSignature(sig), what);
+        if (w >> 160 != 0) revert PrevCheckFailed(what);
+        return address(uint160(w));
     }
 
     // ------------------------------------------------------------------ plan (pure address math)
@@ -486,10 +713,15 @@ contract DeploySepolia {
 
     // ------------------------------------------------------------------ output
 
-    function _logPlan(Env memory e, Plan memory p) private view {
+    function _logPlan(Env memory e, Plan memory p, uint8 stage) private view {
         _log(
             string.concat(
-                "chainid=", vm.toString(block.chainid), " block=", vm.toString(block.number)
+                "stage=",
+                stage == 1 ? "A" : stage == 2 ? "B" : "C",
+                " chainid=",
+                vm.toString(block.chainid),
+                " block=",
+                vm.toString(block.number)
             )
         );
         _log(string.concat("sender=", vm.toString(e.sender), " saltVersion=", e.version));
@@ -576,13 +808,33 @@ contract DeploySepolia {
     }
 
     /// @dev foundry.toml (frozen) grants no write permission: the manifest goes to stdout, one line,
-    ///      marker `LS_MANIFEST_JSON`; the runner saves it OUTSIDE the repository.
-    function _manifest(Env memory e, Plan memory p, Price memory q, uint256 tokenId, Gas memory g)
-        private
-        view
-    {
-        string memory a = string.concat(
-            '{"schema":"liqsentry-p7-deploy-manifest/1","chainId":',
+    ///      marker `LS_MANIFEST_JSON`; the runner saves it OUTSIDE the repository. Same schema for all
+    ///      stages; it only holds what the stage has deployed (A: no hook, no pool; B: no pool).
+    function _manifest(
+        Env memory e,
+        Plan memory p,
+        Price memory q,
+        uint256 tokenId,
+        Gas memory g,
+        uint8 stage
+    ) private view {
+        _log(
+            string.concat(
+                "LS_MANIFEST_JSON ",
+                _mHead(e, p, stage),
+                _mSalts(e, p),
+                _mParams(e),
+                stage == 3 ? _mPool(p, q, tokenId) : "",
+                _mTail(q, g, stage)
+            )
+        );
+    }
+
+    function _mHead(Env memory e, Plan memory p, uint8 stage) private view returns (string memory) {
+        return string.concat(
+            '{"schema":"liqsentry-p7-deploy-manifest/1","stage":"',
+            stage == 1 ? "A" : stage == 2 ? "B" : "C",
+            '","chainId":',
             vm.toString(block.chainid),
             ',"forkBlock":',
             vm.toString(block.number),
@@ -596,11 +848,14 @@ contract DeploySepolia {
             vm.toString(p.usdc),
             '","adapter":"',
             vm.toString(p.adapter),
-            '","hook":"',
-            vm.toString(p.hook),
-            '"}'
+            '"',
+            stage >= 2 ? string.concat(',"hook":"', vm.toString(p.hook), '"') : "",
+            "}"
         );
-        string memory b = string.concat(
+    }
+
+    function _mSalts(Env memory e, Plan memory p) private view returns (string memory) {
+        return string.concat(
             ',"salts":{"mockWeth":"',
             vm.toString(p.wethSalt),
             '","mockUsdc":"',
@@ -619,7 +874,10 @@ contract DeploySepolia {
             vm.toString(e.permit2),
             '"}'
         );
-        string memory c = string.concat(
+    }
+
+    function _mParams(Env memory e) private view returns (string memory) {
+        return string.concat(
             ',"feed":"',
             vm.toString(e.feed),
             '","parameters":{"maxAge":',
@@ -632,7 +890,14 @@ contract DeploySepolia {
             vm.toString(int256(SPACING)),
             ',"fee":"DYNAMIC_FEE_FLAG"}'
         );
-        string memory d = string.concat(
+    }
+
+    function _mPool(Plan memory p, Price memory q, uint256 tokenId)
+        private
+        view
+        returns (string memory)
+    {
+        return string.concat(
             ',"pool":{"poolId":"',
             vm.toString(PoolId.unwrap(p.key.toId())),
             '","currency0":"',
@@ -653,12 +918,25 @@ contract DeploySepolia {
             vm.toString(tokenId),
             "}"
         );
-        string memory f = string.concat(
-            ',"oracle":{"price18":"',
-            vm.toString(q.price18),
-            '","updatedAt":',
-            vm.toString(q.updatedAt),
-            '},"gas":{"tokens":',
+    }
+
+    /// @dev `gas` holds the simulated gas of THIS stage's windows only (0 for windows that did not run).
+    function _mTail(Price memory q, Gas memory g, uint8 stage)
+        private
+        view
+        returns (string memory)
+    {
+        return string.concat(
+            stage == 3
+                ? string.concat(
+                    ',"oracle":{"price18":"',
+                    vm.toString(q.price18),
+                    '","updatedAt":',
+                    vm.toString(q.updatedAt),
+                    "}"
+                )
+                : "",
+            ',"gas":{"tokens":',
             vm.toString(g.tokens),
             ',"adapter":',
             vm.toString(g.adapter),
@@ -670,7 +948,6 @@ contract DeploySepolia {
             vm.toString(g.initMint),
             "}}"
         );
-        _log(string.concat("LS_MANIFEST_JSON ", a, b, c, d, f));
     }
 
     function _log(string memory s) private view {

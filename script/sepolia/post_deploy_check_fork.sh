@@ -5,8 +5,9 @@
 # On a LOCAL Anvil fork of Sepolia (own node, first free loopback port from 8845, chain id 11155111):
 #   1. NOT RUN when no node is available (exit 3, never a pass); bad usage is refused (exit 2).
 #   2. --sources-only passes on the fresh fork (pre-deploy mode, nothing deployed yet).
-#   3. the Part A deploy script runs on the fork (Anvil's node-unlocked dev account signs; no key anywhere)
-#      and the full check passes.
+#   3. the three-stage deploy (script/sepolia/deploy_stage.sh --local-fork: A, B, C, each with its typed
+#      confirmation; Anvil's node-unlocked dev account signs; no key anywhere), the stage check after each stage
+#      (22 / 31 rows) and the full check (38 rows) pass.
 #   4. negative controls: wrong expected owner, wrong chain id in the manifest, broken schema.
 #   5. deliberate breaks, each on an EVM snapshot, each expected to FAIL in exactly the right place
 #      (the expected sets below were written BEFORE the first run), then reverted and re-checked green:
@@ -26,7 +27,6 @@ cd "$(dirname "$0")/../.."
 HOST=127.0.0.1
 OUT="${LS_OUT_DIR:-$HOME/liqsentry-clean-checks/p7/p7-3b/post-deploy-check-fork}"
 CHECK="python3 -I scripts/post_deploy_check.py"
-DEPLOY=script/sepolia/DeploySepolia.s.sol:DeploySepolia
 
 if [ -z "${LIQSENTRY_SEPOLIA_RPC_URL:-}" ]; then
   echo "NOT RUN: LIQSENTRY_SEPOLIA_RPC_URL is not set (this is not a pass)"
@@ -86,13 +86,19 @@ expect "sources-only on the fresh fork => exit" "$RC" "0"
 expect "sources-only: FAILED_IDS empty" "$(failed_ids "$OUT/t2-sources.txt")" ""
 expect "sources-only prints no deployed-contract rows (C/H/A/P)" "$(grep -c -E '^[CHAPB][0-9]{2} ' "$OUT/t2-sources.txt")" "0"
 
-# ---- 3. Part A deploy on the fork, then the full check
+# ---- 3. the three-stage deploy on the fork (stage wrapper, typed confirmation, Anvil dev account), then the checks
 . script/sepolia/addresses_env.sh >/dev/null
-note "== 3. deploy (Part A script, --unlocked on the fork) and full check"
-forge script "$DEPLOY" --rpc-url "$RPC" --broadcast --unlocked --sender "$SENDER" --slow >"$OUT/deploy.log" 2>&1
-expect "deploy exit" "$?" "0"
-sed -n 's/^ *LS_MANIFEST_JSON //p' "$OUT/deploy.log" >"$OUT/manifest.json"
-python3 -I -c "import json,sys;json.load(open(sys.argv[1]))" "$OUT/manifest.json" || { echo "STOP: no manifest" >&2; exit 2; }
+note "== 3. deploy (stages A, B, C through script/sepolia/deploy_stage.sh --local-fork) and the checks"
+DD="$OUT/deploy"; rm -rf "$DD"; mkdir -p "$DD"
+for st in A B C; do
+  printf '%s\n' "APPROVE-$st-11155111" | script/sepolia/deploy_stage.sh --stage "$st" --local-fork "$PORT" --out "$DD" >"$OUT/deploy-$st.log" 2>&1
+  expect "deploy stage $st exit" "$?" "0"
+  $CHECK --manifest "$DD/manifest-$st.json" --stage "$st" --rpc-url "$RPC" >"$OUT/t3-stage-$st.txt" 2>&1
+  expect "stage $st check exit" "$?" "0"
+done
+expect "stage A check: PASS rows" "$(grep -c -E '^[A-Z][0-9]{2} +PASS ' "$OUT/t3-stage-A.txt")" "22"
+expect "stage B check: PASS rows" "$(grep -c -E '^[A-Z][0-9]{2} +PASS ' "$OUT/t3-stage-B.txt")" "31"
+cp "$DD/manifest-C.json" "$OUT/manifest.json"
 MAN="$OUT/manifest.json"
 
 $CHECK --manifest "$MAN" --rpc-url "$RPC" >"$OUT/t3-full.txt" 2>&1; RC=$?

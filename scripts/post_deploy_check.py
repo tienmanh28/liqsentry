@@ -3,7 +3,8 @@
 
 Self-review by the model family that wrote it, NOT an independent review.
 
-    python3 -I scripts/post_deploy_check.py --manifest FILE                    full check
+    python3 -I scripts/post_deploy_check.py --manifest FILE                    full check (= stage C)
+    python3 -I scripts/post_deploy_check.py --manifest FILE --stage A|B|C      the part that exists after that deploy stage
     python3 -I scripts/post_deploy_check.py --sources-only                      pre-deploy: reference infra only
     options: --expect-owner ADDR   expected owner of the position NFT (default: manifest "sender")
              --rpc-url http://127.0.0.1:PORT   a LOCAL node (real network: LIQSENTRY_SEPOLIA_RPC_URL)
@@ -11,6 +12,10 @@ Self-review by the model family that wrote it, NOT an independent review.
 It sends NO transaction and holds NO key: it only runs `cast chain-id|block-number|block|code|call|storage`.
 It cannot sign. The RPC URL is read from the environment, handed to cast through the child process
 environment only, and never printed (every message passes a URL filter).
+
+STAGES (P7-3b part C). Stage A = mock tokens + adapter (no hook, no pool yet): checks N01, S01-S10, C01-C03,
+C05, B01, A01, A02, A04-A07. Stage B adds the hook: C04, H01-H07, A03. Stage C (or no --stage) is the full
+set, including the pool and the position NFT. A stage manifest only has to contain what that stage deployed.
 
 Every check is a row PASS/FAIL. Any FAIL, any unreadable value, any exception => exit 1 (fail-closed).
 Exit codes: 0 all PASS | 1 at least one FAIL | 2 usage | 3 NOT RUN (no node, no `cast`) | 4 manifest or
@@ -53,6 +58,10 @@ DYNAMIC_FEE_FLAG = 0x800000
 POOLS_SLOT = 6  # PoolManager `_pools` (v4-core StateLibrary.POOLS_SLOT)
 LIQUIDITY_OFFSET = 3  # v4-core StateLibrary.LIQUIDITY_OFFSET
 SCHEMA = "liqsentry-p7-deploy-manifest/1"
+_HOOK_CHECKS = {"C04", "H01", "H02", "H03", "H04", "H05", "H06", "H07", "A03"}
+_POOL_CHECKS = {"P01", "P02", "P03", "P04", "P05", "P06", "P07"}
+# Check ids that do NOT exist yet after a given deploy stage (A: tokens + adapter; B: + hook; C: + pool/NFT).
+STAGE_SKIP = {"A": _HOOK_CHECKS | _POOL_CHECKS, "B": _POOL_CHECKS, "C": set()}
 
 Q192 = 1 << 192
 P_MAX = Q192 - 1
@@ -300,6 +309,7 @@ class Runner:
     def __init__(self) -> None:
         self.results: list[Result] = []
         self._memo: dict[str, Any] = {}
+        self.skip: set[str] = set()  # check ids that do not exist yet at the requested stage
 
     def memo(self, key: str, fn: Callable[[], Any]) -> Any:
         if key in self._memo:
@@ -316,6 +326,8 @@ class Runner:
         return v
 
     def check(self, cid: str, desc: str, expected: object, fn: Callable[[], tuple[bool, object]]) -> None:
+        if cid in self.skip:
+            return
         try:
             ok, actual = fn()
         except Exception as e:  # fail-closed: anything unreadable is a FAIL, never a pass
@@ -330,12 +342,17 @@ class Context:
     artifacts_dir: str
     manifest: dict[str, Any] | None
     expect_owner: str | None
+    stage: str | None = None  # None = full (same as "C")
 
 
 def run_checks(rpc: Any, ctx: Context) -> list[Result]:
     r = Runner()
     src = ctx.sources
     m = ctx.manifest
+    stage = ctx.stage or "C"
+    if stage not in STAGE_SKIP:
+        raise DocError("unknown stage " + repr(stage))
+    r.skip = set(STAGE_SKIP[stage])
 
     # ---------------------------------------------------------------------------------- N: network
     def node_chain() -> int:
@@ -398,7 +415,8 @@ def run_checks(rpc: Any, ctx: Context) -> list[Result]:
         return r.results  # --sources-only: nothing deployed yet
 
     ct = m["contracts"]
-    weth, usdc, adapter, hook = ct["mockWeth"], ct["mockUsdc"], ct["adapter"], ct["hook"]
+    weth, usdc, adapter, hook = ct["mockWeth"], ct["mockUsdc"], ct["adapter"], ct.get("hook")
+    pool = m.get("pool", {})  # a stage A/B manifest has no pool yet
 
     # ------------------------------------------------------------------------- C: deployed contracts
     for cid, label, addr in (
@@ -537,7 +555,7 @@ def run_checks(rpc: Any, ctx: Context) -> list[Result]:
 
     def p01() -> tuple[bool, object]:
         got = "0x" + pid().hex()
-        return got == str(m["pool"]["poolId"]).lower(), got
+        return got == str(pool.get("poolId", "")).lower(), got
 
     def slot0() -> int:
         return r.memo("slot0", lambda: rpc.storage(src["poolManager"], slot()))
@@ -560,7 +578,7 @@ def run_checks(rpc: Any, ctx: Context) -> list[Result]:
         liq = rpc.storage(src["poolManager"], slot() + LIQUIDITY_OFFSET) & ((1 << 128) - 1)
         return liq > 0, "liquidity %d" % liq
 
-    token_id = m["pool"]["tokenId"]
+    token_id = pool.get("tokenId")
     owner = ctx.expect_owner or m["sender"]
 
     def p05() -> tuple[bool, object]:
@@ -577,12 +595,12 @@ def run_checks(rpc: Any, ctx: Context) -> list[Result]:
         liq = as_int(rpc.call(src["positionManager"], "getPositionLiquidity(uint256)(uint128)", token_id)[0])
         return liq > 0, "liquidity %d" % liq
 
-    r.check("P01", "poolId recomputed from the deployed addresses == manifest", str(m["pool"]["poolId"]).lower(), p01)
+    r.check("P01", "poolId recomputed from the deployed addresses == manifest", str(pool.get("poolId", "")).lower(), p01)
     r.check("P02", "pool initialised (sqrtPriceX96 != 0)", "!= 0", p02)
     r.check("P03", "pool price within M of the oracle (deviation <= %d bps)" % EXPECT_DEV_BPS, "<= %d bps" % EXPECT_DEV_BPS, p03)
     r.check("P04", "pool liquidity > 0", "> 0", p04)
     r.check("P05", "position NFT #%s owner" % token_id, owner, p05)
-    r.check("P06", "position NFT belongs to this pool (poolId of its PoolKey)", "0x" + pid().hex(), p06)
+    r.check("P06", "position NFT belongs to this pool (poolId of its PoolKey)", "0x" + pid().hex() if hook else "n/a", p06)
     r.check("P07", "position liquidity > 0", "> 0", p07)
     return r.results
 
@@ -627,6 +645,7 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(add_help=True, allow_abbrev=False, description="read-only post-deploy check (no key, no transaction)")
     ap.add_argument("--manifest", help="deploy manifest JSON kept OUTSIDE the repository")
     ap.add_argument("--sources-only", action="store_true", help="pre-deploy: only the reference infrastructure")
+    ap.add_argument("--stage", choices=sorted(STAGE_SKIP), help="check only what deploy stage A, B or C has created (default: full = C)")
     ap.add_argument("--expect-owner", help="expected owner of the position NFT (default: manifest sender)")
     ap.add_argument("--rpc-url", help="a LOCAL node, http://127.0.0.1:PORT (otherwise LIQSENTRY_SEPOLIA_RPC_URL)")
     ap.add_argument("--sources", default=os.path.join(REPO, "docs/deploy/sepolia-sources.md"))
@@ -639,6 +658,9 @@ def main(argv: list[str]) -> int:
 
     if bool(a.manifest) == bool(a.sources_only):
         print("STOP: give exactly one of --manifest FILE or --sources-only", file=sys.stderr)
+        return 2
+    if a.stage and not a.manifest:
+        print("STOP: --stage needs --manifest FILE", file=sys.stderr)
         return 2
     if a.expect_owner and not re.fullmatch(r"0x[0-9a-fA-F]{40}", a.expect_owner):
         print("STOP: --expect-owner must be an address", file=sys.stderr)
@@ -669,12 +691,14 @@ def main(argv: list[str]) -> int:
                 manifest = json.load(f)
             if manifest.get("schema") != SCHEMA:
                 raise DocError("manifest schema is not " + SCHEMA)
-            for k in ("mockWeth", "mockUsdc", "adapter", "hook"):
+            stage = a.stage or "C"
+            for k in ("mockWeth", "mockUsdc", "adapter") + (("hook",) if stage in ("B", "C") else ()):
                 if not re.fullmatch(r"0x[0-9a-fA-F]{40}", str(manifest["contracts"][k])):
                     raise DocError("manifest contracts.%s is not an address" % k)
             if not re.fullmatch(r"0x[0-9a-fA-F]{40}", str(manifest["sender"])):
                 raise DocError("manifest sender is not an address")
-            as_int(manifest["pool"]["tokenId"])
+            if stage == "C":
+                as_int(manifest["pool"]["tokenId"])
             as_int(manifest["chainId"])
     except (DocError, OSError, KeyError, TypeError, ValueError) as e:
         print("STOP: reference document or manifest problem: " + clean(e), file=sys.stderr)
@@ -690,10 +714,10 @@ def main(argv: list[str]) -> int:
         print("STOP: node unreachable: " + clean(e), file=sys.stderr)
         return 1
 
-    print("LiqSentry post-deploy check (READ-ONLY: no key, no transaction) | mode=%s | block %d" % ("sources-only" if a.sources_only else "full", number))
+    print("LiqSentry post-deploy check (READ-ONLY: no key, no transaction) | mode=%s | block %d" % ("sources-only" if a.sources_only else ("stage " + a.stage if a.stage else "full"), number))
     if manifest is not None:
         print("manifest: %s | owner expected: %s" % (os.path.basename(a.manifest), a.expect_owner or manifest["sender"]))
-    results = run_checks(rpc, Context(sources, freeze, a.artifacts, manifest, a.expect_owner))
+    results = run_checks(rpc, Context(sources, freeze, a.artifacts, manifest, a.expect_owner, a.stage))
     print(render(results))
     return exit_code(results)
 
