@@ -7,10 +7,18 @@
 #   1. read the PREVIOUS stage's manifest from --out (outside the repository) and hand it to the script
 #      in LS_PREV_* env vars; the script re-verifies it ON-CHAIN (code, getters, price answers) and
 #      against the deterministic plan, and STOPs on a missing or mismatching value;
-#   2. SIMULATE the stage (forge script without --broadcast, no signer, no password);
-#   3. print the PENDING TRANSACTIONS table (target, function, arguments, gas limit, total, cost);
+#   2. SIMULATE the stage (forge script without --broadcast, no signer, no password): this gives the list of
+#      transactions and their calldata, NOT their gas;
+#   3. ask the NODE (read-only eth_simulateV1, scripts/node_gas.py) how much gas each transaction really needs, then print
+#      the PENDING TRANSACTIONS table (target, function, arguments, gas limit WITH ITS SOURCE, total, worst-case cost).
+#      STOP, nothing sent, if the node cannot be asked (14), a transaction reverts on the node (15), a limit is above the
+#      per-transaction cap 16,777,216 (16), or the worst-case cost is above the budget LS_GAS_BUDGET_ETH, default 0.03 (17);
 #   4. ask for ONE exact confirmation string, APPROVE-<stage>-<chainId>; anything else sends nothing;
-#   5. only then call the signer (forge --broadcast) and save this stage's manifest to --out.
+#   5. only then call the signer (forge --broadcast --skip-simulation: forge asks the node for each estimate right before
+#      it sends, x1.30) and save this stage's manifest to --out.
+# Why: the local simulation of forge (revm/Anvil) does NOT apply the gas rules of the real chain. On Sepolia the same
+# transactions needed 3 to 7 times more gas than locally and the first signed one reverted (P7-4 incident). No gas limit
+# is taken from a local simulation any more.
 # There is NO flag that skips step 4. Ctrl+C at any time before step 5 sends nothing.
 #
 # Two modes (never mixed):
@@ -20,6 +28,11 @@
 #   local : --local-fork PORT [--sender <addr>]
 #           ONLY http://127.0.0.1:PORT, Anvil node-unlocked dev account (no key); for rehearsals on a fork.
 #
+# Knobs (environment): GAS_PRICE_CAP_GWEI (default 5; checked by the script at simulation time);
+#   LS_GAS_BUDGET_ETH (default 0.03; worst-case cost of ONE stage at 2 x the current gas price; above it: exit 17).
+# Exit codes: 2 usage, 3 no node, 4 wrong chain, 5 wrong confirmation, 6 previous manifest, 10 simulation failed,
+#   11 table failed, 12 manifest invalid, 13 broadcast not clean, 14 node could not give the gas, 15 an estimate reverts,
+#   16 a transaction above the per-transaction cap, 17 cost above the budget (or gas price unknown). 14-17: nothing sent.
 # Output is passed through a URL filter and full 64-hex values are shortened on the terminal; the saved
 # logs and manifests live in --out (default ~/liqsentry-clean-checks/p7/deploy-sepolia), never in the repo.
 set -euo pipefail
@@ -167,60 +180,31 @@ if [ "$SIM_RC" != 0 ]; then
 fi
 grep -E '^ *(stage=|sender=|mockWETH=|adapter=|hookSalt=|poolId=|previous stage|oracle price18|sqrtPriceX96=|max0=|gasprice|gas\(simulation\)|estimated cost|stage [AB] already)' "$SIM_LOG" | short64 || true
 
-# ---- step 3: pending transactions table (from forge's own dry-run record)
+# ---- step 3: gas from the NODE, then the pending transactions table
+# The list of transactions (from, to, calldata) comes from forge's own dry-run record; the gas of each one comes from the
+# node, in one read-only eth_simulateV1 that keeps the state from one transaction to the next (stage C needs that).
+# The URL goes to the helper through the environment only, never through argv, and is never printed.
 GAS_PRICE=$(cast gas-price --rpc-url "$RPC" 2>/dev/null || echo 0)
+[[ "$GAS_PRICE" =~ ^[0-9]+$ ]] || GAS_PRICE=0
+NODE_GAS_JSON="$OUT_REAL/stage-$STAGE-node-gas.json"
+rm -f -- "$NODE_GAS_JSON"
 set +e
-python3 -I -B - "broadcast/DeploySepolia.s.sol/${CHAIN}/dry-run/run-latest.json" "$START_MS" "$GAS_PRICE" "$SIM_LOG" "$STAGE" <<'PY'
-import json, os, re, sys
-path, start_ms, gas_price, simlog, stage = sys.argv[1], int(sys.argv[2]), int(sys.argv[3] or 0), sys.argv[4], sys.argv[5]
-log = open(simlog, encoding="utf-8", errors="replace").read()
-done = ("stage %s already complete" % stage) in log
-txs, stale = [], False
-if os.path.exists(path):
-    d = json.load(open(path, encoding="utf-8"))
-    if int(d.get("timestamp", 0)) >= start_ms:
-        txs = d.get("transactions", [])
-    else:
-        stale = True
-def short(v, n=44):
-    v = str(v)
-    return v if len(v) <= n else v[: n - 12] + "…(" + str(len(v)) + " chars)"
-print()
-print("PENDING TRANSACTIONS, stage %s" % stage)
-total = 0
-for i, t in enumerate(txs, 1):
-    tx = t["transaction"]
-    kind = t.get("transactionType") or "?"
-    target = t.get("contractAddress") if kind.startswith("CREATE") else tx.get("to")
-    name = t.get("contractName") or ""
-    func = t.get("function") or ("constructor" if kind.startswith("CREATE") else (tx.get("input") or "0x")[:10])
-    gas = int(tx.get("gas", "0x0"), 16)
-    total += gas
-    print("%2d) %-7s %s %s" % (i, kind, target, ("(" + name + ")") if name else ""))
-    print("    function: %s | gas limit: %s | value: %s wei" % (func, "{:,}".format(gas), int(tx.get("value", "0x0"), 16)))
-    for a in (t.get("arguments") or []):
-        print("      arg: %s" % short(a))
-if not txs:
-    print("     (none)")
-print()
-sim = re.search(r"gas\(simulation\).* total=(\d+)", log)
-print("total gas LIMIT (forge estimate with its headroom): {:,}".format(total))
-if sim and int(sim.group(1)) > 0:
-    print("gas the script measured in simulation (expected use): {:,}".format(int(sim.group(1))))
-if gas_price:
-    print("gas price now: %.3f gwei | max cost at the limit: %.6f ETH" % (gas_price / 1e9, total * gas_price / 1e18))
-if not txs and not done:
-    print("STOPTABLE: no transaction list from forge" + (" (stale dry-run record)" if stale else ""))
-    sys.exit(3)
-if not txs:
-    print("stage %s is already complete on-chain: nothing to sign" % stage)
-    sys.exit(4)
-PY
-TABLE_RC=$?
+LS_NODE_GAS_RPC="$RPC" python3 -I -B scripts/node_gas.py \
+  --record "broadcast/DeploySepolia.s.sol/${CHAIN}/dry-run/run-latest.json" --start-ms "$START_MS" --stage "$STAGE" \
+  --sim-log "$SIM_LOG" --gas-price "$GAS_PRICE" --price-cap-gwei "${GAS_PRICE_CAP_GWEI:-5}" \
+  --budget-eth "${LS_GAS_BUDGET_ETH:-0.03}" --out "$NODE_GAS_JSON" | short64
+TABLE_RC=${PIPESTATUS[0]}
 set -e
 note "stage $STAGE pending table rc=$TABLE_RC"
-[ "$TABLE_RC" != 3 ] || die "could not build the table of pending transactions: refusing to sign blind (nothing was sent)" 11
-[ "$TABLE_RC" = 0 ] || [ "$TABLE_RC" = 4 ] || die "the table step failed (rc=$TABLE_RC); nothing was sent" 11
+case "$TABLE_RC" in
+  0|4) ;;
+  3)  die "could not build the table of pending transactions: refusing to sign blind (nothing was sent)" 11 ;;
+  14) die "the node could not be asked for the gas of this stage: refusing to sign with a local-simulation number (nothing was sent)" 14 ;;
+  15) die "a transaction of this stage REVERTS on the node (see the table): nothing was sent" 15 ;;
+  16) die "a transaction of this stage needs more gas than the per-transaction cap 16,777,216: nothing was sent" 16 ;;
+  17) die "the worst-case cost is above the budget (LS_GAS_BUDGET_ETH, default 0.03 ETH) or the gas price is unknown: nothing was sent" 17 ;;
+  *)  die "the table step failed (rc=$TABLE_RC); nothing was sent" 11 ;;
+esac
 
 # manifest of this stage from the simulation (state as of now); the broadcast manifest replaces it when something is sent
 extract_manifest() { sed -n 's/^ *LS_MANIFEST_JSON //p' "$1" | tail -n 1; }
@@ -264,8 +248,10 @@ else
   else
     SIGN=(--account "$ACCOUNT" --sender "$SENDER")
   fi
+  # --skip-simulation: forge does NOT use its local-simulation gas; it asks the node (eth_estimateGas) for each transaction
+  # right before sending it, after the previous one is confirmed (--slow), and applies x1.30, as the table above says.
   set +e
-  forge script "$DEPLOY" --rpc-url "$RPC" --broadcast --slow "${SIGN[@]}" 2>&1 | nourl | tee "$RUN_LOG" | grep --line-buffered -v 'LS_MANIFEST_JSON' | short64
+  forge script "$DEPLOY" --rpc-url "$RPC" --broadcast --slow --skip-simulation --gas-estimate-multiplier 130 "${SIGN[@]}" 2>&1 | nourl | tee "$RUN_LOG" | grep --line-buffered -v 'LS_MANIFEST_JSON' | short64
   RUN_RC=${PIPESTATUS[0]}
   set -e
   note "stage $STAGE broadcast exit=$RUN_RC"
@@ -274,9 +260,13 @@ else
   fi
   write_manifest "$RUN_LOG"
   note "stage $STAGE manifest saved: $OUT_REAL/manifest-$STAGE.json"
-  python3 -I -B - "broadcast/DeploySepolia.s.sol/${CHAIN}/run-latest.json" "$START_MS" <<'PY' | tee "$OUT_REAL/stage-$STAGE-receipts.txt" || true
+  python3 -I -B - "broadcast/DeploySepolia.s.sol/${CHAIN}/run-latest.json" "$START_MS" "$NODE_GAS_JSON" <<'PY' | tee "$OUT_REAL/stage-$STAGE-receipts.txt" || true
 import json, os, sys
-path, start_ms = sys.argv[1], int(sys.argv[2])
+path, start_ms, njson = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+try:
+    pred = [t.get("node_gas_used") for t in json.load(open(njson, encoding="utf-8"))["txs"]]
+except Exception:
+    pred = []
 if os.path.exists(path):
     d = json.load(open(path, encoding="utf-8"))
     if int(d.get("timestamp", 0)) >= start_ms:
@@ -284,7 +274,9 @@ if os.path.exists(path):
         for i, (t, r) in enumerate(zip(d["transactions"], d["receipts"]), 1):
             g = int(r["gasUsed"], 16)
             total += g
-            print("tx %2d %-26s gasUsed=%-9d status=%s" % (i, str(t.get("function") or t.get("contractName") or t.get("transactionType"))[:26], g, "ok" if r["status"] in ("0x1", 1) else r["status"]))
+            nd = pred[i - 1] if i - 1 < len(pred) and pred[i - 1] else None
+            print("tx %2d %-26s gasUsed=%-9d status=%s%s" % (i, str(t.get("function") or t.get("contractName") or t.get("transactionType"))[:26], g, "ok" if r["status"] in ("0x1", 1) else r["status"],
+                  ("  (node predicted %d)" % nd) if nd else ""))
         print("total gasUsed=%d in %d transactions" % (total, len(d["receipts"])))
 PY
 fi

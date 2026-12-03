@@ -9,6 +9,7 @@
 # Order of work and the DELIBERATE BREAKS (each one must STOP without sending anything):
 #   O1-O5  offline argument/mode checks (no node needed beyond the fork already running)
 #   X0     gas cap 0 gwei                        -> simulation STOPs (GasPriceAboveCap)
+#   X6     worst-case cost above LS_GAS_BUDGET_ETH -> STOP 17 BEFORE the confirmation, nothing mined (gas comes from the node)
 #   X1     stage B before stage A                -> STOP (no manifest; and, at script level, ManifestMissing)
 #   A      stage A, then H3 --stage A
 #   X5a    stage A again                         -> intentional read-only no-op
@@ -130,6 +131,17 @@ expect_grep "X0 reason" 'GasPriceAboveCap' "$OUT/x0-gascap.log"
 expect "X0 blocks mined" 0 "$(( $(blk) - B0 ))"
 [ ! -e "$D/manifest-A.json" ] || { note "  FAIL X0 wrote a manifest"; FAILS=$((FAILS + 1)); }
 
+# ---------------------------------------------------------------------------------------------- X6
+note "== X6: worst-case cost above the budget (LS_GAS_BUDGET_ETH tiny): STOP before the confirmation, nothing mined"
+B0=$(blk)
+LS_GAS_BUDGET_ETH=0.000000001 run_stage x6-budget A "APPROVE-A-11155111"
+expect "X6 exit (17 = budget exceeded)" 17 "$RC"
+expect_grep "X6 reason" 'above the budget' "$OUT/x6-budget.log"
+expect_grep "X6 limits come from the node" 'source: node' "$OUT/x6-budget.log"
+expect "X6 blocks mined" 0 "$(( $(blk) - B0 ))"
+if grep -q 'Nothing has been sent yet. To sign' "$OUT/x6-budget.log"; then note "  FAIL X6 reached the confirmation prompt"; FAILS=$((FAILS + 1)); else note "  OK   X6 stopped before the confirmation prompt"; fi
+[ ! -e "$D/manifest-A.json" ] || { note "  FAIL X6 wrote a manifest"; FAILS=$((FAILS + 1)); }
+
 # ---------------------------------------------------------------------------------------------- X1
 note "== X1: stage B before stage A (no manifest-A.json)"
 B0=$(blk)
@@ -158,6 +170,8 @@ note "== A: stage A"
 run_stage stage-a A "APPROVE-A-11155111"
 expect "A wrapper exit" 0 "$RC"
 expect_grep "A pending table" 'PENDING TRANSACTIONS, stage A' "$OUT/stage-a.log"
+expect_grep "A limits come from the node" 'gas: source: node \(eth_simulateV1' "$OUT/stage-a.log"
+expect_grep "A receipts show the node prediction" 'node predicted' "$OUT/stage-a.log"
 expect_grep "A broadcast" 'ONCHAIN EXECUTION COMPLETE|gasUsed=' "$OUT/stage-a.log"
 grep -E '^ *[0-9]+\) |^ +function: |total gas LIMIT|total gasUsed' "$OUT/stage-a.log" | tee -a "$OUT/status.txt" || true
 [ -f "$D/manifest-A.json" ] || { note "  FAIL A no manifest-A.json"; FAILS=$((FAILS + 1)); }
