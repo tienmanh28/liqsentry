@@ -1,0 +1,245 @@
+{
+  "schema": "liqsentry-p7-repin-vectors/1",
+  "generator": "scripts/gen_repin_vectors.py (exact Fractions, python3 -I)",
+  "vectors": [
+    {
+      "label": "price 2500.00 | WETH=currency0",
+      "price18": "2500000000000000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": true,
+      "sqrtPriceX96": "3961408125713216879677197",
+      "tickApprox": -198080,
+      "exact": false
+    },
+    {
+      "label": "price 2500.00 | WETH=currency1",
+      "price18": "2500000000000000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": false,
+      "sqrtPriceX96": "1584563250285286751870879006720000",
+      "tickApprox": 198079,
+      "exact": true
+    },
+    {
+      "label": "price 2345.67890123 (8-decimals shape) | WETH=currency0",
+      "price18": "2345678901230000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": true,
+      "sqrtPriceX96": "3837194952249723204476470",
+      "tickApprox": -198717,
+      "exact": false
+    },
+    {
+      "label": "price 2345.67890123 (8-decimals shape) | WETH=currency1",
+      "price18": "2345678901230000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": false,
+      "sqrtPriceX96": "1635856872923919489057112275264750",
+      "tickApprox": 198716,
+      "exact": false
+    },
+    {
+      "label": "price 1.00 | WETH=currency0",
+      "price18": "1000000000000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": true,
+      "sqrtPriceX96": "79228162514264337593543",
+      "tickApprox": -276325,
+      "exact": false
+    },
+    {
+      "label": "price 1.00 | WETH=currency1",
+      "price18": "1000000000000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": false,
+      "sqrtPriceX96": "79228162514264337593543950336000000",
+      "tickApprox": 276324,
+      "exact": true
+    },
+    {
+      "label": "price 0.01 | WETH=currency0",
+      "price18": "10000000000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": true,
+      "sqrtPriceX96": "7922816251426433759354",
+      "tickApprox": -322379,
+      "exact": false
+    },
+    {
+      "label": "price 0.01 | WETH=currency1",
+      "price18": "10000000000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": false,
+      "sqrtPriceX96": "792281625142643375935439503360000000",
+      "tickApprox": 322378,
+      "exact": true
+    },
+    {
+      "label": "price 1e6 (1 000 000) | WETH=currency0",
+      "price18": "1000000000000000000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": true,
+      "sqrtPriceX96": "79228162514264337593543950",
+      "tickApprox": -138163,
+      "exact": false
+    },
+    {
+      "label": "price 1e6 (1 000 000) | WETH=currency1",
+      "price18": "1000000000000000000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": false,
+      "sqrtPriceX96": "79228162514264337593543950336000",
+      "tickApprox": 138162,
+      "exact": true
+    },
+    {
+      "label": "price 123456789.12345678 | WETH=currency0",
+      "price18": "123456789123456780000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": true,
+      "sqrtPriceX96": "880312913259891950140541515",
+      "tickApprox": -90001,
+      "exact": false
+    },
+    {
+      "label": "price 123456789.12345678 | WETH=currency1",
+      "price18": "123456789123456780000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": false,
+      "sqrtPriceX96": "7130534655162456087658122308433",
+      "tickApprox": 90000,
+      "exact": false
+    },
+    {
+      "label": "price 1e-8 (the 8-decimals feed minimum, 1 unit) | WETH=currency0",
+      "price18": "10000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": true,
+      "sqrtPriceX96": "7922816251426433759",
+      "tickApprox": -460541,
+      "exact": false
+    },
+    {
+      "label": "price 3100.5 under 18/18 decimals | WETH=currency0",
+      "price18": "3100500000000000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 18,
+      "wethIsCurrency0": true,
+      "sqrtPriceX96": "4411593128402301302627178583337",
+      "tickApprox": 80397,
+      "exact": false
+    },
+    {
+      "label": "price 3100.5 under 18/18 decimals | WETH=currency1",
+      "price18": "3100500000000000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 18,
+      "wethIsCurrency0": false,
+      "sqrtPriceX96": "1422865063184099758950871983",
+      "tickApprox": -80398,
+      "exact": false
+    },
+    {
+      "label": "price 2500 under 18/8 decimals | WETH=currency0",
+      "price18": "2500000000000000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 8,
+      "wethIsCurrency0": true,
+      "sqrtPriceX96": "39614081257132168796771975",
+      "tickApprox": -152026,
+      "exact": false
+    },
+    {
+      "label": "price 2500 under 18/8 decimals | WETH=currency1",
+      "price18": "2500000000000000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 8,
+      "wethIsCurrency0": false,
+      "sqrtPriceX96": "158456325028528675187087900672000",
+      "tickApprox": 152025,
+      "exact": true
+    },
+    {
+      "label": "price 2500 under 8/6 decimals | WETH=currency0",
+      "price18": "2500000000000000000000",
+      "wethDecimals": 8,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": true,
+      "sqrtPriceX96": "396140812571321687967719751680",
+      "tickApprox": 32190,
+      "exact": true
+    },
+    {
+      "label": "price 2500 under 8/6 decimals | WETH=currency1",
+      "price18": "2500000000000000000000",
+      "wethDecimals": 8,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": false,
+      "sqrtPriceX96": "15845632502852867518708790067",
+      "tickApprox": -32191,
+      "exact": false
+    },
+    {
+      "label": "price 1 wei (O18 = 1, domain floor) | WETH=currency0",
+      "price18": "1",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": true,
+      "sqrtPriceX96": "79228162514264",
+      "tickApprox": -690811,
+      "exact": false
+    },
+    {
+      "label": "price near 2^192-1 (domain cap, saturation edge) | WETH=currency1",
+      "price18": "6277101735386680763835789423207666416102355444464034512895",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": false,
+      "sqrtPriceX96": "1000000000000000",
+      "tickApprox": -640100,
+      "exact": false
+    }
+  ],
+  "mustThrow": [
+    {
+      "label": "price 1e-8 (the 8-decimals feed minimum, 1 unit) | WETH=currency1",
+      "price18": "10000000000",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": false,
+      "sqrtPriceX96": "792281625142643375935439503360000000000",
+      "exact": true
+    },
+    {
+      "label": "price 1 wei (O18 = 1, domain floor) | WETH=currency1",
+      "price18": "1",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": false,
+      "sqrtPriceX96": "79228162514264337593543950336000000000000000",
+      "exact": true
+    },
+    {
+      "label": "price near 2^192-1 (domain cap, saturation edge) | WETH=currency0",
+      "price18": "6277101735386680763835789423207666416102355444464034512895",
+      "wethDecimals": 18,
+      "quoteDecimals": 6,
+      "wethIsCurrency0": true,
+      "sqrtPriceX96": "6277101735386680763835789423207666416102355",
+      "exact": false
+    }
+  ]
+}
