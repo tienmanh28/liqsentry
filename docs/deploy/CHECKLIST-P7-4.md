@@ -377,14 +377,55 @@ Giới hạn: verify trên Etherscan là nguồn công khai khớp bytecode; nó
 - Thư mục hiện có là `docs/evidence/p7/` (chữ thường), Spec ghi `docs/evidence/P<N>/`: Owner chọn một tên và giữ nhất quán.
 
 ### 7.2 Thu gì, ở đâu
-Mọi thứ dưới đây nằm ở `~/liqsentry-clean-checks/p7/p7-4/` (ngoài repo): `sources-only.txt` (2.1), `simulate-A.log` (2.3), `deploy/` (3.1 và 3.2: `manifest-A/B/C.json`, `stage-*-simulation.log`, `stage-*-broadcast.log`, `stage-*-receipts.txt`, `stage-status.txt`), `h3-stage-A.txt` và `h3-stage-B.txt` (3.1), `receipts-gas.txt` (4.1), `h3-full.txt` (4.3), `check-swaps.log` (4.4), `verify-*.txt` (6.2), và các log `repin-*.log` (mục 8).
+Mọi thứ dưới đây nằm ở `~/liqsentry-clean-checks/p7/p7-4/` (ngoài repo): `sources-only.txt` (2.1), `simulate-A.log` (2.3), `deploy/` (3.1 và 3.2: `manifest-A/B/C.json`, `stage-*-simulation.log`, `stage-*-broadcast.log`, `stage-*-receipts.txt`, `stage-status.txt`), `h3-stage-A.txt` và `h3-stage-B.txt` (3.1), `receipts-gas.txt` (4.1), `h3-full.txt` (4.3), `check-swaps.log` (4.4), `guard-real-readonly.txt` (7.4), `verify-*.txt` (6.2), và các log `repin-*.log` (mục 8).
 Chỉ sau khi Owner duyệt mới đưa **bản tóm tắt đã làm sạch** vào `docs/evidence/…` (không hash giao dịch đầy đủ, không URL RPC).
 
 ### 7.3 Ba loại bằng chứng Owner yêu cầu và công cụ hiện có
 1. **Swap thành công.** Có: swap **mô phỏng** qua router thật (4.4). Chưa có: script gửi swap thật có `--broadcast` trên Sepolia; không tự gõ `cast send` tay vào UniversalRouter. (Nếu re-pin phải kéo giá ở mục 8, giao dịch kéo là một swap thật theo chiều cải thiện, có cổng duyệt riêng.)
 2. **Swap bị guard chặn (mô phỏng/eth_call, không gửi giao dịch).** Có, trên **fork** của Sepolia (không phải pool thật): `script/sepolia/fork_check.sh` cho `StaleOraclePrice` (oracle cũ hơn 7200 giây, cả hai chiều) và `OracleDecimalsMismatch`; script H3 chạy lại trên fork cho thấy giá pool lệch bị kiểm P03 bắt  **[đã thử trên fork]**.
-   Chưa có: một eth_call chặn swap xấu đi trên **pool thật** (cần giá pool lệch quá M so với oracle). Chưa có công cụ; đề xuất ở mục 10, quyết định 2.
+   Trên **pool thật**: có chế độ chỉ-đọc `real-readonly` (mục 7.4): `eth_call` tại một block, không khóa, không giao dịch, thử chiều nào cũng được  **[đã thử trên fork; trên Sepolia thật chưa, vì chưa có deploy]**. Đây là bằng chứng `eth_call` (Master Spec P0-D06, dòng 1985), **không** phải giao dịch đã xác nhận; Owner còn phải chọn có chấp nhận loại bằng chứng này hay không (mục 10, quyết định 2).
 3. **Vòng đời LP.** Có: nạp thanh khoản ban đầu là T11 (H3 kiểm chủ NFT, `PoolKey` NFT và thanh khoản vị thế). Vòng đời đầy đủ (tăng, giảm, thu phí, đốt NFT) đã có trên **Anvil local** (`script/local/p302_run.sh`, Master Spec P3-02), chưa có đường Sepolia; `README.md` ghi Sepolia "Not started". Quyết định 3 ở mục 10.
+
+### 7.4 Bằng chứng: swap bị guard chặn trên pool thật  **[đã thử trên Anvil fork (cả hai thứ tự token v1/v2, `script/sepolia/evidence_guard_fork.sh`); trên Sepolia thật chưa, vì chưa có deploy]**
+Chỉ đọc, **không cần khóa, keystore hay mật khẩu**. Cần biến `LIQSENTRY_SEPOLIA_RPC_URL` (mục 1.6) và `manifest-C.json`. Chạy **sau khi deploy xong và 4.3 PASS**. Người gọi mặc định là ví deployer ghi trong manifest (ví giữ token giả); đổi bằng `--caller <địa chỉ>`.
+```bash
+node scripts/evidence_blocked_swap.ts real-readonly --manifest "$MANIFEST" 2>&1 | nourl | tee "$P74/guard-real-readonly.txt"
+echo "exit=${PIPESTATUS[0]}"
+```
+Không có cờ `--execute`/`--unlocked`/`--push`/`--expect`: chế độ này từ chối chúng (exit 2). RPC không đặt thì `NOT RUN` (exit 3).
+
+**Chế độ này làm gì (không có thay đổi trạng thái nào):**
+- Đọc ở **một block cố định** (số block ở hàng `R01`): giá pool, giá oracle, độ lệch bps, số dư token giả của người gọi. Chỉ dùng 5 method RPC (`eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`, `eth_call`, `eth_getCode`); mọi method khác và mọi `eth_call` kèm state override bị từ chối trong mã. Hàng `R90` liệt kê method đã dùng. Không có `anvil_*`, không có giao dịch, không có khóa.
+- Hook chỉ nhìn giá **trước** swap (`src/tradeguard/LiqSentryHook.sol:35-47`), nên khi pool đang đúng giá thì **một** swap, lớn cỡ nào cũng không bị chặn. Vì vậy công cụ mô phỏng **một lệnh router có hai swap cùng chiều** (swap "đẩy giá" rồi một swap "thăm dò" cỡ 10 USD) và tìm, bằng chia đôi liên tiếp trên `eth_call`, lượng đẩy nhỏ nhất làm hook từ chối swap thăm dò. Hook xét từng swap một; đây là cơ chế R2-L1 mà Owner đã chấp nhận là giới hạn đã biết (Master Spec dòng 222, ghi vào TH-049 dòng 2909). Cả hai chiều đều được thử.
+- Lượng đẩy tối đa bị giới hạn bởi **số dư token giả thật** của người gọi (không đoán, không ghi đè số dư).
+
+**Cách đọc kết quả:**
+
+| Hàng | Nghĩa |
+|---|---|
+| `R12` / `R22` **PASS** | Với chiều đó (`R12` = WETH vào, `R22` = USDC vào), sau khi đẩy lượng ghi ở dòng, hook từ chối swap thăm dò bằng `WorseningSwapBlocked` (selector `0xdbbb4541`, bọc trong `WrappedError` có đích là hook của pool) với số giá của chính hook và độ lệch bps lớn hơn M (200). |
+| `R13` / `R23` **PASS** | Ngay dưới lượng đó, cùng lệnh **không** bị chặn: tức là có ngưỡng thật, không phải lệnh luôn bị từ chối. |
+| `R14` / `R24` INFO | Cùng lượng nhưng chỉ **một** swap thì không bị chặn (đúng thiết kế, hook quyết định theo giá trước swap). |
+| `R11` / `R21` **PASS** "bị chặn tự nhiên" | Pool đã lệch quá M so với oracle (Sepolia không có người arbitrage): một swap nhỏ theo chiều xấu đi bị chặn ngay, công cụ **không tìm thêm**; chiều còn lại là hàng đối chứng (không bị chặn). Bằng chứng trực tiếp nhất, không cần mint. |
+| `R12` / `R22` **NOT RUN** "KHÔNG ĐỦ SỐ DƯ" | Số dư không đủ để vượt M. Exit 3. Dòng ghi lượng cần mint (đơn vị nhỏ nhất), địa chỉ token và selector. Xem dưới. |
+| bất kỳ hàng **FAIL** | Exit 1: hook không chặn dù đẩy tới trần `--ceiling-usd` (mặc định 1 tỷ USD), hoặc hook từ chối vì lý do khác, hoặc revert không giải mã được. **DỪNG**, lưu log, không sửa tay. |
+
+Exit: 0 mọi hàng đạt | 1 có FAIL | 2 cờ sai | 3 NOT RUN (thiếu RPC hoặc KHÔNG ĐỦ SỐ DƯ) | 4 sai chain id hoặc manifest hỏng.
+
+**Khi gặp "KHÔNG ĐỦ SỐ DƯ" (một bước ký thêm, riêng, ngoài ba chặng deploy):**
+1. Đọc từ dòng đó: token nào, bao nhiêu đơn vị nhỏ nhất (`units`) cần mint.
+2. **Owner duyệt trước**, rồi ký **một giao dịch riêng cho mỗi token** bằng hàm mint thật của hợp đồng token giả, `mint(address,uint256)` (selector `0x40c10f19`, mint công khai, token giả, chỉ tốn gas Sepolia). Số `UNITS` lấy đúng từ dòng của công cụ:
+```bash
+# [KÝ] mật khẩu keystore gõ tay; ví nhận là ví deployer (người gọi của công cụ)
+cast send "$(mf contracts.mockWeth)" "mint(address,uint256)" "$OWNER_ADDR" <UNITS> --account "$KEYSTORE" --rpc-url "$LIQSENTRY_SEPOLIA_RPC_URL" 2>&1 | nourl | tee "$P74/guard-mint-weth.log"
+# chiều USDC: thay mockWeth bằng mockUsdc và UNITS bằng số ở hàng R22; file log guard-mint-usdc.log
+```
+   Đầu ra của `cast send` chứa hash giao dịch: chỉ lưu ở `$P74/` (ngoài repo), không đưa vào file tracked (quy tắc 7.1).
+3. Chạy lại lệnh `real-readonly` ở trên. Chỉ cần mint cho chiều nào Owner muốn chứng minh; ghi rõ chiều nào đã làm.
+
+**Quyết định P0-D06 (Master Spec dòng 1985):** bằng chứng này là `eth_call` kèm ngữ cảnh block (số block ở `R01`), cho phép thay cho giao dịch revert thật để khỏi tốn gas chỉ vì cần một hash; **tuyệt đối không gọi nó là giao dịch đã xác nhận**, và hàng `R03` của công cụ in sẵn câu đó. Nếu Owner chọn `eth_call`, Owner phải sửa tiêu chí P7 baseline; Master Spec dòng 917 và 2700 vẫn ghi lựa chọn là OPEN. Công cụ **không** gửi giao dịch revert thật; muốn có hash thì cần một cổng ký riêng và tốn gas.
+
+**Giới hạn nói thẳng:** (a) đây là mô phỏng tại một block, oracle Sepolia nhích theo thời gian nên lượng chặn thay đổi giữa các lần chạy; (b) hai swap trong một lệnh dựa vào R2-L1: nó chứng minh hook chặn khi giá trước swap đã lệch quá M, không phải một swap đơn bị chặn trên pool đang đúng giá (với hook này điều đó không xảy ra); (c) chưa chạy trên Sepolia thật; (d) trên pool thật, lượng đẩy khoảng 400 nghìn USD mỗi chiều tính theo số liệu fork, nên cần mint số lớn token giả.
 
 ---
 
@@ -431,7 +472,7 @@ Công cụ chỉ kéo về giá **lấy từ oracle** (không có tham số giá
 
 **Quyết định chờ Owner:**
 1. ~~Ký theo lô hay chia chặng?~~ **Đã giải quyết ở P7-3b phần C:** ba chặng A/B/C (mục 3), mỗi chặng có bảng giao dịch chờ ký và chuỗi xác nhận. Còn mở: Owner có muốn cổng chi tiết hơn (từng giao dịch trong chặng) hay không; hiện chưa có và nói thẳng ở 3.0.
-2. **Bằng chứng "swap bị chặn" trên pool thật:** cần một script chỉ-đọc (`forge script` không `--broadcast`, giống `CheckSepoliaDeployment`) mô phỏng swap theo chiều xấu đi khi giá pool lệch quá M. Chưa có.
+2. **Bằng chứng "swap bị chặn" trên pool thật:** công cụ chỉ-đọc đã có ở P7-3b phần D (mục 7.4, chế độ `real-readonly`; chạy trên fork, chưa trên Sepolia thật). Còn mở cho Owner: (a) chấp nhận bằng chứng `eth_call` kèm block (P0-D06) hay đòi giao dịch revert thật (chọn `eth_call` thì phải sửa tiêu chí P7 baseline); (b) duyệt thêm một giao dịch mint token giả cho ví deployer khi công cụ báo "KHÔNG ĐỦ SỐ DƯ".
 3. **Vòng đời LP và swap thật trên Sepolia:** chưa có đường chạy; web chưa nối Sepolia.
 4. **Nơi lưu bằng chứng trong repo:** `docs/evidence/p7/` hay `docs/evidence/P7/`, và có tạo `SEPOLIA-RECEIPTS.md` (kèm liên kết giao dịch) hay không.
 5. Các việc còn mở từ trước: D4 (LICENSE) và D5 (ví deployer riêng của Owner; checklist này giả định ví ở 1.3 chính là D5).
