@@ -78,3 +78,13 @@ export const kindKey = (kind: string): StringKey | null => (Object.hasOwn(KIND_K
 const OWNER = /^0x[0-9a-fA-F]{40}$/;
 export const isOwnerInput = (s: string): boolean => OWNER.test(s.trim());
 export const ownerQuery = (s: string): string | null => (isOwnerInput(s) ? s.trim() : null);
+
+/**
+ * Hosted build only (P7-5): the free API server sleeps after 15 minutes without traffic and needs about a minute to wake; the worker then reads the blocks it
+ * missed. These are the states a user meets because of that. The hint only ADDS an explanation; the state, its warning and the hidden-data rule are untouched,
+ * and it is the same in Easy and Expert.
+ */
+const COLD_SYNC: ReadonlySet<SyncKind> = new Set<SyncKind>(['catching_up', 'stale', 'not_started', 'unknown']);
+const COLD_FAIL: ReadonlySet<FailureKind> = new Set<FailureKind>(['offline', 'not_ready', 'server_error']);
+export const syncKindNeedsColdStartHint = (hosted: boolean, kind: SyncKind): boolean => hosted && COLD_SYNC.has(kind);
+export const failureKindNeedsColdStartHint = (hosted: boolean, kind: FailureKind): boolean => hosted && COLD_FAIL.has(kind);

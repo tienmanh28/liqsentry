@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPublicClient, createWalletClient, custom, defineChain, http, type Hex, type PublicClient } from 'viem';
 import type { TransactionPlan } from '../../../packages/sdk/src/index.ts';
 import { checkDeployment, parseRuntimeConfig, type DeploymentCheck, type RuntimeConfig } from './config/runtime.ts';
+import { NETWORK } from './config/currentNetwork.ts';
 import { executeOperation, type ActivityEntry, type ExecutorDeps } from './app/executor.ts';
 import { canStart, idle, type TxSnapshot } from './app/txMachine.ts';
 import { CONNECT_TIMEOUT_MS, injectedProvider, walletView, type WalletErrorCode, type WalletView } from './wallet/eip1193.ts';
@@ -74,9 +75,9 @@ export function App() {
   const inFlight = useRef(false);
 
   useEffect(() => {
-    fetch('/deployment.local.json', { cache: 'no-store' })
+    fetch(NETWORK.runtimeFile, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((j: unknown) => setCfg(parseRuntimeConfig(j)))
+      .then((j: unknown) => setCfg(parseRuntimeConfig(j, NETWORK.chainId)))
       .catch((e: unknown) => setCfgError(e instanceof Error ? e.message : String(e)));
   }, []);
 
@@ -84,7 +85,7 @@ export function App() {
     () =>
       cfg === undefined
         ? undefined
-        : defineChain({ id: cfg.chainId, name: 'Anvil (local)', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [cfg.rpcUrl] } } }),
+        : defineChain({ id: cfg.chainId, name: NETWORK.chainName, nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [cfg.rpcUrl] } } }),
     [cfg],
   );
   const client = useMemo(() => (chain === undefined || cfg === undefined ? undefined : (createPublicClient({ chain, transport: http(cfg.rpcUrl) }) as PublicClient)), [chain, cfg]);
@@ -134,7 +135,7 @@ export function App() {
     return (
       <div className="shell-msg" data-testid="config-error">
         <h1>LiqSentry</h1>
-        <p>{t('config.error', { error: cfgError })}</p>
+        <p>{t(NETWORK.name === 'sepolia' ? 'config.error.sepolia' : 'config.error', { error: cfgError })}</p>
       </div>
     );
   }
@@ -160,7 +161,7 @@ export function App() {
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark" aria-hidden>◆</span> LiqSentry
-          <div className="brand-sub">{t('brand.sub')}</div>
+          <div className="brand-sub">{t(NETWORK.name === 'sepolia' ? 'brand.sub.sepolia' : 'brand.sub')}</div>
         </div>
         <nav aria-label={t('nav.label')}>
           {(
@@ -181,7 +182,7 @@ export function App() {
       <main className="main">
         <PrefsBar />
         <div className="disclaimer" data-testid="disclaimer">
-          {t('disclaimer')} · <Term k="anvil" />
+          {t(NETWORK.name === 'sepolia' ? 'disclaimer.sepolia' : 'disclaimer')} · {NETWORK.name === 'sepolia' ? <Term k="sepolia" /> : <Term k="anvil" />}
         </div>
         <header className="topbar">
           <div className="net" data-testid="deployment-status" data-ok={check?.ok === true}>
@@ -192,7 +193,7 @@ export function App() {
               <span className="wallet-msg">
                 <strong>{t('wallet.notConnected')}</strong>
                 <span className="muted">
-                  {t('wallet.none')}. {t('wallet.none.help')}
+                  {t('wallet.none')}. {t('wallet.none.help', { chain: NETWORK.chainId })}
                 </span>
               </span>
             )}

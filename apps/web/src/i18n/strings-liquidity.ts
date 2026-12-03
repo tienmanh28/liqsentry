@@ -14,7 +14,7 @@ export const LIQUIDITY_STRINGS = {
     vi: 'Quyền sở hữu lấy từ sự kiện ERC-721 trong các block {from}–{to}, mỗi NFT được xác nhận lại bằng ownerOf tại block {block}.',
     en: 'Ownership from ERC-721 events in blocks {from}–{to}, each confirmed with ownerOf at block {block}.',
   },
-  'lp.coverage.complete': { vi: 'Quét từ block deployment: đầy đủ cho chain local này.', en: 'Scan starts at the deployment block: complete for this local chain.' },
+  'lp.coverage.complete': { vi: 'Quét từ block deployment: đầy đủ cho chain này.', en: 'Scan starts at the deployment block: complete for this chain.' },
   'lp.coverage.incomplete': { vi: 'Quét CHƯA ĐẦY ĐỦ: NFT ngoài khoảng block đã quét sẽ bị thiếu.', en: 'INCOMPLETE scan: NFTs outside the scanned range would be missing.' },
   'lp.empty': { vi: 'Bạn chưa có vị thế thanh khoản nào.', en: 'You have no liquidity position yet.' },
   'lp.empty.easy': {

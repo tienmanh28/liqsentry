@@ -1,7 +1,8 @@
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
 import { Badge } from '../../components/ui.tsx';
 import type { IndexerLink } from './useIndexer.ts';
-import { syncPresentation } from './model.ts';
+import { syncKindNeedsColdStartHint, syncPresentation } from './model.ts';
+import { HOSTED } from '../../config/currentNetwork.ts';
 
 const BANNER = { ok: 'banner-ok', info: 'banner-info', warn: 'banner-warn', bad: 'banner-bad' } as const;
 
@@ -27,6 +28,11 @@ export function SyncBadge({ link }: { link: IndexerLink }) {
         <li data-testid="sync-asof">{p.asOfBlock === null ? t('idx.sync.asOfUnknown') : t('idx.sync.asOf', { n: p.asOfBlock })}</li>
         {mode === 'expert' && meta !== null && <li data-testid="sync-revision">{t('idx.sync.revision', { n: meta.datasetRevision })}</li>}
       </ul>
+      {syncKindNeedsColdStartHint(HOSTED, link.view.kind) && (
+        <p className="fine" data-testid="cold-start-hint">
+          {t('idx.coldstart')}
+        </p>
+      )}
       {p.flagOutdated && (
         <p className="sync-flag" data-testid="flag-outdated">
           {t('idx.flag.outdated')}

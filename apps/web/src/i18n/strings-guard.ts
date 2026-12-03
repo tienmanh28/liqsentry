@@ -17,7 +17,7 @@ export const GUARD_STRINGS = {
   'guard.oracle': { vi: 'Giá oracle (Oracle price)', en: 'Oracle price' },
   'guard.oracle.value': { vi: '{price} {quote}/WETH · cập nhật {age} giây trước', en: '{price} {quote}/WETH · updated {age} s ago' },
   'guard.oracle.err': { vi: 'không đọc được ({name})', en: 'unreadable ({name})' },
-  'guard.src.oracle': { vi: 'nguồn: oracle.latestPrice18 (mock trên Anvil)', en: 'source: oracle.latestPrice18 (mock on Anvil)' },
+  'guard.src.oracle': { vi: 'nguồn: oracle.latestPrice18 (oracle mock của bản thử nghiệm)', en: 'source: oracle.latestPrice18 (mock oracle of this test deployment)' },
   'guard.spot': { vi: 'Giá pool (Spot price)', en: 'Pool spot price' },
   'guard.spot.value': { vi: '{price} {quote}/WETH', en: '{price} {quote}/WETH' },
   'guard.src.spot': { vi: 'nguồn: StateView.getSlot0', en: 'source: StateView.getSlot0' },

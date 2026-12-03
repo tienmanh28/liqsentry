@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "chainId": 11155111,
+  "deployment": {
+    "poolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+    "positionManager": "0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4",
+    "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+    "universalRouter": "0x7E4f6c5e954Da5c61B3423D81E2277431Ac043f3",
+    "stateView": "0xE1Dd9c3fA50EDB962E442f60DfBc432e24537E4C"
+  },
+  "quoter": "0x68aFa8b853cAa7a2D40B0F6AEE5C4DbC147C8244",
+  "deploymentBlock": "12262775",
+  "tokens": [
+    { "address": "0x3c16EaBca07170CeeDAB410A918CBA3AF74D437e", "symbol": "MockUSDC", "decimals": 6 },
+    { "address": "0x4E397C8Bc06ad9FB4bEaA38447758f07F02AF3D8", "symbol": "mWETH", "decimals": 18 }
+  ],
+  "pools": [],
+  "hookedPools": [
+    {
+      "name": "mWETH / MockUSDC (TradeGuard)",
+      "poolKey": {
+        "currency0": "0x3c16EaBca07170CeeDAB410A918CBA3AF74D437e",
+        "currency1": "0x4E397C8Bc06ad9FB4bEaA38447758f07F02AF3D8",
+        "fee": 8388608,
+        "tickSpacing": 60,
+        "hooks": "0x6ac6CF7FAaa32FEDab2786f6EA9CbD8bC7Cd4080"
+      },
+      "hook": "0x6ac6CF7FAaa32FEDab2786f6EA9CbD8bC7Cd4080",
+      "oracle": "0x59C92F283546eBF7F43465D7AA27686E4f4fb658",
+      "maxDeviationBps": 200,
+      "maxAgeSeconds": 7200
+    }
+  ]
+}
