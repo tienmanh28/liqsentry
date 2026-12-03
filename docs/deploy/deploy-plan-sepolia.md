@@ -5,7 +5,10 @@ Nguồn sự thật vẫn là `LIQSENTRY_MASTER_SPEC.md`; nếu mâu thuẫn, Ma
 Tài liệu này chuẩn bị và chạy thử (dry-run) trên Anvil fork; **chưa deploy gì lên Sepolia thật**. Lần chạy thật là việc của Owner ở P7-4,
 từng hành động một. Trạng thái tối đa của gate: PASS_CANDIDATE; chỉ Owner cấp PASS.
 
-## 1. Thứ tự deploy (một script, một người ký)
+## 1. Thứ tự deploy (một script, một người ký, ba chặng)
+
+Từ P7-3b Phần C script chạy **từng chặng** (`LS_STAGE=A|B|C`, qua wrapper `script/sepolia/deploy_stage.sh`; không còn chế độ "làm hết một lần"): chặng A = bước 3 cho MockWETH, MockUSDC và adapter;
+chặng B = bước 3 cho hook; chặng C = bước 2, 4, 5, 6. Bước 0 chạy ở **mọi** chặng. Chi tiết, ranh giới và hành vi đã thử ở mục 10.
 
 0. Kiểm đọc-only trước mọi giao dịch: `chainid == 11155111`; feed có code, `decimals() == 8`, `description() == "ETH / USD"`; bộ deploy CREATE2 chuẩn,
    PoolManager, PositionManager, Permit2 có code; `PositionManager.poolManager()` và `.permit2()` khớp; `tx.gasprice <= GAS_PRICE_CAP_GWEI`.
@@ -36,7 +39,8 @@ Không có khóa admin đổi oracle và không có oracle dự phòng (Master S
 ## 3. Mô hình ký
 
 Script **không** đọc khóa riêng từ biến môi trường hay file; dùng `vm.startBroadcast()` không đối số. Người ký đến từ cờ dòng lệnh:
-lần chạy thật (P7-4) Owner dùng keystore qua `--account` và tự gõ mật khẩu; dry-run dùng Anvil `--unlocked --sender <địa chỉ dev công khai của Anvil>`.
+lần chạy thật (P7-4) Owner dùng keystore qua `deploy_stage.sh --account <tên> --sender <địa chỉ>` và tự gõ mật khẩu (wrapper chuyển cờ cho `forge`, không đọc khóa);
+dry-run dùng `deploy_stage.sh --local-fork <cổng>` (Anvil `--unlocked --sender <địa chỉ dev công khai của Anvil>`, chỉ `127.0.0.1`).
 Không có khóa trong bất kỳ file nào. `--broadcast` chỉ trỏ tới `127.0.0.1` trong P7-3b.
 
 ## 4. Địa chỉ đầu vào và giới hạn gas
@@ -44,7 +48,8 @@ Không có khóa trong bất kỳ file nào. `--broadcast` chỉ trỏ tới `12
 - Địa chỉ Chainlink ETH/USD, PoolManager, PositionManager, Permit2 **chỉ** nằm ở `docs/deploy/sepolia-sources.md` (kèm nguồn). Runner `script/sepolia/` trích chúng
   từ file đó lúc chạy rồi truyền vào script bằng biến môi trường `LS_*`; script không chứa địa chỉ nào ngoài bộ deploy CREATE2 chuẩn và tự kiểm mọi thứ on-chain (bước 0).
 - File thực thi: `script/sepolia/DeploySepolia.s.sol` (deploy), `script/sepolia/CheckSepoliaDeployment.s.sol` (kiểm đọc-only + swap mô phỏng, **không bao giờ** `startBroadcast`),
-  `script/sepolia/addresses_env.sh` (trích `LS_*` từ `sepolia-sources.md`, mỗi nhãn phải khớp đúng 1 dòng), `script/sepolia/dry_run.sh` (dry-run trên Anvil fork),
+  `script/sepolia/addresses_env.sh` (trích `LS_*` từ `sepolia-sources.md`, mỗi nhãn phải khớp đúng 1 dòng), `script/sepolia/deploy_stage.sh` (wrapper từng chặng: bảng giao dịch chờ ký, chuỗi xác nhận, manifest ngoài repo), `script/sepolia/dry_run.sh` (diễn tập ba chặng và các phá hoại cố ý trên Anvil fork),
+  `script/sepolia/post_deploy_check_fork.sh` (kiểm H3 trên fork, dùng chính ba chặng),
   `script/sepolia/ForkCheckMaxAge.s.sol` + `script/sepolia/fork_check.sh` (kiểm maxAge 7200 trên feed Chainlink thật, mục 8).
 - `GAS_PRICE_CAP_GWEI` (mặc định 5) là điều kiện dừng: nếu `tx.gasprice` lúc mô phỏng cao hơn thì script revert `GasPriceAboveCap` trước mọi giao dịch (đã thử: cap 0 → revert,
   0 block được đào). Giới hạn: đây là giá lúc mô phỏng (`eth_gasPrice` của node; trên fork lúc chạy thử là 1 gwei, `1000000008` wei); giá thật lúc gửi có thể khác.
@@ -95,7 +100,7 @@ Manifest thật (dry-run) nằm ở `~/liqsentry-clean-checks/p7/p7-3b/dryrun/` 
 
 ## 6. Kết quả dry-run trên Anvil fork và những điều dry-run đã phát hiện
 
-Chạy `script/sepolia/dry_run.sh` (Anvil fork của Sepolia, `--chain-id 11155111`, cổng loopback tự chọn, URL RPC không vào log; mọi `--broadcast` chỉ tới `127.0.0.1`):
+Phần A chạy `script/sepolia/dry_run.sh` ở dạng một lệnh (từ Phần C script đó diễn tập ba chặng, xem mục 10; các kết quả dưới đây là của Phần A) (Anvil fork của Sepolia, `--chain-id 11155111`, cổng loopback tự chọn, URL RPC không vào log; mọi `--broadcast` chỉ tới `127.0.0.1`):
 
 - Bước 1 (lần chạy đầu): thành công, 11 giao dịch. Giá khởi tạo pool = giá oracle chính xác đến mọi chữ số in ra (`deviation = 0`), dải tick rộng 12 000, thanh khoản `1e18`, NFT thuộc người ký,
   `hook.maxAge() == adapter.maxAge() == 7200`, `addr & 0x3FFF == 0x0080`. `CheckSepoliaDeployment` (mô phỏng) qua: hai swap nhỏ (WETH→USDC, USDC→WETH) qua UniversalRouter → PoolManager → hook → adapter → feed thật.
@@ -114,9 +119,10 @@ Phát hiện của chính dry-run (ghi để Owner biết, đã sửa trong scri
 
 ## 7. Cách chạy
 
-- Dry-run (an toàn, chỉ Anvil fork cục bộ): `script/sepolia/dry_run.sh` (cần biến `LIQSENTRY_SEPOLIA_RPC_URL`; tự chọn cổng; log vào `~/liqsentry-clean-checks/p7/p7-3b/dryrun/`).
-- Lần chạy thật là việc của Owner ở P7-4, **không chạy ở P7-3b**, từng hành động một: trước hết `forge script script/sepolia/DeploySepolia.s.sol:DeploySepolia` **không** có `--broadcast`
-  (mô phỏng trên Sepolia thật, đọc-only), xem kết quả, rồi mới gửi với keystore `--account <tên>` (Owner tự gõ mật khẩu) và `--sender <địa chỉ ví>`. Không dùng `--private-key`, không đặt khóa trong biến môi trường.
+- Dry-run (an toàn, chỉ Anvil fork cục bộ): `script/sepolia/dry_run.sh` (cần biến `LIQSENTRY_SEPOLIA_RPC_URL`; tự chọn cổng; log vào `~/liqsentry-clean-checks/p7/p7-3b/c1/` hoặc `LS_OUT_DIR`). Nó diễn tập A, B, C với kiểm sau từng chặng và 5 nhóm phá hoại cố ý (mục 10).
+- Lần chạy thật là việc của Owner ở P7-4, **không chạy ở P7-3b**, từng chặng một: `script/sepolia/deploy_stage.sh --stage A --account <tên keystore> --sender <địa chỉ ví> --out <thư mục ngoài repo>`;
+  wrapper mô phỏng (đọc-only), in bảng giao dịch chờ ký, chờ đúng một chuỗi xác nhận (`APPROVE-A-11155111`), rồi mới gọi `forge --broadcast` (Owner tự gõ mật khẩu keystore). Kiểm chặng đó bằng
+  `post_deploy_check.py --manifest <...>/manifest-A.json --stage A`, rồi chặng B, rồi C. Không dùng `--private-key`, không đặt khóa trong biến môi trường. Quy trình đầy đủ: `docs/deploy/CHECKLIST-P7-4.md` mục 3.
 
 ## 8. Kiểm maxAge 7200 trên feed Chainlink thật (p7-25, chuyển thành runner ở p7-27)
 
@@ -149,10 +155,10 @@ Quét bằng `grep` trên đúng danh sách file `git diff --name-only 1fb7b29..
 - Chuỗi 64-hex: chỉ có trong `freeze-manifest.md` (17 digest sha256 của file `src/` và của creation/runtime code, viết **không** có tiền tố `0x`). Đây là digest của mã nguồn công khai theo yêu cầu G1(b), không phải tx hash, khóa hay secret;
   được giữ như một ngoại lệ có chủ đích và nêu trong báo cáo để Owner xác nhận. Không có tx hash đầy đủ nào được ghi vào file tracked (manifest thật và receipts chỉ ở ngoài repo).
 
-## 10. Chia chặng (P7-3b Phần C) — BẢN NHÁP C0, sẽ cập nhật theo hành vi thật ở C1
+## 10. Chia chặng (P7-3b Phần C): ba chặng A/B/C, đã diễn tập trên Anvil fork
 
-Self-review, không phải review độc lập. Mục tiêu: thay "một mật khẩu, 11 giao dịch" bằng **3 chặng**; mỗi chặng là MỘT lệnh riêng, Owner chạy rồi kiểm xong mới chạy chặng sau.
-Danh sách giao dịch T1–T11 là bảng thật ở `docs/deploy/CHECKLIST-P7-4.md` mục 3.0 (11 giao dịch, không phải 10); gas là số receipt đo ở dry-run Phần A (mục 4).
+Self-review, không phải review độc lập. Chưa chạy trên Sepolia thật. Mục tiêu: thay "một mật khẩu, 11 giao dịch" bằng **3 chặng**; mỗi chặng là MỘT lệnh riêng, Owner chạy rồi kiểm xong mới chạy chặng sau.
+Danh sách giao dịch T1–T11 là bảng thật ở `docs/deploy/CHECKLIST-P7-4.md` mục 3.0 (11 giao dịch, không phải 10); gas ở bảng dưới là số receipt đo ở dry-run Phần A (mục 4); số đo lại ở Phần C nằm ngay dưới bảng.
 
 | Giao dịch | Việc | Chặng | Vì sao ranh giới ở đây |
 |---|---|---|---|
@@ -168,10 +174,32 @@ Danh sách giao dịch T1–T11 là bảng thật ở `docs/deploy/CHECKLIST-P7-
 | T10 | `Permit2.approve(token1, PositionManager, số cần, hạn 1 giờ)` | **C** | Như T8. |
 | T11 | `PositionManager.multicall([initializePool, MINT_POSITION + SETTLE_PAIR])` | **C** | Nguyên tử (TH-025): khởi tạo pool và nạp thanh khoản trong MỘT giao dịch, vốn tối đa = vốn gốc; có ai khởi tạo trước ở giá khác thì cả giao dịch revert. KHÔNG được tách đôi. Ngay trước khi gửi, chặng C đọc lại `slot0`: pool đã khởi tạo thì DỪNG và chỉ chỉ tới RUNBOOK R2-L3. |
 
-Gas dry-run theo chặng (Phần A, Anvil fork): A = 713 389 + 691 243 + 328 940 = 1 733 572; B = 1 108 401; C = 68 098 + 68 178 + 45 877 + 47 626 + 45 925 + 47 674 + 468 973 = 792 351; tổng 3 634 324.
+Gas receipt theo chặng (Anvil fork): Phần A đo A = 713 389 + 691 243 + 328 940 = 1 733 572; B = 1 108 401; C = 792 351; tổng 3 634 324.
+Phần C đo lại bằng chính ba lệnh chặng: **A = 1 733 572 (3 giao dịch), B = 1 108 401 (1), C = 792 447 (7)**, tổng 3 634 420. C chênh Phần A 96 gas, toàn bộ ở giao dịch `multicall` (469 069 so với 468 973); chưa tìm nguyên nhân, không ảnh hưởng kết luận.
+Giới hạn gas forge ước tính (có biên an toàn, in trong bảng chờ ký): A 2 450 656, B 1 621 036, C 1 113 377.
 
-Quy tắc chung của cả ba chặng (thiết kế C1, chưa chạy ở thời điểm viết bản nháp này):
+### Hành vi thật đã đo trên fork (`script/sepolia/dry_run.sh`, fork Sepolia, chain 11155111, cổng loopback)
 
-- Trạng thái chặng trước đọc từ manifest NGOÀI repo **và** kiểm lại trên chuỗi (có code, tham số getter khớp) trước khi chặng sau gửi bất kỳ giao dịch nào; thiếu hoặc lệch thì DỪNG.
-- Mỗi chặng in "bảng giao dịch sắp gửi" (đích, hàm, tham số, gas ước tính, tổng) và đòi gõ lại đúng MỘT chuỗi xác nhận (`APPROVE-<chặng>-<chainId>`) trước khi gọi bộ ký. Không có cờ bỏ qua ở chế độ thật; Ctrl+C chỉ là phanh phụ.
+Kết quả cuối: **0 sai lệch** trên toàn bộ kịch bản. Kiểm sau từng chặng bằng `post_deploy_check.py --stage`: A **22/22**, B **31/31**, C đủ bộ **38/38**; `CheckSepoliaDeployment` (mô phỏng) qua; chạy lại cả ba chặng với `LS_SALT_VERSION=v2` cho địa chỉ và `poolId` mới, 38/38.
+
+| # | Phá hoại cố ý | Hành vi thật (mã thoát, đã đếm block) |
+|---|---|---|
+| X1 | chạy chặng B khi chặng A chưa chạy | wrapper dừng **trước khi gọi forge**: "needs the manifest of stage A", mã 6, 0 block. Ở mức script (không có `LS_PREV_*`): `ManifestMissing`; không có `LS_STAGE`: `StageRequired`. |
+| X2 | sửa manifest chặng A: adapter không có mã / là hợp đồng khác / ví ký khác | mô phỏng dừng với `MissingCode` / `PrevCheckFailed` / `ManifestMismatch`, wrapper mã 10, 0 block, không ghi `manifest-B.json`. |
+| X3 | một tài khoản khác khởi tạo pool trước với `sqrtPriceX96 = 2^96` (giá thô 1:1, lệch xa oracle), rồi chạy chặng C | script dừng ở `slot0`: "STOP: pool đã khởi tạo, xử lý theo RUNBOOK R2-L3 (không tiếp tục)", mã 10, 0 block, không có `manifest-C.json`. Snapshot được hoàn lại; chặng C chạy đúng sau đó. |
+| X4 | gõ sai chuỗi xác nhận: `APPROVE-B-1`, chữ thường, để trống, chuỗi của chặng khác | "NOTHING was sent", mã 5, 0 block (cả bốn kiểu). |
+| X5 | chạy lại chặng đã xong | A và B: **cố ý không làm gì**: kiểm lại trên chuỗi, in "nothing to sign", mã 0, giữ nguyên manifest, 0 block (không cần gõ xác nhận). C: dừng ở pool đã khởi tạo (như X3), mã 10, 0 block. |
+| X0 | `GAS_PRICE_CAP_GWEI=0` | `GasPriceAboveCap`, mã 10, 0 block. |
+| O | tham số: không có tham số; chặng lạ; trộn `--local-fork` với `--account`; `--out` trong repo; chế độ thật không có terminal; `--yes`; `--force` | cả bảy bị từ chối, mã 2; `--out` trong repo bị từ chối **trước khi tạo thư mục**. Không có cờ nào bỏ qua xác nhận. |
+
+Lỗi tìm được khi diễn tập lần đầu (đã sửa trong wrapper, nêu để Owner biết): (1) wrapper tạo thư mục `--out` rồi mới kiểm có nằm trong repo; (2) forge để nguyên file dry-run cũ khi lần chạy không gửi gì, nên chặng đã xong từng hiện **bảng cũ** và đòi xác nhận.
+Nay wrapper xóa file `broadcast/.../dry-run/run-latest.json` (file sinh ra, bị git bỏ qua) trước khi mô phỏng và chỉ nhận bản ghi có `timestamp` không cũ hơn lúc bắt đầu; không dựng được bảng thì **từ chối ký mù** (mã 11).
+
+Quy tắc chung của cả ba chặng (đã cài và đã thử trên fork, trừ những điểm ghi rõ):
+
+- Trạng thái chặng trước đọc từ manifest NGOÀI repo **và** kiểm lại trên chuỗi (có code, getter khớp, `maxAge` 7200, mặt nạ hook, giá oracle đọc được), so với địa chỉ CREATE2 tính lại, phiên bản salt và ví ký; thiếu hoặc lệch thì DỪNG.
+- Mỗi chặng in "bảng giao dịch chờ ký" (đích, hàm, tham số, giới hạn gas từng giao dịch, tổng, giá gas, chi phí tối đa) và đòi gõ lại đúng MỘT chuỗi xác nhận (`APPROVE-<chặng>-<chainId>`, một lần thử) trước khi gọi bộ ký. Không có cờ bỏ qua ở chế độ thật; Ctrl+C chỉ là phanh phụ.
 - Script không đọc khóa từ biến môi trường hay file: người ký đến từ cờ `--account <tên keystore>` (Owner gõ mật khẩu); dry-run dùng `--unlocked --sender` của Anvil loopback.
+
+**Chưa thử (nói thẳng):** đường `--account` thật, gồm ô hỏi mật khẩu keystore khi đầu ra `forge` đi qua ống lọc của wrapper (kiểm cần tạo keystore, việc này bị cấm ở phần C); cờ `--sender` đi cùng `--account` trên Sepolia thật; lỗi giữa chừng thật trong một chặng (chỉ suy ra từ mã: hợp đồng đã có code bị bỏ qua);
+giá gas lúc gửi khác giá lúc mô phỏng (`GAS_PRICE_CAP_GWEI` chỉ kiểm lúc mô phỏng).
