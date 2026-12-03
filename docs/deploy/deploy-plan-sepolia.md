@@ -116,3 +116,16 @@ Phát hiện của chính dry-run (ghi để Owner biết, đã sửa trong scri
 - Dry-run (an toàn, chỉ Anvil fork cục bộ): `script/sepolia/dry_run.sh` (cần biến `LIQSENTRY_SEPOLIA_RPC_URL`; tự chọn cổng; log vào `~/liqsentry-clean-checks/p7/p7-3b/dryrun/`).
 - Lần chạy thật là việc của Owner ở P7-4, **không chạy ở P7-3b**, từng hành động một: trước hết `forge script script/sepolia/DeploySepolia.s.sol:DeploySepolia` **không** có `--broadcast`
   (mô phỏng trên Sepolia thật, đọc-only), xem kết quả, rồi mới gửi với keystore `--account <tên>` (Owner tự gõ mật khẩu) và `--sender <địa chỉ ví>`. Không dùng `--private-key`, không đặt khóa trong biến môi trường.
+
+## 8. Fork test maxAge 7200 trên feed Chainlink thật (p7-25)
+
+`test/fork/SepoliaChainlinkFork.t.sol` (self-review, không phải independent review). Chạy trên fork Sepolia chỉ-đọc; không ký, không gửi giao dịch; token là mock tự mint trong test.
+
+- Điều kiện chạy: biến `LIQSENTRY_SEPOLIA_RPC_URL` + các biến `LS_*` do `script/sepolia/addresses_env.sh` trích từ `sepolia-sources.md` (không có địa chỉ nào trong file test).
+  Lệnh: `. script/sepolia/addresses_env.sh >/dev/null && forge test --match-path test/fork/SepoliaChainlinkFork.t.sol`. Không đặt `LIQSENTRY_SEPOLIA_RPC_URL` thì `setUp` gọi `vm.skip(true)` (báo "1 skipped"), bộ test mặc định giữ nguyên 405 pass.
+- Dùng adapter thật + hook thật (đào salt cùng quy tắc với script) + PositionManager thật (init + mint atomic) + UniversalRouter thật, `maxAge` = 7200 cho cả adapter lẫn hook.
+- Bốn test: (1) `latestPrice18` bằng `answer * 1e10` tính tay từ `latestRoundData`, 18 decimals, pool khởi tạo trong 1 bp quanh giá oracle;
+  (2) warp tới `updatedAt + 7200` swap qua; `updatedAt + 7201` bị chặn bằng `StaleOraclePrice(updatedAt, now, 7200)`, cả hai chiều swap;
+  (3) hook và adapter lệch `maxAge`: giới hạn hiệu lực là `min(hook.maxAge, adapter.maxAge)` ở cả hai chiều lệch (khoảng trống đã nêu ở P73A mục 6: hook không đọc `maxAge` của adapter, nên hai giá trị phải được giữ bằng nhau ở deploy; script deploy và script kiểm đều kiểm `== 7200` cả hai);
+  (4) `vm.mockCall` đổi `decimals()` của feed thành 18 thì swap bị chặn bằng `OracleDecimalsMismatch(18, 8)`; bỏ mock thì swap lại qua.
+- Red-before-green đã làm: triển khai với 7201 thay 7200 → test (1) và (2) đỏ; mock `decimals()` trả 8 (không đổi) → test (4) đỏ. Đã khôi phục, 4/4 xanh.
