@@ -30,14 +30,25 @@ const SIZE_NOUNS = /range|block|result|response|\blogs?\b|too (large|big|wide)|m
 export const isRateLimitBody = (code: number | undefined, message: string): boolean =>
   code === 429 || code === -32007 || RATE_STRONG.test(message) || (RATE_WEAK.test(message) && !SIZE_NOUNS.test(message));
 export const isRateLimitError = (e: unknown): boolean => e instanceof RpcError && (e.kind === 'rate_limited' || (e.kind === 'rpc' && isRateLimitBody(e.code, e.message)));
+/** P7-6a: what an operator needs to tell failures apart from the outside (logged by the worker, never the url or the params). */
+export type RpcErrorInfo = { method?: string; httpStatus?: number };
 export class RpcError extends Error {
   readonly kind: RpcErrorKind;
   readonly code: number | undefined;
-  constructor(kind: RpcErrorKind, message: string, code?: number) {
+  /** the JSON-RPC method that failed */
+  readonly method: string | undefined;
+  /** the HTTP status of the last answer, when there was one */
+  readonly httpStatus: number | undefined;
+  /** the block the request was about, when the caller knows it (set once by the caller: see chain-fetch.ts) */
+  blockNumber: bigint | undefined;
+  constructor(kind: RpcErrorKind, message: string, code?: number, info: RpcErrorInfo = {}) {
     super(message);
     this.name = 'RpcError';
     this.kind = kind;
     this.code = code;
+    this.method = info.method;
+    this.httpStatus = info.httpStatus;
+    this.blockNumber = undefined;
   }
 }
 
@@ -65,8 +76,8 @@ export function parseRetryAfter(v: string | null, now = Date.now()): number | un
   const at = Date.parse(t);
   return Number.isNaN(at) || at <= now ? undefined : Math.min(at - now, MAX_RETRY_AFTER_MS);
 }
-type Transient = { transient: string };
-type Limited = { limited: string; retryAfterMs: number | undefined };
+type Transient = { transient: string; status?: number };
+type Limited = { limited: string; retryAfterMs: number | undefined; status?: number };
 
 export class RpcClient {
   readonly url: string;
@@ -90,17 +101,19 @@ export class RpcClient {
 
   async call<T>(method: string, params: unknown[]): Promise<T> {
     let [outages, limits, last] = [0, 0, 'no attempt'];
+    let lastStatus: number | undefined;
     for (;;) {
       const r = await this.once<T>(method, params);
       if ('value' in r) return r.value;
       this.checkAborted(method); // a failed try after the signal fired is the shutdown, not an outage: the waits and fetches above end at once
       if ('limited' in r) {
-        if (limits >= this.rateLimitRetries) throw new RpcError('rate_limited', `${method}: rate limited after ${limits + 1} tries (${r.limited})`);
+        if (limits >= this.rateLimitRetries) throw new RpcError('rate_limited', `${method}: rate limited after ${limits + 1} tries (${r.limited})`, undefined, { method, ...(r.status === undefined ? {} : { httpStatus: r.status }) });
         await this.sleep(Math.max(limitBackoff(limits), r.retryAfterMs ?? 0)); // both parts are already capped at MAX_RETRY_AFTER_MS
         limits++;
       } else {
         last = r.transient;
-        if (outages >= this.retries) throw new RpcError('unavailable', `${method}: RPC unavailable after ${outages + 1} tries (${last})`);
+        lastStatus = r.status;
+        if (outages >= this.retries) throw new RpcError('unavailable', `${method}: RPC unavailable after ${outages + 1} tries (${last})`, undefined, { method, ...(lastStatus === undefined ? {} : { httpStatus: lastStatus }) });
         await this.sleep(this.backoff(outages));
         outages++;
       }
@@ -108,7 +121,7 @@ export class RpcClient {
   }
 
   private checkAborted(method: string): void {
-    if (this.signal?.aborted) throw new RpcError('aborted', `${method}: stopped (shutdown)`);
+    if (this.signal?.aborted) throw new RpcError('aborted', `${method}: stopped (shutdown)`, undefined, { method });
   }
 
   private async once<T>(method: string, params: unknown[]): Promise<{ value: T } | Transient | Limited> {
@@ -119,12 +132,12 @@ export class RpcClient {
         body: JSON.stringify({ jsonrpc: '2.0', id: this.nextId++, method, params }),
         signal: this.signal === undefined ? AbortSignal.timeout(this.timeoutMs) : AbortSignal.any([AbortSignal.timeout(this.timeoutMs), this.signal]),
       });
-      if (res.status === 429) return { limited: 'HTTP 429', retryAfterMs: parseRetryAfter(res.headers.get('retry-after')) };
-      if (res.status >= 500) return { transient: `HTTP ${res.status}` };
-      if (!res.ok) throw new RpcError('rpc', `${method}: HTTP ${res.status}`);
+      if (res.status === 429) return { limited: 'HTTP 429', retryAfterMs: parseRetryAfter(res.headers.get('retry-after')), status: 429 };
+      if (res.status >= 500) return { transient: `HTTP ${res.status}`, status: res.status };
+      if (!res.ok) throw new RpcError('rpc', `${method}: HTTP ${res.status}`, undefined, { method, httpStatus: res.status });
       const body = (await res.json()) as { result?: T; error?: { code?: number; message?: string } };
-      if (body.error !== undefined && isRateLimitBody(body.error.code, body.error.message ?? '')) return { limited: `${body.error.code ?? ''} ${body.error.message ?? ''}`.trim(), retryAfterMs: undefined };
-      if (body.error !== undefined) throw new RpcError('rpc', `${method}: ${body.error.message ?? 'error'}`, body.error.code);
+      if (body.error !== undefined && isRateLimitBody(body.error.code, body.error.message ?? '')) return { limited: `${body.error.code ?? ''} ${body.error.message ?? ''}`.trim(), retryAfterMs: undefined, status: res.status };
+      if (body.error !== undefined) throw new RpcError('rpc', `${method}: ${body.error.message ?? 'error'}`, body.error.code, { method, httpStatus: res.status });
       if (!('result' in body)) return { transient: 'response without result' };
       return { value: body.result as T };
     } catch (e) {
