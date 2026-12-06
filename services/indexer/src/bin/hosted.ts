@@ -5,12 +5,15 @@
  *
  *   1. plan: read the public deployment file + environment, fail (exit 2) before starting anything if something is wrong;
  *   2. init-namespace: verify the chain and open (or confirm) the namespace; retried (3 tries, 5 s apart) unless it was refused (exit 2);
+ *      while another worker pass holds the chain lock (init exit 3, e.g. the old container during a deploy) it is asked again with a
+ *      growing pause (5 s doubling, at most 30 s) for about 5 minutes in all, see src/hosted/init-retry.ts;
  *   3. start `worker` (indexer_writer + RPC) and `api` (api_reader, listens on 0.0.0.0:$PORT) with a minimal environment each.
  * SIGTERM / SIGINT stop both and exit 0; if one dies the other is stopped and this exits non-zero (the platform restarts the service).
  * Options (tests): --deployment-file <path>, --stage-delay-ms <n> (pause between init tries).
  * Exit codes: 0 clean stop, 2 configuration / refused, 1 anything else.
  */
 import { planHosted, readPublicDeployment } from '../hosted/plan.ts';
+import { initWithRetry } from '../hosted/init-retry.ts';
 import { writeTempManifest } from '../hosted/manifest-file.ts';
 import { childSpecs } from '../hosted/specs.ts';
 import { runStage, supervise } from '../hosted/supervisor.ts';
@@ -19,7 +22,6 @@ import { UsageError } from './usage-error.ts';
 const out = (o: Record<string, unknown>): void => {
   process.stdout.write(`${JSON.stringify({ ts: new Date().toISOString(), proc: 'hosted', ...o })}\n`);
 };
-const INIT_TRIES = 3;
 async function main(argv: string[]): Promise<number> {
   const flag = (name: string): string | undefined => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
   const known = new Set(['--deployment-file', '--stage-delay-ms']);
@@ -32,15 +34,10 @@ async function main(argv: string[]): Promise<number> {
   try {
     const specs = childSpecs(plan, manifest.path, deploymentFile);
     out({ event: 'plan', chainId: plan.chainId, port: plan.port, tls: plan.tls, intervalMs: plan.workerEnv['LIQSENTRY_INTERVAL_MS'], trustedProxyHops: plan.apiEnv['LIQSENTRY_TRUSTED_PROXY_HOPS'] });
-    for (let attempt = 1; ; attempt++) {
-      const r = await runStage(specs.init, { log: out });
-      if (r.interrupted) return 0;
-      if (r.code === 0) break;
-      if (r.code === 2) { out({ event: 'init_refused' }); return 2; }
-      if (attempt >= INIT_TRIES) { out({ event: 'init_failed', attempts: attempt }); return 1; }
-      out({ event: 'init_retry', attempt, inMs: delay });
-      await new Promise((resolve) => setTimeout(resolve, delay));
-    }
+    const init = await initWithRetry({ run: () => runStage(specs.init, { log: out }), log: out, delayMs: delay });
+    if (init === 'interrupted') return 0;
+    if (init === 'refused') return 2;
+    if (init === 'failed') return 1;
     return await supervise({ children: [specs.worker, specs.api], log: out });
   } finally {
     manifest.cleanup();
