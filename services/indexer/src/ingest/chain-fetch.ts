@@ -3,7 +3,8 @@
  * manifest PoolIds, PositionManager, oracles) and tx senders. Nothing here trusts the node blindly:
  *  - a log must sit in a header we fetched, with the same blockHash;
  *  - the logs of every block are cross-checked against its receipts (eth_getBlockReceipts) and its logsBloom, so a
- *    node that silently omits (or invents) a log makes the batch fail instead of leaving a hole in the data.
+ *    node that silently omits (or invents) a log makes the batch fail instead of leaving a hole in the data. The receipts are
+ *    requested up to RECEIPTS_CONCURRENCY blocks at a time, the checks still run block by block in order (P7-6a).
  */
 import type { Hex } from 'viem';
 import { bloomMayContain } from './bloom.ts';
@@ -101,6 +102,19 @@ export async function fetchLogs(rpc: RpcClient, cfg: IndexerConfig, headers: rea
   return logs.sort((a, b) => Number(BigInt(a.blockNumber) - BigInt(b.blockNumber)) || Number(BigInt(a.logIndex) - BigInt(b.logIndex)));
 }
 
+/**
+ * P7-6a: eth_getBlockReceipts requests in flight at once, at most (a constant, not a setting). Receipts of a busy block are
+ * 300-500 KB; one at a time the worker caught up ~4 blocks/s against a public node. Each request still goes through RpcClient
+ * (its retries and its rate-limit waits), there is no second retry mechanism here.
+ */
+export const RECEIPTS_CONCURRENCY = 8;
+
+/**
+ * Every header is CHECKED in order, exactly as when the receipts were fetched one block at a time: the lowest block that fails
+ * decides the error, and nothing is returned. Only the requests run ahead: while block k is checked, the receipts of the next
+ * blocks to ask for are already requested, never more than RECEIPTS_CONCURRENCY at once. Once a block fails, the answers (or
+ * failures) of the requests already started for later blocks are ignored.
+ */
 async function crossCheck(rpc: RpcClient, cfg: IndexerConfig, headers: readonly ChainHeader[], logs: readonly RpcLog[]): Promise<void> {
   const items = [cfg.poolManager, cfg.positionManager, ...cfg.oracles] as Hex[];
   const got = new Map<string, Set<string>>();
@@ -108,13 +122,26 @@ async function crossCheck(rpc: RpcClient, cfg: IndexerConfig, headers: readonly 
     const h = String(lc(l.blockHash));
     got.set(h, (got.get(h) ?? new Set<string>()).add(key(l)));
   }
+  const asked = headers.filter((h) => items.some((a) => bloomMayContain(h.logsBloom, a)));
+  const pending: Promise<unknown>[] = [];
+  const startUpTo = (end: number): void => {
+    for (let i = pending.length; i < Math.min(end, asked.length); i++) {
+      const h = asked[i] as ChainHeader;
+      const p = rpc.call<unknown>('eth_getBlockReceipts', [h.hash]).catch(atBlock(h.number));
+      p.catch(() => undefined); // awaited below, in order; a failure of a later block after the batch already failed is dropped, not unhandled
+      pending.push(p);
+    }
+  };
+  let next = 0; // index in `asked` of the next block to check
   for (const h of headers) {
     const have = got.get(h.hash) ?? new Set<string>();
-    if (!items.some((a) => bloomMayContain(h.logsBloom, a))) {
+    if (asked[next] !== h) {
       if (have.size > 0) throw new IntegrityError('bloom_inconsistent', `block ${h.number}: logs returned but its logsBloom excludes every watched emitter`, { method: 'eth_getBlockByNumber', blockNumber: h.number });
       continue;
     }
-    const receipts = await rpc.call<unknown>('eth_getBlockReceipts', [h.hash]).catch(atBlock(h.number));
+    startUpTo(next + RECEIPTS_CONCURRENCY);
+    const receipts = await pending[next];
+    next++;
     if (!Array.isArray(receipts)) throw new IntegrityError('receipts_missing', `block ${h.number}: no receipts from the node`, { method: 'eth_getBlockReceipts', blockNumber: h.number });
     const expected = new Set<string>(), inReceipts = new Set<string>();
     for (const rc of receipts as { logs?: RpcLog[] }[]) {
