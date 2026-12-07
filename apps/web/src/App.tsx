@@ -45,6 +45,10 @@ export type Shared = {
 
 export function App() {
   const { t } = usePrefs();
+  // The static <title> in index.html is the local one; the hosted Sepolia build must not call itself a local lab (P7-6b), in the chosen language.
+  useEffect(() => {
+    document.title = t(NETWORK.name === 'sepolia' ? 'app.title.sepolia' : 'app.title');
+  }, [t]);
   const provider = useMemo(() => injectedProvider(), []);
   const { wallet, connect, cancelConnect, disconnect, switchChain } = useWallet(provider);
   const [cfg, setCfg] = useState<RuntimeConfig | undefined>();

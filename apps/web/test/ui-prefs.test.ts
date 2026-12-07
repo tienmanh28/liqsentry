@@ -169,3 +169,24 @@ test('transaction-building code does not depend on display mode or language', ()
     assert.doesNotMatch(text, /\bdisplayMode\b|\bDisplayMode\b|\blocalStorage\b/, `${p} references display mode or storage`);
   }
 });
+
+// ------------------------------------------------------------------ hosted wording (P7-6b)
+
+test('app title: the hosted Sepolia title says demo + mock tokens in both languages and never "local"; the local title keeps "local lab"', () => {
+  assert.equal(translate('vi', 'app.title.sepolia'), 'LiqSentry — bản demo Sepolia (token giả)');
+  assert.equal(translate('en', 'app.title.sepolia'), 'LiqSentry — Sepolia testnet demo (mock tokens)');
+  for (const lang of ['vi', 'en'] as const) {
+    assert.doesNotMatch(translate(lang, 'app.title.sepolia'), /local|Anvil/i);
+    assert.match(translate(lang, 'app.title'), /local lab/);
+  }
+});
+
+test('hosted wording: no Sepolia-facing string calls itself a local lab, and the glossary no longer says the oracle is a mock without naming the build', () => {
+  for (const lang of ['vi', 'en'] as const) {
+    for (const k of ['brand.sub.sepolia', 'disclaimer.sepolia', 'config.error.sepolia', 'app.title.sepolia'] as const) assert.doesNotMatch(translate(lang, k), /local|Anvil/i, `${lang} ${k}`);
+    assert.match(GLOSSARY['oracle']![lang], /Sepolia/, `${lang} oracle names the Sepolia build`);
+    assert.match(GLOSSARY['oracle']![lang], /mock/, `${lang} oracle still names the local mock`);
+    assert.match(translate(lang, 'lab.intro'), /Anvil/, `${lang} the Lab says its evidence is from Anvil`);
+    assert.match(translate(lang, 'lab.intro'), /Sepolia/, `${lang} the Lab says it is not Sepolia`);
+  }
+});

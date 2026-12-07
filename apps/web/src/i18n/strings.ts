@@ -35,6 +35,8 @@ export const STRINGS = {
   'copy.failed': { vi: 'Không sao chép được — giá trị đầy đủ hiện bên dưới để bạn tự chọn và sao chép', en: 'Copy failed — the full value is shown below to select and copy by hand' },
 
   // ---- shell
+  'app.title': { vi: 'LiqSentry — local lab', en: 'LiqSentry — local lab' },
+  'app.title.sepolia': { vi: 'LiqSentry — bản demo Sepolia (token giả)', en: 'LiqSentry — Sepolia testnet demo (mock tokens)' },
   'brand.sub': { vi: 'Uniswap v4 · lab local · minh bạch rủi ro', en: 'safety-first v4 · local lab' },
   'nav.swap': { vi: 'Swap', en: 'Swap' },
   'nav.positions': { vi: 'Thanh khoản (Liquidity)', en: 'Liquidity' },
