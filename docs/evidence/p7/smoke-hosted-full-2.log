@@ -1,0 +1,34 @@
+smoke-hosted: API https://liqsentry-api.onrender.com  WEB https://liqsentry.pages.dev  chain 11155111  (GET only)
+INFO wake-up: first answer from the API after 0.4 s (a free server that was asleep needs about a minute)
+PASS /v1/health: status 200; database up; worker READY
+PASS API security headers: nosniff, no-store, DENY, no-referrer, CSP default-src none, JSON
+PASS /v1/sync schema: status 200; sync READY; datasetRevision 0; deployment d-bb2fb8aa
+PASS chain: the API serves chain 11155111; expected 11155111
+INFO sync latency: indexed through block 12288625, observed head 12288625, lag 0 blocks (about 0 s of Sepolia blocks), worker heartbeat 9 s ago, worker SYNCING
+PASS indexer sync: READY (lag 0)
+PASS /v1/pools: status 200; 1 item(s); datasetRevision 0
+PASS /v1/pools/<poolId>/swaps: status 200; 0 item(s); datasetRevision 0
+PASS /v1/pools/<poolId>/liquidity: status 200; 1 item(s); datasetRevision 0
+PASS /v1/pools/<poolId>/guard: status 200; object; datasetRevision 0
+PASS /v1/positions: status 200; 0 item(s); datasetRevision 0
+PASS /v1/activity: status 200; 1 item(s); datasetRevision 0
+PASS unknown transaction -> 404 NOT_FOUND: status 404; code NOT_FOUND
+PASS unknown route -> 404 NOT_FOUND: status 404; code NOT_FOUND
+PASS a request for another chain is refused -> 400 SCOPE_MISMATCH: status 400; code SCOPE_MISMATCH
+PASS CORS: the web origin is allowed: Access-Control-Allow-Origin https://liqsentry.pages.dev; Vary Origin, Accept-Encoding
+PASS CORS: a foreign origin is NOT allowed: no Access-Control-Allow-Origin
+PASS CORS: a look-alike (suffix) origin is NOT allowed: no Access-Control-Allow-Origin
+PASS CORS: the origin "null" is NOT allowed: no Access-Control-Allow-Origin
+PASS CORS: the same host over another scheme or port is NOT allowed: no Access-Control-Allow-Origin
+PASS CORS: no Origin header is NOT allowed: no Access-Control-Allow-Origin
+PASS WEB /: status 200; text/html; charset=utf-8
+PASS WEB /deployment.sepolia.json: status 200; chain 11155111; RPC a bare https origin (ethereum-sepolia-rpc.publicnode.com)
+PASS WEB the local deployment file is not served: status 200; not a deployment file
+PASS WEB CSP connect-src: exactly 'self' <this API> <the RPC origin>; got 'self' https://liqsentry-api.onrender.com https://ethereum-sepolia-rpc.publicnode.com
+PASS WEB CSP other directives: script/style/default 'self', object/base/form/frame none
+PASS WEB CSP has no wildcard or unsafe source: none
+PASS WEB security headers: nosniff, DENY, no-referrer, Permissions-Policy
+PASS WEB deep link /activity (SPA fallback): status 200; same CSP as /: true
+PASS WEB the built script holds this API origin: yes
+summary: 29 PASS, 0 FAIL, 0 WARN, 2 INFO
+{"done":true,"pass":29,"fail":0,"warn":0}
