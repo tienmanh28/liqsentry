@@ -18,6 +18,7 @@ import { repairReorg } from './reorg.ts';
 import { fetchHeader, fetchHeaders, fetchLogs, fetchTxMeta, IntegrityError } from './chain-fetch.ts';
 import { ConfigError, verifyChain, type IndexerConfig } from './config.ts';
 import { DecodeError, decodeLogs } from './decode.ts';
+import { failureDetail, type FailureDetail } from './error-detail.ts';
 import { RpcError, type RpcClient } from './rpc.ts';
 import { CasLost, StoreConflict, knownTokenIds, openNamespace, readCheckpoint, rewind, setStatus, tryLock, unlock, writeBatch } from './store.ts';
 
@@ -36,6 +37,8 @@ export type RunResult = {
   logsDropped: number;
   /** reorgs repaired in this run: REAL ones only (a node that is merely behind, or answers differently once, is not counted) */
   reorgs: number;
+  /** P7-6a: set when an RpcError or an IntegrityError ended the pass (method, kind, status/code, block, sanitized detail) */
+  failure?: FailureDetail;
 };
 /**
  * Memory of ONE worker process between passes (the loop owns one). `behindPolls`: passes in a row that saw a node behind
@@ -135,7 +138,7 @@ async function pass(o: RunOptions, res: RunResult): Promise<RunResult> {
 
     const headers = await fetchHeaders(rpc, from, to);
     const first = headers[0];
-    if (first === undefined) throw new IntegrityError('header_missing', `no headers for ${from}..${to}`);
+    if (first === undefined) throw new IntegrityError('header_missing', `no headers for ${from}..${to}`, { method: 'eth_getBlockByNumber', blockNumber: from });
     if (cp.hash === null && first.hash !== cfg.deploymentBlockHash) return await stop(o, res, 'RESYNC_REQUIRED', 'deployment_hash_changed', 'deployment block hash changed under us', head);
     // The tip was just confirmed, yet the next block does not extend it (or the batch is not a chain): a node that
     // contradicts itself. Ask again a few times (a real reorg shows up as a changed tip next iteration), then give up.
@@ -199,5 +202,6 @@ async function fail(o: RunOptions, res: RunResult, e: unknown): Promise<RunResul
   if (errorClass === undefined) throw e;
   endStreak(o, errorClass);
   if (res.ns !== null) await setStatus(o.db, res.ns, 'DEGRADED', errorClass);
-  return { ...res, status: 'DEGRADED', errorClass, message: msg };
+  const failure = failureDetail(e);
+  return { ...res, status: 'DEGRADED', errorClass, message: msg, ...(failure === undefined ? {} : { failure }) };
 }

@@ -62,6 +62,8 @@ test('a node that answers wrongly or contradicts itself: DEGRADED with the exact
     proxy.setRule(rule);
     const res = await e.run(w, { rpc: e.client(proxy.url) });
     assert.deepEqual([errorClass, res.status, res.errorClass, res.caughtUp], [errorClass, 'DEGRADED', errorClass, false]);
+    // P7-6a: the pass log carries the IntegrityError code as `kind` (decode_error is not an RpcError/IntegrityError: no details)
+    assert.equal(res.failure?.kind, errorClass === 'decode_error' ? undefined : errorClass, `${errorClass}: failure.kind`);
     assert.deepEqual(await e.snapshot(db), before, `${errorClass}: nothing written`);
     assert.deepEqual(await e.sync(db), { status: 'DEGRADED', err: errorClass, h: (e.dep + 4n).toString() });
     proxy.setRule(null);

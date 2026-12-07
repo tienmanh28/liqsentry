@@ -24,14 +24,14 @@ export async function getLogsSplit(rpc: RpcClient, filter: RangeFilter & Record<
   if (maxSpan === undefined || span <= maxSpan) {
     try {
       const part = await rpc.call<unknown>('eth_getLogs', [{ ...filter, fromBlock: `0x${from.toString(16)}`, toBlock: `0x${to.toString(16)}` }]);
-      if (!Array.isArray(part)) throw new IntegrityError('logs_malformed', 'eth_getLogs did not return an array');
+      if (!Array.isArray(part)) throw new IntegrityError('logs_malformed', 'eth_getLogs did not return an array', { method: 'eth_getLogs' });
       return part;
     } catch (e) {
       if (span <= 1n || !isSizeRefusal(e)) throw e;
       refused = true;
     }
   }
-  if (refused && ++budget.splits > MAX_SPLITS) throw new RpcError('rpc', `eth_getLogs: node kept refusing ranges as too large; gave up after ${MAX_SPLITS} splits`);
+  if (refused && ++budget.splits > MAX_SPLITS) throw new RpcError('rpc', `eth_getLogs: node kept refusing ranges as too large; gave up after ${MAX_SPLITS} splits`, undefined, { method: 'eth_getLogs' });
   const mid = from + (span - 1n) / 2n;
   return [...(await getLogsSplit(rpc, filter, from, mid, maxSpan, budget)), ...(await getLogsSplit(rpc, filter, mid + 1n, to, maxSpan, budget))];
 }
