@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseRuntimeConfig } from '../src/config/runtime.ts';
-import { assertHostedHeaders, hostedOrigins, hostedRuntime, readSepoliaPublic } from '../scripts/hosted-build.ts';
+import { assertHostedHeaders, hostedOrigins, hostedRuntime, hostedTitle, readSepoliaPublic, withHostedTitle } from '../scripts/hosted-build.ts';
 import { headersFor, parseCsp, parseHeaders, readTemplate, renderHeaders } from '../scripts/security-headers.ts';
 
 /** P7-5: the hosted (Cloudflare Pages) build. The API origin is a BUILD variable and goes into connect-src; a wrong or missing one stops the build. */
@@ -73,6 +73,36 @@ test('assertHostedHeaders: accepts exactly connect-src \'self\' <api> <rpc>; ref
   assert.throws(() => assertHostedHeaders('/*\n  X-Frame-Options: DENY\n', { api: API, rpc: RPC }), /Content-Security-Policy/);
 });
 
+// ---- B5-2: the static <title> of the hosted output ------------------------------------------------------------------------------------------------
+const SOURCE_HTML = '<!doctype html>\n<html>\n  <head>\n    <meta charset="UTF-8" />\n    <title>LiqSentry — local lab</title>\n  </head>\n  <body></body>\n</html>\n';
+
+test('withHostedTitle: replaces the one plain <title> and touches nothing else', () => {
+  const out = withHostedTitle(SOURCE_HTML, 'LiqSentry — Sepolia');
+  assert.equal(out, SOURCE_HTML.replace('LiqSentry — local lab', 'LiqSentry — Sepolia'));
+  assert.doesNotMatch(out, /local lab/);
+});
+
+test('withHostedTitle: the new title is escaped and a "$&" in it is not a replacement pattern', () => {
+  assert.match(withHostedTitle(SOURCE_HTML, 'a <b> & c'), /<title>a &lt;b&gt; &amp; c<\/title>/);
+  assert.match(withHostedTitle(SOURCE_HTML, "x $& $1 $' y"), /<title>x \$&amp; \$1 \$' y<\/title>/);
+});
+
+test('withHostedTitle: no <title>, two <title>, an attributed, multi-line or upper-case one: the build fails, never silently', () => {
+  for (const [what, html] of [
+    ['none', '<html><head></head></html>'],
+    ['two', `${SOURCE_HTML}<title>other</title>`],
+    ['attribute', '<head><title data-x="1">LiqSentry — local lab</title></head>'],
+    ['multi-line', '<head><title>\n  LiqSentry — local lab\n</title></head>'],
+    ['upper case', '<head><TITLE>LiqSentry — local lab</TITLE></head>'],
+    ['empty tag name prefix', '<head><titles>x</titles></head>'],
+  ] as const) assert.throws(() => withHostedTitle(html, 'T'), /exactly one plain <title>/, what);
+});
+
+test('withHostedTitle: a title that calls itself local is refused; the title of the default language is the Sepolia one', () => {
+  assert.throws(() => withHostedTitle(SOURCE_HTML, 'LiqSentry — local lab'), /must not call itself local/);
+  assert.equal(hostedTitle(), 'LiqSentry — bản demo Sepolia (token giả)');
+});
+
 // ---- the real build, in a temporary output directory ---------------------------------------------------------------------------------------------
 const WEB = join(import.meta.dirname, '..');
 function build(env: Record<string, string>): { status: number | null; out: string; dir: string } {
@@ -94,7 +124,10 @@ test('vite build, VITE_LIQSENTRY_NETWORK=sepolia: dist/_headers has connect-src 
     assert.equal(parseRuntimeConfig(rt, 11155111).deploymentBlock, 12262775n);
     assert.equal(rt['rpcUrl'], RPC);
     assert.ok(!existsSync(join(b.dir, 'deployment.local.json')), 'the local (Anvil) runtime file must not ship in a hosted build');
-    assert.ok(existsSync(join(b.dir, 'index.html')));
+    const html = readFileSync(join(b.dir, 'index.html'), 'utf8');
+    assert.equal(html.match(/<title>/g)?.length, 1);
+    assert.match(html, /<title>LiqSentry — bản demo Sepolia \(token giả\)<\/title>/, 'the static title of a hosted build is the Sepolia one');
+    assert.doesNotMatch(html, /local lab/i, 'link previews do not run JS: the hosted index.html must not say "local lab"');
   } finally {
     rmSync(b.dir, { recursive: true, force: true });
   }
@@ -137,6 +170,7 @@ test('vite build, an unknown VITE_LIQSENTRY_NETWORK stops the build; the default
     assert.equal(local.status, 0, local.out);
     assert.deepEqual(connectSrc(readFileSync(join(local.dir, '_headers'), 'utf8')), ["'self'", 'http://127.0.0.1:8787', 'http://127.0.0.1:8545']);
     assert.ok(!existsSync(join(local.dir, 'deployment.sepolia.json')));
+    assert.match(readFileSync(join(local.dir, 'index.html'), 'utf8'), /<title>LiqSentry — local lab<\/title>/, 'the local build keeps the local title');
   } finally {
     rmSync(local.dir, { recursive: true, force: true });
   }

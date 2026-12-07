@@ -13,6 +13,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SEPOLIA_CHAIN_ID } from '../src/config/network.ts';
 import { parseRuntimeConfig } from '../src/config/runtime.ts';
+import { DEFAULT_PREFS } from '../src/i18n/prefs.ts';
+import { translate } from '../src/i18n/strings.ts';
 import { headersFor, parseCsp, parseHeaders, type BuildOrigins } from './security-headers.ts';
 
 export const SEPOLIA_PUBLIC_FILE = join(import.meta.dirname, '..', 'deployments', 'sepolia.json');
@@ -78,4 +80,23 @@ export function assertHostedHeaders(headersText: string, o: BuildOrigins): void 
   for (const [directive, want] of EXPECTED) if (!same(csp.get(directive), want)) throw new Error(`_headers: ${directive} must be exactly ${want.join(' ')}`);
   if (!same(csp.get('connect-src'), ["'self'", o.api, o.rpc])) throw new Error(`_headers: connect-src must be exactly 'self' <API origin> <RPC origin>`);
   if (h['X-Content-Type-Options'] !== 'nosniff' || h['X-Frame-Options'] !== 'DENY' || h['Referrer-Policy'] !== 'no-referrer') throw new Error('_headers: the basic security headers are missing');
+}
+
+/** The static `<title>` of a hosted build: the Sepolia title in the app's default language. Link previews and crawlers do not run the page's JS, so they only ever see this one. */
+export const hostedTitle = (): string => translate(DEFAULT_PREFS.lang, 'app.title.sepolia');
+
+const TITLE_OPEN = /<title/gi;
+const TITLE_EXACT = /<title>[^<\r\n]*<\/title>/g;
+
+/**
+ * Replaces the `<title>` of dist/index.html. Strict on purpose: the document must hold EXACTLY ONE `<title>`, written as `<title>text</title>` on one line with no attribute;
+ * anything else (none, two, a multi-line or attributed one) throws, so a hosted build never ships the local title in silence. The new title is escaped and never reused as a replacement pattern.
+ */
+export function withHostedTitle(html: string, title: string): string {
+  const opens = html.match(TITLE_OPEN)?.length ?? 0;
+  const exact = html.match(TITLE_EXACT)?.length ?? 0;
+  if (opens !== 1 || exact !== 1) throw new Error(`index.html: exactly one plain <title>…</title> is required to set the hosted title (found ${opens} <title tag(s), ${exact} plain one(s))`);
+  if (/local/i.test(title)) throw new Error('the hosted title must not call itself local');
+  const safe = title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return html.replace(TITLE_EXACT, () => `<title>${safe}</title>`);
 }
