@@ -1,7 +1,7 @@
 # INCIDENT 06–07/12/2026 — worker hosted kẹt `DEGRADED` (`receipts_missing`), và những gì P7-6a đã sửa
 
 Nhật ký sự cố ngắn, viết sau khi sửa. Self-review của model, không phải review độc lập. Nguồn: nhật ký của Owner (06–07/12/2026), log trong `docs/evidence/p7/`, `P76A-REPORT.md` (ngoài repo, `~/liqsentry-clean-checks/p7/p7-6/`).
-Tài liệu này chép **kết luận** của các phép đo thử RPC mà Owner ghi trong nhật ký; số đo gốc của các lần thử đó nằm ở nhật ký của Owner, không nằm trong repo. Những chỗ dưới đây ghi "nhật ký của Owner" là chỗ như vậy.
+Số đo gốc của sự cố nằm ở `docs/evidence/p7/incident-2026-12-06-measurements.md` (Owner đo, ghi trong phiên review; từ máy của Owner trừ khi ghi "Render"). Dưới đây, "số đo A–D" là các mục của file đó. Chỗ ghi "nhật ký của Owner" là kết luận Owner chuyển lại mà file số đo không có số cho nó.
 
 ## 1. Triệu chứng
 - Worker trên Render (một dịch vụ free, hai tiến trình) không đạt `READY`: kẹt ở `DEGRADED` (ngày 06/12/2026).
@@ -9,22 +9,22 @@ Tài liệu này chép **kết luận** của các phép đo thử RPC mà Owner
 - Ngoài ra, `/v1/sync` có thể báo `lag 0 blocks` trong khi trạng thái là `DEGRADED` (xem log smoke ngày 04/12 trong `~/liqsentry-clean-checks/smoke-hosted-full-1.log`: `sync DEGRADED` cùng `lag 0 blocks`), tức là con số lag có thể làm người đọc yên tâm sai. (Nguyên nhân `DEGRADED` của log ngày 04/12 không được xác định trong tài liệu này; log chỉ dùng để chứng minh lag 0 xuất hiện cùng `DEGRADED`.)
 
 ## 2. Giả thuyết đã thử và LOẠI TRỪ
-Kết luận dưới đây lấy từ nhật ký của Owner như được chuyển cho phiên viết tài liệu này. **Số đo gốc của từng lần thử không nằm trong repo và phiên này không có chúng**, nên bảng chỉ ghi kết luận, không ghi con số nào ngoài mục 4. Nếu muốn giữ làm bằng chứng, Owner cần bổ sung số đo gốc (vào đây hoặc `docs/evidence/p7/`).
+Kết luận ở cột giữa là của Owner; cột Ghi chú đối chiếu với số đo trong `docs/evidence/p7/incident-2026-12-06-measurements.md`. Đó là số đo thủ công, một lần, mẫu nhỏ, phần lớn từ máy của Owner (Việt Nam), không phải từ Render; chỉ mục D là quan sát trên Render.
 
 | Giả thuyết | Kết luận (theo nhật ký của Owner) | Ghi chú |
 |---|---|---|
-| `eth_getLogs` dải rộng bị RPC từ chối | Loại trừ như nguyên nhân gốc | Vẫn đặt `LIQSENTRY_MAX_LOG_RANGE=1000` như biện pháp an toàn |
-| Quá nhiều header mỗi pass | Loại trừ như nguyên nhân gốc | `LIQSENTRY_MAX_RANGE` về sau là biến tốc độ (10 → 100 block/pass: ~3,8 → ~10 block/s, mục 4), không phải biến sửa lỗi |
-| publicnode chỉ chậm | Loại trừ: lỗi là thiếu dữ liệu, không phải chậm (mục 3) | Bằng chứng gián tiếp: đổi RPC thì worker bắt kịp (mục 4) |
+| `eth_getLogs` dải rộng bị RPC từ chối | Loại trừ như nguyên nhân gốc | Trên Render, đặt `LIQSENTRY_MAX_LOG_RANGE=1000` mà `indexed` vẫn đứng ở 12264553 qua 17 mẫu (số đo D). Dải rộng đúng là chậm với publicnode từ máy Owner (A: ~1 s ở 1.000 block, ~17 s ở 10.000, hơn 60 s ở 18.000) nên vẫn giữ 1000 như biện pháp an toàn |
+| Quá nhiều header mỗi pass | Loại trừ như nguyên nhân gốc | Với `LIQSENTRY_MAX_RANGE=100` `indexed` cũng đứng yên qua 15 mẫu, lỗi vẫn `rpc_error` (D); hạ xuống 10 thì lỗi đổi thành `receipts_missing` (D). `LIQSENTRY_MAX_RANGE` về sau là biến tốc độ (10 → 100 block/pass: ~3,8 → ~8 block/s, mục 4), không phải biến sửa lỗi |
+| publicnode chỉ chậm | Loại trừ: lỗi là thiếu dữ liệu, không phải chậm (mục 3) | Trên Render: `receipts_missing`, không phải lỗi quá thời gian (D). Từ máy Owner, `eth_getBlockReceipts` của publicnode mất 0,31 đến 0,82 s mỗi block, 125 đến 529 KB (B), nên đó không phải số đo của Render. Bằng chứng gián tiếp: đổi RPC thì worker bắt kịp (mục 4) |
 
-Điều chưa biết: **vì sao** publicnode trả thiếu receipts cho IP của Render. Có thể là giới hạn theo IP/gói hoặc chính sách nhà cung cấp; **không có bằng chứng** nên không khẳng định. Chưa so sánh có hệ thống với cùng RPC từ mạng khác.
+Điều chưa biết: **vì sao** publicnode trả thiếu receipts cho IP của Render. Có thể là giới hạn theo IP/gói hoặc chính sách nhà cung cấp; **không có bằng chứng** nên không khẳng định. Chưa so sánh có hệ thống với cùng RPC từ mạng khác; số đo B và C từ máy Owner cho thấy cùng method theo block hash trả đủ receipts cho 10 block đã thử, nên chênh lệch giữa máy Owner và Render là một quan sát, chưa phải một lời giải thích.
 
 ## 3. Nguyên nhân gốc
-Từ IP của Render, `https://ethereum-sepolia-rpc.publicnode.com` trả thiếu receipts cho `eth_getBlockReceipts` theo block hash với block cũ. Kiểm toàn vẹn của `crossCheck` (`services/indexer/src/ingest/chain-fetch.ts`) thấy mảng receipts không có và ném `IntegrityError receipts_missing`; đó là hành vi **đúng** của kiểm fail-closed (worker từ chối ghi dữ liệu không đối chiếu được), nên worker kẹt `DEGRADED` thay vì ghi sai.
+Quan sát trên Render (số đo D): với `LIQSENTRY_MAX_RANGE=10`, log worker lúc 23:56:37 ngày 06/12 ghi `errorClass receipts_missing` ở pass i:1 ngay sau khi khởi động, với RPC `https://ethereum-sepolia-rpc.publicnode.com`. Từ máy Owner, cùng method theo block hash trả mảng receipts đầy đủ (B, C). Kiểm toàn vẹn của `crossCheck` (`services/indexer/src/ingest/chain-fetch.ts`) thấy mảng receipts không có và ném `IntegrityError receipts_missing`; đó là hành vi **đúng** của kiểm fail-closed (worker từ chối ghi dữ liệu không đối chiếu được), nên worker kẹt `DEGRADED` thay vì ghi sai.
 
 ## 4. Bằng chứng sửa
-Đổi `LIQSENTRY_RPC_URL` của worker sang `https://sepolia.gateway.tenderly.co` (công khai, không khóa) → worker bắt kịp. Đo thật sau đó: ~3,8 block/s với 10 block/pass; ~10 block/s với 100 block/pass (824 block trong ~1 phút 40 giây); smoke đầy đủ ngày 07/12/2026: 29 PASS, 0 FAIL, 0 WARN, `READY` lag 0 (`docs/evidence/p7/smoke-hosted-full-2.log`).
-Các RPC khác đã thử từ Render: `sepolia.drpc.org` ("free plan"), `1rpc.io/sepolia` (không hỗ trợ method), `rpc.sepolia.org` (404). Bảng đầy đủ: `RUNBOOK-P7-5-HOSTING.md` mục 5A. Web (trình duyệt) vẫn dùng publicnode vì không cần receipts.
+Đổi `LIQSENTRY_RPC_URL` của worker sang `https://sepolia.gateway.tenderly.co` (công khai, không khóa) → worker bắt kịp. Đo thật sau đó trên Render (số đo D): ~3,8 block/s với 10 block/pass (indexed 12265203 → 12266283 trong 00:05:54 → 00:10:40); ~8 block/s với 100 block/pass (824 block trong khoảng 102 giây, 18:58:44 → 19:00:26 ngày 07/12); smoke đầy đủ ngày 07/12/2026: 29 PASS, 0 FAIL, 0 WARN, `READY` lag 0 (`docs/evidence/p7/smoke-hosted-full-2.log`).
+Trên Render chỉ có hai quan sát: publicnode (worker ném `receipts_missing`) và Tenderly (worker bắt kịp). Ba RPC còn lại **chưa được thử từ Render**: Owner đo chúng bằng `curl` từ máy của mình (Việt Nam) lúc 23:58 ngày 06/12 (số đo C): `sepolia.drpc.org` (lỗi "chain is not available on free plan"), `1rpc.io/sepolia` (không hỗ trợ method), `rpc.sepolia.org` (HTTP 404). Bảng đầy đủ kèm nguồn đo: `RUNBOOK-P7-5-HOSTING.md` mục 5A. Web (trình duyệt) vẫn dùng publicnode vì không cần receipts.
 
 ## 5. Phát hiện phụ (không phải nguyên nhân gốc)
 1. **Khóa chuỗi vs deploy.** Trước P7-6a, `init` lúc deploy cần khóa chuỗi; worker cũ đang bắt kịp giữ khóa nên deploy thất bại với `chain lock`.
@@ -48,4 +48,4 @@ Các RPC khác đã thử từ Render: `sepolia.drpc.org` ("free plan"), `1rpc.i
 - **Con số trấn an sai còn tệ hơn không có số** (lag 0 khi `DEGRADED`): chưa sửa, đã ghi ở mục 5 và `RUNBOOK` mục 13.
 
 ## 8. Còn mở (P7-6c, quyết định của Owner)
-RPC dự phòng/failover có ghim một node cho cả pass; sửa `/v1/sync` không báo lag 0 khi `DEGRADED`; số đo cold start nhiều mẫu hơn; thời gian bắt kịp sau kỳ ngủ dài vẫn là ước tính (~30 phút cho ~2,6 ngày), chưa quan sát.
+RPC dự phòng/failover có ghim một node cho cả pass; sửa `/v1/sync` không báo lag 0 khi `DEGRADED`; số đo cold start nhiều mẫu hơn; thời gian bắt kịp sau kỳ ngủ dài vẫn là ước tính (~40 phút cho ~2,6 ngày, suy từ ~8 block/s), chưa quan sát.

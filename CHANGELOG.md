@@ -8,11 +8,12 @@
 ### P7-6b — dọn phần hosting sau lần chạy thật 06–07/12/2026
 #### Changed
 - `render.yaml`: bỏ `maxShutdownDelaySeconds` (Render free từ chối); đầu file nói rõ Blueprint chưa chạy thật và đường đã kiểm chứng là tạo dịch vụ bằng tay. Test `render-blueprint` khớp (p7-56).
-- `docs/deploy/RUNBOOK-P7-5-HOSTING.md`: viết lại theo sự thật đã đo: Cách B (tay) là đường đã chạy, RPC worker phải hỗ trợ `eth_getBlockReceipts` (bảng RPC đã thử), `LIQSENTRY_MAX_RANGE`/`LIQSENTRY_MAX_LOG_RANGE`, tốc độ bắt kịp và khởi động nguội (mẫu nhỏ), vòng curl chỉ-GET tự dừng khi READY, cách đọc log deploy, bảng triệu chứng → xử lý, rollback cơ bản, mục "đã/chưa chứng minh" (p7-56).
+- `docs/deploy/RUNBOOK-P7-5-HOSTING.md`: viết lại theo sự thật đã đo: Cách B (tay) là đường đã chạy, RPC worker phải hỗ trợ `eth_getBlockReceipts` (bảng RPC kèm nguồn đo), `LIQSENTRY_MAX_RANGE`/`LIQSENTRY_MAX_LOG_RANGE`, tốc độ bắt kịp và khởi động nguội (mẫu nhỏ), vòng curl chỉ-GET tự dừng khi READY, cách đọc log deploy, bảng triệu chứng → xử lý, rollback cơ bản, mục "đã/chưa chứng minh" (p7-56).
 - Web: tiêu đề tab của bản hosted là "LiqSentry — bản demo Sepolia (token giả)" / "LiqSentry — Sepolia testnet demo (mock tokens)" (đặt lúc chạy); glossary `oracle`/`gas` và `lab.intro` nói rõ bản nào, chain nào (p7-57).
 #### Added
 - `docs/evidence/p7/`: log smoke hosted (29 PASS) và log cold start kèm README (p7-58).
 - `docs/deploy/INCIDENT-2026-12-06-hosted-worker.md`: nhật ký sự cố worker `receipts_missing` (p7-58).
+- B5 (p7-59..p7-61, sau review của Owner): glossary `oracle` nói MockUSDC là token giả, không giá trị, không neo giá; `<title>` tĩnh của bản hosted là tiêu đề Sepolia; đính chính INCIDENT/RUNBOOK (drpc/1rpc/rpc.sepolia.org đo từ máy Owner, không phải từ Render; tốc độ 100 block/pass là ~8 chứ không phải ~10 block/s) và thêm số đo gốc `docs/evidence/p7/incident-2026-12-06-measurements.md`.
 
 ### P7-6a — indexer/worker hosted chịu lỗi tốt hơn (PR #15, merge `e8d3813`)
 #### Added
