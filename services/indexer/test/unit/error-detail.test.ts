@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { fetchLogs, type ChainHeader } from '../../src/ingest/chain-fetch.ts';
 import type { IndexerConfig } from '../../src/ingest/config.ts';
-import { DETAIL_MAX, failureDetail, passEvent, sanitizeDetail } from '../../src/ingest/error-detail.ts';
+import { DETAIL_INPUT_MAX, DETAIL_MAX, failureDetail, passEvent, sanitizeDetail } from '../../src/ingest/error-detail.ts';
 import { IntegrityError } from '../../src/ingest/integrity-error.ts';
 import { RpcClient, RpcError } from '../../src/ingest/rpc.ts';
 import type { RunResult } from '../../src/ingest/worker.ts';
@@ -110,4 +110,25 @@ test(`detail is cut to at most ${DETAIL_MAX} characters`, () => {
   const s = sanitizeDetail(`${'y'.repeat(190)} ${FAKE_URL}`);
   assert.ok(s.length <= DETAIL_MAX && !s.includes('https') && !s.includes(FAKE_KEY), s);
   assert.equal(sanitizeDetail('short'), 'short');
+});
+
+// P7-6a A7: the input is cut before the filters, so a huge message cannot stall the worker's error loop (it was quadratic: 100k chars ~ 20 s)
+const LONG: readonly (readonly [string, string])[] = [
+  ['x', 'x'.repeat(1_000_000)], ['a', 'a'.repeat(1_000_000)], ['a:', 'a:'.repeat(500_000)], ['%', '%'.repeat(1_000_000)],
+];
+for (const [name, input] of LONG) {
+  test(`sanitizeDetail: a 1,000,000-char ${JSON.stringify(name)} run finishes in < 200 ms`, { timeout: 5000 }, () => {
+    const t = performance.now();
+    const s = sanitizeDetail(input);
+    const ms = performance.now() - t;
+    assert.ok(ms < 200, `took ${ms} ms`);
+    assert.ok(s.length <= DETAIL_MAX && !s.includes('\n'), s);
+  });
+}
+
+test('sanitizeDetail: nothing after character DETAIL_INPUT_MAX reaches the output', () => {
+  assert.equal(DETAIL_INPUT_MAX, 1000);
+  const s = sanitizeDetail(`${'. '.repeat(DETAIL_INPUT_MAX / 2)}TAILMARK after the cut`);
+  assert.ok(!s.includes('TAILMARK') && s.length <= DETAIL_MAX, s);
+  assert.ok(sanitizeDetail(`${'. '.repeat(10)}HEADMARK`).includes('HEADMARK'));
 });

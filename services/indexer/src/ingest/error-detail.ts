@@ -13,6 +13,8 @@ import { RpcError } from './rpc.ts';
 import type { RunResult } from './worker.ts';
 
 export const DETAIL_MAX = 200;
+/** the input is cut to this BEFORE any filter: three of the regexes are quadratic on a long run without whitespace */
+export const DETAIL_INPUT_MAX = 1000;
 
 export type FailureDetail = {
   /** JSON-RPC method, when known */
@@ -47,7 +49,7 @@ const SANITIZE: readonly (readonly [RegExp, string | ((t: string) => string)])[]
 
 /** error text -> one line (NFKC, no control characters), every url/host/key-like piece blanked, then at most DETAIL_MAX characters */
 export function sanitizeDetail(message: string): string {
-  let s = message.normalize('NFKC').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');
+  let s = message.slice(0, DETAIL_INPUT_MAX).normalize('NFKC').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');
   for (const [re, to] of SANITIZE) s = s.replace(re, to as string);
   return s.length <= DETAIL_MAX ? s : `${s.slice(0, DETAIL_MAX - 1)}…`;
 }
