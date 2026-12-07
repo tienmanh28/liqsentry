@@ -1,7 +1,7 @@
 Nguồn: đo bởi Owner, ghi trong phiên review; từ máy của Owner trừ khi ghi Render.
 
 # Số đo gốc của sự cố worker hosted 06–07/12/2026
-Nguồn: đo bởi Owner (Lê Tiến Mạnh), ghi trong phiên review; giờ Việt Nam. Từ máy của Owner (Việt Nam) trừ khi ghi "Render". Không có bí mật. Đây là số đo thủ công, một lần, mẫu nhỏ; không phải benchmark.
+Nguồn: đo bởi Owner, ghi trong phiên review; giờ Việt Nam. Từ máy của Owner (Việt Nam) trừ khi ghi "Render". Không có bí mật. Đây là số đo thủ công, một lần, mẫu nhỏ; không phải benchmark.
 
 ## A. eth_getLogs theo độ rộng khoảng block (publicnode, từ máy Owner, 06/12)
 - 1.000 block: khoảng 1 giây
