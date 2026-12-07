@@ -36,9 +36,7 @@ test('glossary: every entry has an English name, a Vietnamese explanation (≤ 2
     assert.ok(e.vi.trim().length > 0, `${k}: vi`);
     assert.ok(e.en.trim().length > 0, `${k}: en`);
     const sentences = e.vi.split(/[.!?](?:\s|$)/).filter((x) => x.trim().length > 0);
-    // `oracle` is allowed a third sentence on purpose (P7-6b B5): it must say that MockUSDC is a mock token with no real value and no peg.
-    const maxSentences = k === 'oracle' ? 3 : 2;
-    assert.ok(sentences.length <= maxSentences, `${k}: vi has ${sentences.length} sentences`);
+    assert.ok(sentences.length <= 2, `${k}: vi has ${sentences.length} sentences`);
     for (const re of FORBIDDEN_VI) assert.doesNotMatch(e.vi, re, `${k}: forbidden claim in vi`);
   }
 });
@@ -192,7 +190,11 @@ test('hosted wording: no Sepolia-facing string calls itself a local lab, and the
     assert.doesNotMatch(GLOSSARY['oracle']![lang], /1 MockUSDC (=|as) 1 USD/, `${lang} oracle does not equate MockUSDC with USD`);
   }
   assert.match(GLOSSARY['oracle']!.vi, /MockUSDC là token giả, không có giá trị thật và không neo giá/);
+  assert.match(GLOSSARY['oracle']!.vi, /không có giá trị thật/);
+  assert.match(GLOSSARY['oracle']!.vi, /không neo giá/);
   assert.match(GLOSSARY['oracle']!.en, /MockUSDC is a mock token with no real value and no peg/);
+  assert.match(GLOSSARY['oracle']!.en, /no real value/);
+  assert.match(GLOSSARY['oracle']!.en, /no peg/);
   for (const lang of ['vi', 'en'] as const) {
     assert.match(translate(lang, 'lab.intro'), /Anvil/, `${lang} the Lab says its evidence is from Anvil`);
     assert.match(translate(lang, 'lab.intro'), /Sepolia/, `${lang} the Lab says it is not Sepolia`);

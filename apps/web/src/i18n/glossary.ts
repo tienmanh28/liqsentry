@@ -68,8 +68,8 @@ export const GLOSSARY = {
   },
   oracle: {
     name: 'Oracle',
-    vi: 'Nguồn giá tham chiếu bên ngoài pool. Bản local dùng oracle mô phỏng (mock); bản Sepolia đọc feed ETH/USD của Chainlink trên Sepolia (testnet). Để so với giá pool, guard tạm coi 1 MockUSDC ≈ 1 USD; MockUSDC là token giả, không có giá trị thật và không neo giá.',
-    en: 'A reference price source outside the pool. The local build uses a mock oracle; the Sepolia build reads the Chainlink ETH/USD feed on Sepolia (a testnet). To compare with the pool price, the guard treats 1 MockUSDC as roughly 1 USD; MockUSDC is a mock token with no real value and no peg.',
+    vi: 'Nguồn giá tham chiếu bên ngoài pool: bản local dùng oracle mô phỏng (mock), bản Sepolia đọc feed ETH/USD của Chainlink trên Sepolia (testnet). Để so với giá pool, guard tạm coi 1 MockUSDC ≈ 1 USD; MockUSDC là token giả, không có giá trị thật và không neo giá.',
+    en: 'A reference price source outside the pool: the local build uses a mock oracle; the Sepolia build reads the Chainlink ETH/USD feed on Sepolia (a testnet). To compare with the pool price, the guard treats 1 MockUSDC as roughly 1 USD; MockUSDC is a mock token with no real value and no peg.',
   },
   tradeguard: {
     name: 'TradeGuard',
