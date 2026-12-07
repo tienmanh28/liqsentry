@@ -122,27 +122,40 @@ async function crossCheck(rpc: RpcClient, cfg: IndexerConfig, headers: readonly 
     const h = String(lc(l.blockHash));
     got.set(h, (got.get(h) ?? new Set<string>()).add(key(l)));
   }
-  const asked = headers.filter((h) => items.some((a) => bloomMayContain(h.logsBloom, a)));
-  const pending: (Promise<unknown> | undefined)[] = [];
-  const startUpTo = (end: number): void => {
-    for (let i = pending.length; i < Math.min(end, asked.length); i++) {
-      const h = asked[i] as ChainHeader;
+  // A6 (F2): a header's bloom is judged when its turn (or the look-ahead) comes, not all up front: a malformed bloom of block k
+  // must not beat the error of a block before k, as when the blocks were checked one at a time. The look-ahead stops at it.
+  type Verdict = { asked: boolean } | { err: unknown };
+  const verdicts: Verdict[] = [];
+  const judge = (i: number): Verdict => verdicts[i] ??= ((): Verdict => {
+    try { return { asked: items.some((a) => bloomMayContain((headers[i] as ChainHeader).logsBloom, a)) }; } catch (err) { return { err }; }
+  })();
+  const pending: (Promise<unknown> | undefined)[] = []; // by header index
+  let scan = 0, outstanding = 0; // next header the look-ahead looks at; receipts requested and not yet checked
+  const startAhead = (): void => {
+    for (; scan < headers.length && outstanding < RECEIPTS_CONCURRENCY; scan++) {
+      const v = judge(scan);
+      if ('err' in v) return;
+      if (!v.asked) continue;
+      const h = headers[scan] as ChainHeader;
       const p = rpc.call<unknown>('eth_getBlockReceipts', [h.hash]).catch(atBlock(h.number));
       p.catch(() => undefined); // awaited below, in order; a failure of a later block after the batch already failed is dropped, not unhandled
-      pending.push(p);
+      pending[scan] = p;
+      outstanding++;
     }
   };
-  let next = 0; // index in `asked` of the next block to check
-  for (const h of headers) {
+  for (let i = 0; i < headers.length; i++) {
+    const h = headers[i] as ChainHeader;
     const have = got.get(h.hash) ?? new Set<string>();
-    if (asked[next] !== h) {
+    const v = judge(i);
+    if ('err' in v) throw v.err;
+    if (!v.asked) {
       if (have.size > 0) throw new IntegrityError('bloom_inconsistent', `block ${h.number}: logs returned but its logsBloom excludes every watched emitter`, { method: 'eth_getBlockByNumber', blockNumber: h.number });
       continue;
     }
-    startUpTo(next + RECEIPTS_CONCURRENCY);
-    const receipts = await pending[next];
-    pending[next] = undefined; // P7-6a A6 (F1): the answer of a block is dropped once it was awaited, or a 500-block batch holds them all (OOM under 96 MB)
-    next++;
+    startAhead();
+    const receipts = await pending[i];
+    pending[i] = undefined; // P7-6a A6 (F1): the answer of a block is dropped once it was awaited, or a 500-block batch holds them all (OOM under 96 MB)
+    outstanding--;
     if (!Array.isArray(receipts)) throw new IntegrityError('receipts_missing', `block ${h.number}: no receipts from the node`, { method: 'eth_getBlockReceipts', blockNumber: h.number });
     const expected = new Set<string>(), inReceipts = new Set<string>();
     for (const rc of receipts as { logs?: RpcLog[] }[]) {

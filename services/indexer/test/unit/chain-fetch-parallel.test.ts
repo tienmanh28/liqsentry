@@ -274,3 +274,61 @@ test('random faults: the parallel check and the sequential reference always agre
     assert.ok(par.m.maxInFlight() <= CAP);
   }
 });
+
+// ---- P7-6a A6 (F2): the bloom of a header is judged in block order, like the sequential reference does ----
+const MALFORMED = '0x1234';
+
+test('(F2) a malformed bloom at block k does not beat the error of an earlier block: receipts_missing at 1003, not the plain bloom Error', async () => {
+  const w = world(20);
+  (w.headers[10] as ChainHeader).logsBloom = MALFORMED;
+  const { ref, par } = await both(w, { receipts: (n, r) => (n === 1003 ? null : r) });
+  assert.equal(errClass(ref.error), 'receipts_missing');
+  assert.equal(errClass(par.error), 'receipts_missing');
+  assert.equal((par.error as IntegrityError).blockNumber, 1003n);
+});
+
+test('(F2) same with an earlier bloom_inconsistent, and with an earlier RpcError', async () => {
+  const w = world(20);
+  (w.headers[3] as ChainHeader).logsBloom = EMPTY; // block 1003 has logs: bloom_inconsistent
+  (w.headers[12] as ChainHeader).logsBloom = MALFORMED;
+  const a = await both(w);
+  assert.equal(errClass(a.ref.error), 'bloom_inconsistent');
+  assert.equal(errClass(a.par.error), 'bloom_inconsistent');
+  assert.equal((a.par.error as IntegrityError).blockNumber, 1003n);
+  const w2 = world(20);
+  (w2.headers[9] as ChainHeader).logsBloom = MALFORMED;
+  const b = await both(w2, { receipts: (n, r) => (n === 1006 ? Promise.reject(new RpcError('rpc', 'eth_getBlockReceipts: boom', -32000)) : r) });
+  assert.equal(errClass(b.ref.error), 'rpc:rpc');
+  assert.equal(errClass(b.par.error), 'rpc:rpc');
+});
+
+test('(F2) the malformed bloom itself is still an error (never skipped), at its own turn, and no block after it is requested', async () => {
+  const w = world(20);
+  (w.headers[6] as ChainHeader).logsBloom = MALFORMED;
+  const { ref, par } = await both(w);
+  assert.match(errClass(ref.error), /^other:Error: logsBloom must be 256 bytes of hex/);
+  assert.equal(errClass(par.error), errClass(ref.error));
+  assert.ok(par.m.receiptCalls().every((n) => n < 1006), `asked past the malformed block: ${par.m.receiptCalls().join(',')}`);
+  const first = (w.headers[0] as ChainHeader).logsBloom;
+  (w.headers[0] as ChainHeader).logsBloom = MALFORMED;
+  const z = await both(w);
+  assert.equal(errClass(z.par.error), errClass(z.ref.error));
+  assert.equal(z.par.m.receiptCalls().length, 0);
+  (w.headers[0] as ChainHeader).logsBloom = first;
+});
+
+test('(F2) random faults WITH malformed blooms: the parallel check and the sequential reference agree (same logs or same error class)', async () => {
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  for (let round = 0; round < 80; round++) {
+    const w = world(5 + Math.floor(rnd() * 30));
+    for (let k = 0; k < 1 + Math.floor(rnd() * 3); k++) (w.headers[Math.floor(rnd() * w.headers.length)] as ChainHeader).logsBloom = rnd() < 0.5 ? MALFORMED : EMPTY;
+    const target = 1000 + Math.floor(rnd() * w.headers.length), pick = rnd();
+    const fault: Fault = pick < 0.3 ? { receipts: (n, r) => (n === target ? null : r) } : pick < 0.5 ? { receipts: (n, r) => (n === target ? Promise.reject(new RpcError('rate_limited', 'x')) : r) } : pick < 0.7 ? { logs: (l) => l.filter((x) => x.blockHash !== hash(target)) } : {};
+    fault.delayMs = () => Math.floor(rnd() * 4);
+    const { ref, par } = await both(w, fault);
+    assert.equal(par.error === undefined ? 'ok' : errClass(par.error), ref.error === undefined ? 'ok' : errClass(ref.error), `round ${round}`);
+    if (ref.logs !== undefined) assert.deepEqual(par.logs, ref.logs, `round ${round}`);
+    assert.ok(par.m.maxInFlight() <= CAP);
+  }
+});
