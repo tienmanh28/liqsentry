@@ -4,7 +4,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveNetwork } from './src/config/network.ts';
-import { assertHostedHeaders, hostedOrigins, hostedRuntime, readSepoliaPublic } from './scripts/hosted-build.ts';
+import { assertHostedHeaders, hostedOrigins, hostedRuntime, hostedTitle, readSepoliaPublic, withHostedTitle } from './scripts/hosted-build.ts';
 import { buildOrigins, renderHeaders } from './scripts/security-headers.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 /**
  * P7-1 gate 1: fills the API / RPC origins of dist/_headers (copied from public/) from the build config; a bad value fails the build.
  * P7-5: with VITE_LIQSENTRY_NETWORK=sepolia the configuration is checked BEFORE the bundle is built (a refused configuration writes nothing), the origins
- * must be strict https ones, dist/deployment.sepolia.json is written (public addresses + RPC origin + block hash) and the Anvil file is removed.
+ * must be strict https ones, dist/deployment.sepolia.json is written (public addresses + RPC origin + block hash), the Anvil file is removed and the static <title> of dist/index.html is rewritten to the Sepolia one.
  */
 function securityHeaders(): Plugin {
   let cfg: ResolvedConfig;
@@ -36,6 +36,9 @@ function securityHeaders(): Plugin {
         writeFileSync(file, text);
         writeFileSync(join(outDir, 'deployment.sepolia.json'), `${JSON.stringify(hosted.runtime, null, 2)}\n`);
         rmSync(join(outDir, 'deployment.local.json'), { force: true });
+        // B5-2: the source index.html keeps the local title; the hosted output gets the Sepolia one (link previews do not run JS). No vite plugin hook beyond this one.
+        const index = join(outDir, 'index.html');
+        writeFileSync(index, withHostedTitle(readFileSync(index, 'utf8'), hostedTitle()));
         return;
       }
       const env = cfg.env as { VITE_LIQSENTRY_API_URL?: string };

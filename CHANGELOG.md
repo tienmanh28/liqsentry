@@ -1,0 +1,27 @@
+# Changelog
+
+Định dạng theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dự án chưa có phiên bản phát hành; mọi thay đổi dưới đây nằm ở `Unreleased`.
+Đây là nhật ký thay đổi, không phải đặc tả (nguồn sự thật: `LIQSENTRY_MASTER_SPEC.md`) và không tuyên bố điều gì về mức độ đáng tin của hệ thống.
+
+## [Unreleased]
+
+### P7-6b — dọn phần hosting sau lần chạy thật 06–07/12/2026
+#### Changed
+- `render.yaml`: bỏ `maxShutdownDelaySeconds` (Render free từ chối); đầu file nói rõ Blueprint chưa chạy thật và đường đã kiểm chứng là tạo dịch vụ bằng tay. Test `render-blueprint` khớp (p7-56).
+- `docs/deploy/RUNBOOK-P7-5-HOSTING.md`: viết lại theo sự thật đã đo: Cách B (tay) là đường đã chạy, RPC worker phải hỗ trợ `eth_getBlockReceipts` (bảng RPC kèm nguồn đo), `LIQSENTRY_MAX_RANGE`/`LIQSENTRY_MAX_LOG_RANGE`, tốc độ bắt kịp và khởi động nguội (mẫu nhỏ), vòng curl chỉ-GET tự dừng khi READY, cách đọc log deploy, bảng triệu chứng → xử lý, rollback cơ bản, mục "đã/chưa chứng minh" (p7-56).
+- Web: tiêu đề tab của bản hosted là "LiqSentry — bản demo Sepolia (token giả)" / "LiqSentry — Sepolia testnet demo (mock tokens)" (đặt lúc chạy); glossary `oracle`/`gas` và `lab.intro` nói rõ bản nào, chain nào (p7-57).
+#### Added
+- `docs/evidence/p7/`: log smoke hosted (29 PASS) và log cold start kèm README (p7-58).
+- `docs/deploy/INCIDENT-2026-12-06-hosted-worker.md`: nhật ký sự cố worker `receipts_missing` (p7-58).
+- B5 (p7-59..p7-61, sau review của Owner): glossary `oracle` nói MockUSDC là token giả, không giá trị, không neo giá; `<title>` tĩnh của bản hosted là tiêu đề Sepolia; đính chính INCIDENT/RUNBOOK (drpc/1rpc/rpc.sepolia.org đo từ máy Owner, không phải từ Render; tốc độ 100 block/pass là ~8 chứ không phải ~10 block/s) và thêm số đo gốc `docs/evidence/p7/incident-2026-12-06-measurements.md`.
+
+### P7-6a — indexer/worker hosted chịu lỗi tốt hơn (PR #15, merge `e8d3813`)
+#### Added
+- Log `pass` lỗi có `method`, `kind`, `httpStatus`/`rpcCode`, `blockNumber`, `detail` đã lọc URL (p7-48).
+- `init` đường nhanh: trả ready không cần khóa chuỗi khi namespace đã có, đầy đủ và khớp (p7-51).
+#### Changed
+- `crossCheck` lấy `eth_getBlockReceipts` song song, trần 8; kiểm vẫn theo thứ tự block (100 block: 25,0 s → 5,2 s đo thật) (p7-49).
+- `init` chờ khóa chuỗi ~5 phút (5→10→20→30 s) thay vì thất bại ngay (p7-50).
+#### Fixed
+- `crossCheck` giữ mọi phản hồi receipts đến hết lô (nguy cơ OOM với heap 96 MB) (p7-52, review F1, High).
+- Bloom hỏng không còn thắng lỗi của block sớm hơn (p7-54, F2); lọc `detail` rộng hơn (p7-53, F5); `sanitizeDetail` cắt đầu vào ở 1000 ký tự, không còn bình phương trên chuỗi dài (p7-55).

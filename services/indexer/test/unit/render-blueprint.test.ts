@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { HOSTED_INTERVAL_MS, planHosted, readPublicDeployment } from '../../src/hosted/plan.ts';
 
 /**
- * P7-5: render.yaml (repository root) is the hand-applied Blueprint of the hosted service. No YAML dependency is added, so the file is read
+ * P7-5, P7-6b: render.yaml (repository root) is the hand-applied Blueprint of the hosted service. No YAML dependency is added, so the file is read
  * with the small line rules its own layout follows (a service key, then `- key:` blocks). The checks tie it to the code: every variable the
  * hosted plan needs is there, secrets are `sync: false` and carry no value, and the fixed values are accepted by planHosted itself.
  */
@@ -50,8 +50,16 @@ test('one free web service that starts the hosted command from the indexer direc
   assert.equal(serviceField('buildCommand'), 'npm ci --omit=dev');
 });
 
-test('the platform waits longer for the shutdown than the supervisor does (20 s)', () => {
-  assert.ok(Number(serviceField('maxShutdownDelaySeconds')) > 20);
+test('no `maxShutdownDelaySeconds`: the Render free plan refuses a Blueprint that sets it (observed on the real host, P7-6b)', () => {
+  assert.equal(serviceField('maxShutdownDelaySeconds'), undefined);
+  assert.doesNotMatch(code.join('\n'), /maxShutdownDelaySeconds/);
+});
+
+test('the header says plainly that the Blueprint was not run and that the hand-made service is the verified path', () => {
+  const head = text.split('\n').filter((l) => l.startsWith('#')).join('\n');
+  assert.match(head, /has NOT been run on Render/);
+  assert.match(head, /BY HAND/);
+  assert.match(head, /RUNBOOK-P7-5-HOSTING\.md, section 5/);
 });
 
 test('every secret or account-specific variable is `sync: false` with no value; nothing else is', () => {

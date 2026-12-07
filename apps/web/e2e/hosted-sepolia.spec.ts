@@ -99,6 +99,8 @@ test('/activity on the hosted build: reads deployment.sepolia.json (never the lo
   expect(res?.headers()['content-security-policy']).toBe(headersFor(host.rules, '/activity')['Content-Security-Policy']);
   await expect(page.getByTestId('sync-badge')).toHaveAttribute('data-kind', 'synced');
   await expect(page.getByTestId('disclaimer')).toContainText('Sepolia');
+  await expect(page).toHaveTitle(/Sepolia/); // P7-6b: the hosted tab title is set at run time, it is not the static "local lab" one
+  expect(await page.title()).not.toMatch(/local/i);
   await expect(page.getByTestId('cold-start-hint')).toHaveCount(0); // synced: nothing to explain
   await expect(page.locator('body')).not.toContainText('31337'); // no local-chain wording on the Sepolia site (wallet help, banners)
   await expect(page.locator('body')).not.toContainText('Anvil local');

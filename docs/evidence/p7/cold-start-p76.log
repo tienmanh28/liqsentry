@@ -1,0 +1,27 @@
+=== run 1 19:40:00
+INFO wake-up: first answer from the API after 28.6 s (a free server that was asleep needs about a minute)
+INFO sync latency: indexed through block 12288695, observed head 12288695, lag unknown, worker heartbeat 472 s ago, worker SYNCING
+WARN indexer sync: STALE: not READY yet. Right after a wake-up this is normal: the worker reads the blocks it missed; run again in a few minutes
+summary: 28 PASS, 0 FAIL, 1 WARN, 2 INFO
+
+real	0m52.702s
+user	0m0.194s
+sys	0m0.079s
+=== run 2 19:42:22
+INFO wake-up: first answer from the API after 0.5 s (a free server that was asleep needs about a minute)
+INFO sync latency: indexed through block 12288738, observed head 12288738, lag 0 blocks (about 0 s of Sepolia blocks), worker heartbeat 2 s ago, worker SYNCING
+PASS indexer sync: READY (lag 0)
+summary: 29 PASS, 0 FAIL, 0 WARN, 2 INFO
+
+real	0m24.307s
+user	0m0.153s
+sys	0m0.068s
+=== run 3 19:44:17
+INFO wake-up: first answer from the API after 0.4 s (a free server that was asleep needs about a minute)
+INFO sync latency: indexed through block 12288745, observed head 12288745, lag 0 blocks (about 0 s of Sepolia blocks), worker heartbeat 13 s ago, worker SYNCING
+PASS indexer sync: READY (lag 0)
+summary: 29 PASS, 0 FAIL, 0 WARN, 2 INFO
+
+real	1m27.685s
+user	0m0.212s
+sys	0m0.035s

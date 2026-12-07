@@ -1,12 +1,18 @@
-# Render Blueprint for the LiqSentry hosted API + worker (P7-5). NOT applied by anything in this repository: the Owner creates the service
-# by hand following docs/deploy/RUNBOOK-P7-5-HOSTING.md. Field names are those of https://render.com/docs/blueprint-spec.
+# Render Blueprint for the LiqSentry hosted API + worker (P7-5, P7-6b).
+#
+# STATUS: this Blueprint has NOT been run on Render. Nothing in this repository applies it. The path that was verified on the real host is
+# creating the service BY HAND in the dashboard (docs/deploy/RUNBOOK-P7-5-HOSTING.md, section 5, "Cach B"): the fields below, plus the optional variables of RUNBOOK section 2 (LIQSENTRY_MAX_RANGE, LIQSENTRY_MAX_LOG_RANGE).
+# This file documents those fields and is checked against the code by services/indexer/test/unit/render-blueprint.test.ts; a Blueprint created
+# from it is untested. It deliberately has NO `maxShutdownDelaySeconds`: Render's free plan refuses a Blueprint that sets it
+# ("max shutdown delay is not supported for free tier services").
+# Field names are those of https://render.com/docs/blueprint-spec.
 #
 # ONE free web service runs two processes in the same container (src/bin/hosted.ts): the read-only API (listens on $PORT) and the
 # worker (reads Sepolia, writes the database). Render's free plan has no background worker, and a free web service sleeps after 15 minutes
 # without traffic (about 1 minute to wake); on wake-up the worker catches up from its checkpoint.
 #
-# No secret is in this file. Every value that is a secret or depends on the Owner's accounts is `sync: false`: Render asks for it in the
-# dashboard when the Blueprint is first created and never stores it here. The names are listed in the runbook with a fake example each.
+# No secret is in this file. Every value that is a secret or depends on the Owner's accounts is `sync: false` (a secret variable): Render asks for
+# it in the dashboard when the Blueprint is first created and never stores it here. The names are listed in the runbook with a fake example each.
 previews:
   generation: "off" # no pull-request preview services (each would need its own database and secrets, and would count against the free hours)
 
@@ -23,7 +29,6 @@ services:
     startCommand: node src/bin/hosted.ts
     healthCheckPath: /v1/health
     autoDeployTrigger: "off" # a deploy happens only when the Owner starts it (a wrong push must not restart the indexer)
-    maxShutdownDelaySeconds: 30 # longer than the supervisor's own 20 s grace for stopping both processes
     envVars:
       # --- not secret: fixed by this deployment -------------------------------------------------------------------------------------------
       - key: NODE_VERSION

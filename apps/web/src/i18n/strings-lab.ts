@@ -2,8 +2,8 @@
 export const LAB_STRINGS = {
   'lab.title': { vi: 'Lab bằng chứng TradeGuard (11 kịch bản)', en: 'TradeGuard evidence lab (11 scenarios)' },
   'lab.intro': {
-    vi: 'Trang này đọc MỘT ảnh chụp bằng chứng đã làm sạch, đi kèm bản build web. Không có API nào được gọi và trang không chạy lại kịch bản. Tên, mô tả và tên kiểm tra của kịch bản giữ nguyên tiếng Anh như trong bằng chứng gốc.',
-    en: 'This page reads ONE sanitized evidence snapshot shipped with the web build. No API is called and the page does not rerun the scenarios. Scenario titles, descriptions and check names stay as in the original evidence.',
+    vi: 'Trang này đọc MỘT ảnh chụp bằng chứng đã làm sạch, đi kèm bản build web. Ảnh chụp này được tạo từ một lần chạy trên Anvil local (chain 31337), KHÔNG phải trên Sepolia, kể cả khi bạn đang xem bản Sepolia. Không có API nào được gọi và trang không chạy lại kịch bản. Tên, mô tả và tên kiểm tra của kịch bản giữ nguyên tiếng Anh như trong bằng chứng gốc.',
+    en: 'This page reads ONE sanitized evidence snapshot shipped with the web build. The snapshot comes from one run on a local Anvil chain (31337), NOT on Sepolia, even when you are viewing the Sepolia site. No API is called and the page does not rerun the scenarios. Scenario titles, descriptions and check names stay as in the original evidence.',
   },
   'lab.loading': { vi: 'Đang tải bằng chứng…', en: 'Loading the evidence…' },
   'lab.error': { vi: 'Không đọc được bằng chứng Lab ({error}). Không hiển thị kết quả nào.', en: 'The Lab evidence could not be read ({error}). No result is shown.' },

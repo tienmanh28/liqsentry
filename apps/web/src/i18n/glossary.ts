@@ -68,8 +68,8 @@ export const GLOSSARY = {
   },
   oracle: {
     name: 'Oracle',
-    vi: 'Nguồn giá tham chiếu bên ngoài pool. Ở môi trường local này oracle là bản mô phỏng (mock), không phải giá thị trường thật.',
-    en: 'A reference price source outside the pool. In this local environment the oracle is a mock, not a real market price.',
+    vi: 'Nguồn giá tham chiếu bên ngoài pool: bản local dùng oracle mô phỏng (mock), bản Sepolia đọc feed ETH/USD của Chainlink trên Sepolia (testnet). Để so với giá pool, guard tạm coi 1 MockUSDC ≈ 1 USD; MockUSDC là token giả, không có giá trị thật và không neo giá.',
+    en: 'A reference price source outside the pool: the local build uses a mock oracle; the Sepolia build reads the Chainlink ETH/USD feed on Sepolia (a testnet). To compare with the pool price, the guard treats 1 MockUSDC as roughly 1 USD; MockUSDC is a mock token with no real value and no peg.',
   },
   tradeguard: {
     name: 'TradeGuard',
@@ -88,8 +88,8 @@ export const GLOSSARY = {
   },
   gas: {
     name: 'Gas',
-    vi: 'Phí mạng trả để xử lý giao dịch, tính bằng ETH. Trên Anvil local, ETH chỉ là tiền thử nghiệm.',
-    en: 'The network fee paid to process a transaction, in ETH. On local Anvil the ETH is test money only.',
+    vi: 'Phí mạng trả để xử lý giao dịch, tính bằng ETH. Trên Anvil local hoặc Sepolia, ETH chỉ là tiền thử nghiệm, không có giá trị thật.',
+    en: 'The network fee paid to process a transaction, in ETH. On local Anvil or on Sepolia the ETH is test money only, with no real value.',
   },
   simulation: {
     name: 'Simulation',
