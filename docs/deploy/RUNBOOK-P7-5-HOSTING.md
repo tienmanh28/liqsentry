@@ -1,8 +1,8 @@
 # RUNBOOK P7-5 — chạy LiqSentry trên hosting miễn phí (Cloudflare Pages + Render free + Neon), trỏ vào pool Sepolia thật
 
 **Phạm vi.** Đưa web, API và worker lên hosting miễn phí, dùng pool Sepolia đã deploy ở P7-4 (chain 11155111, indexer bắt đầu ở block 12262775).
-**Trạng thái tài liệu.** Do model viết, tự rà (self-review), KHÔNG phải independent review. Mọi thứ dưới đây **chưa được chạy trên host thật**: repo chỉ chuẩn bị mã, cấu hình và kiểm tra cục bộ.
-Danh sách điều chưa chứng minh được nằm ở mục 11. Nguồn sự thật vẫn là `LIQSENTRY_MASTER_SPEC.md`; tài liệu này không phải đặc tả.
+**Trạng thái tài liệu.** Do model viết, tự rà (self-review), KHÔNG phải independent review. Bản gốc (P7-5) viết trước khi có host thật; **P7-6b (07/12/2026) sửa lại theo những gì Owner đã chạy và đo thật trên hosting ngày 06–07/12/2026** (nguồn: nhật ký của Owner; log đo `docs/evidence/p7/`).
+Điều đã chạy thật: dịch vụ Render tạo bằng tay (mục 5, Cách B), worker bắt kịp, smoke đầy đủ 29 PASS / 0 FAIL / 0 WARN, deploy commit `e8d3813`. Điều **chưa** chạy thật (Blueprint `render.yaml`, nhiều giới hạn khác) nằm ở mục 11. Nguồn sự thật vẫn là `LIQSENTRY_MASTER_SPEC.md`; tài liệu này không phải đặc tả.
 
 > Quy tắc chung: không dán mật khẩu, URL kết nối, URL RPC có khóa hay seed vào chat, repo hay `.env`. Ô nhập bí mật của Render là nơi duy nhất giữ chúng.
 > AI không đăng nhập, không gọi API của Render/Cloudflare/Neon và không giữ bí mật nào của bạn.
@@ -40,11 +40,12 @@ Một web service Render chạy hai tiến trình trong cùng container (`node s
 | `LIQSENTRY_TRUSTED_PROXY_HOPS` | `render.yaml` | không | `0` (xem mục 9) |
 | `LIQSENTRY_DATABASE_URL` | hỏi ở dashboard | **CÓ** | `<URL postgres của role indexer_writer, endpoint direct, mật khẩu ở trong>` |
 | `LIQSENTRY_API_DATABASE_URL` | hỏi ở dashboard | **CÓ** | `<URL postgres của role api_reader, endpoint direct, mật khẩu ở trong>` |
-| `LIQSENTRY_RPC_URL` | hỏi ở dashboard | **CÓ** (có thể chứa khóa nhà cung cấp) | `https://<nhà-cung-cấp-rpc>/<khóa>` |
+| `LIQSENTRY_RPC_URL` | hỏi ở dashboard | **CÓ** (có thể chứa khóa nhà cung cấp) | RPC **phải hỗ trợ `eth_getBlockReceipts` theo block hash cho block cũ, từ IP của Render** (mục 5A). Đã kiểm chứng: `https://sepolia.gateway.tenderly.co` (công khai, không khóa). Nếu dùng nhà cung cấp có khóa: `https://<nhà-cung-cấp-rpc>/<khóa>` |
 | `LIQSENTRY_DEPLOYMENT_BLOCK_HASH` | hỏi ở dashboard | không (dữ liệu chain công khai) | `0x<64 ký tự hex>` (mục 4) |
 | `LIQSENTRY_API_ORIGIN` | hỏi ở dashboard | không | `https://liqsentry.pages.dev` (một origin, https, không có `/` cuối) |
 | `PORT` | Render tự đặt | không | (không đặt tay) |
-| *tùy chọn* `LIQSENTRY_MAX_LOG_RANGE` | thêm tay | không | `1000` (nếu RPC từ chối dải `eth_getLogs` rộng) |
+| `LIQSENTRY_MAX_RANGE` | thêm tay (đã dùng thật) | không | `100`: số block mỗi pass. Mặc định của worker là 500, nhưng giá trị đã đo ở hosting là 10 (chậm, ~3,8 block/s) và 100 (~10 block/s); khuyến nghị 100 sau P7-6a (mục 9) |
+| `LIQSENTRY_MAX_LOG_RANGE` | thêm tay (đã dùng thật) | không | `1000`: trần dải mỗi lời gọi `eth_getLogs` (RPC công khai hay từ chối dải rộng) |
 | *tùy chọn* `LIQSENTRY_API_STALE_AFTER_S`, `LIQSENTRY_API_RATE_PER_MIN`, `LIQSENTRY_API_BURST` | thêm tay | không | mặc định 60 / 60 / 10 |
 
 **Cloudflare Pages** (project `liqsentry`). Tất cả KHÔNG bí mật vì chúng đi vào bundle và `_headers` công khai; **đừng đặt khóa nào ở đây**.
@@ -97,23 +98,52 @@ Giá trị in ra (`0x` + 64 hex) dán vào ô `LIQSENTRY_DEPLOYMENT_BLOCK_HASH` 
 
 ## 5. Render — API + worker
 
-**Điều kiện:** nhánh có `render.yaml` đã được bạn push lên GitHub (AI không push). Chọn một trong hai cách:
+**Điều kiện:** nhánh có mã hosted đã được bạn push lên GitHub (AI không push).
 
-**Cách A — Blueprint (khuyên dùng).** **[OWNER BẤM]** Render → New → Blueprint → chọn repo và nhánh có `render.yaml`. Render đọc file, hỏi năm giá trị bí mật/tùy tài khoản (bảng mục 2). Điền: hai URL Neon (mục 3), URL RPC của indexer, hash block (mục 4), `LIQSENTRY_API_ORIGIN` = `https://liqsentry.pages.dev`.
-`render.yaml` đặt sẵn: gói free, region Singapore, `rootDir: services/indexer`, build `npm ci --omit=dev`, start `node src/bin/hosted.ts`, health check `/v1/health`, `autoDeployTrigger: "off"` (chỉ deploy khi bạn bấm), không tạo preview cho pull request.
+**Cách B — tạo tay: ĐÂY LÀ ĐƯỜNG ĐÃ CHẠY THẬT (06–07/12/2026).** Render free **không chấp nhận Blueprint** có `maxShutdownDelaySeconds` (lỗi thật: "max shutdown delay is not supported for free tier services"), nên dịch vụ được tạo bằng tay.
+**[OWNER BẤM]** Render → New → Web Service, kết nối repo, rồi điền đúng các ô sau:
 
-**Cách B — tay.** **[OWNER BẤM]** New → Web Service, cùng các trường như trên, runtime Node, và nhập đủ biến ở bảng mục 2.
+| Ô | Giá trị đã dùng |
+|---|---|
+| Name | `liqsentry-api` (URL thật đọc ở dashboard: `https://liqsentry-api.onrender.com`) |
+| Language / runtime | Node |
+| Region | Singapore (**không đổi được sau khi tạo**; gần Neon) |
+| Instance type | Free |
+| Branch | `main` |
+| Root Directory | `services/indexer` |
+| Build Command | `npm ci --omit=dev` |
+| Start Command | `node src/bin/hosted.ts` |
+| Health Check Path | `/v1/health` |
+| Auto-Deploy | **Off** (chỉ deploy khi bạn bấm; một lần push sai không được khởi động lại indexer) |
+| Environment | toàn bộ biến ở bảng mục 2 (hai biến `LIQSENTRY_MAX_*` đặt tay) |
+
+**Cách A — Blueprint (`render.yaml`): CHƯA chạy thật.** `render.yaml` ghi lại cùng các trường (đã bỏ `maxShutdownDelaySeconds` ở P7-6b để không vấp lỗi trên) và được test đối chiếu với mã, nhưng chưa ai dùng nó để tạo dịch vụ trên Render. Nếu bạn thử: Render → New → Blueprint → chọn repo/nhánh; nó hỏi năm biến `sync: false` (bảng mục 2); hai biến `LIQSENTRY_MAX_*` không có trong file nên thêm tay sau đó. Ghi lại kết quả thật vào báo cáo thay vì giả định nó chạy.
 
 Sau khi tạo:
 
-1. **[OWNER BẤM]** đọc URL thật của dịch vụ ở dashboard (tên `liqsentry-api` cho URL dạng `https://liqsentry-api.onrender.com` *nếu tên còn trống*; tài liệu Render không nói rõ cách xử lý tên trùng, nên **đọc URL thật, đừng suy ra**). Nếu tên bị trùng: đổi tên, và nhớ cập nhật `VITE_LIQSENTRY_API_URL` ở mục 7.
-2. **[ĐỌC KẾT QUẢ]** log của lần deploy đầu: tìm dòng `namespace_ready`, rồi `child_start` cho `worker` và `api`. Log không in URL kết nối, mật khẩu hay khóa; nếu thấy chúng, **dừng và báo**.
+1. **[OWNER BẤM]** đọc URL thật của dịch vụ ở dashboard (đừng suy ra từ tên). Nếu tên bị trùng: đổi tên, và nhớ cập nhật `VITE_LIQSENTRY_API_URL` ở mục 7.
+2. **[ĐỌC KẾT QUẢ]** log của lần deploy đầu: tìm dòng `namespace_ready`, rồi `child_start` cho `worker` và `api` (mục 12 cách đọc log). Log không in URL kết nối, mật khẩu hay khóa; nếu thấy chúng, **dừng và báo**.
 3. Chuyện có thể xảy ra ở lần chạy đầu và nghĩa của nó:
    - `fatal` với mã thoát 2 và tên biến: thiếu/sai biến (giá trị không được in). Sửa biến rồi deploy lại.
    - `init_failed attempts 3`: database không nhận kết nối (Neon đang thức dậy, sai host, sai mật khẩu, thiếu LOGIN). Chưa có worker hay API nào được khởi động; sửa rồi deploy lại.
    - Dịch vụ cứ khởi động lại liên tục: tiến trình con chết thì cả hai bị dừng và dịch vụ thoát mã khác 0 để Render khởi động lại (thiết kế có chủ ý); đọc dòng `child_exit` để biết con nào chết.
 
-**Chưa biết cho tới khi chạy thật** (tài liệu Render không nêu): `rootDir` có đổi thư mục chạy của lệnh build/start hay không (ta giả định có); dòng `maxShutdownDelaySeconds` có được gói free chấp nhận không (nếu Blueprint báo lỗi ở dòng này: xóa dòng, nó chỉ để dành thời gian cho tiến trình dừng êm); định dạng `NODE_VERSION`. Nếu build không tìm thấy `package.json` hay dùng sai Node: báo lại thay vì đoán.
+### 5A. RPC của worker: bắt buộc có `eth_getBlockReceipts` (bài học sự cố 06/12/2026)
+
+Worker đối chiếu từng block bằng `eth_getBlockReceipts` theo block hash (kiểm toàn vẹn: log nhận được phải khớp bloom và receipts). RPC phải trả đủ receipts cho **block cũ**, từ **IP của Render**.
+Nếu không, worker ném `IntegrityError receipts_missing` và kẹt ở `DEGRADED` (chi tiết ở `docs/deploy/INCIDENT-2026-12-06-hosted-worker.md`).
+
+Các RPC Sepolia đã thử từ Render (nguồn: nhật ký của Owner, 06–07/12/2026):
+
+| RPC | Kết quả |
+|---|---|
+| `https://sepolia.gateway.tenderly.co` (công khai, không khóa) | **Dùng được**: worker bắt kịp. Đang dùng cho `LIQSENTRY_RPC_URL` |
+| `https://ethereum-sepolia-rpc.publicnode.com` | Từ Render trả **thiếu receipts** → `receipts_missing`, worker kẹt `DEGRADED`. (Trình duyệt vẫn dùng nó cho web, vì web không cần receipts) |
+| `https://sepolia.drpc.org` | Lỗi "free plan" |
+| `https://1rpc.io/sepolia` | Không hỗ trợ method |
+| `https://rpc.sepolia.org` | 404 |
+
+Đây là kết quả của một thời điểm; nhà cung cấp có thể đổi chính sách. Trước khi đổi RPC của worker, chạy kiểm tra chỉ-đọc `eth_getBlockReceipts` cho một block cũ (vài nghìn block trước head) từ mạng của chính Render hoặc xem pass đầu sau deploy. Web (biến `LIQSENTRY_WEB_RPC_URL` của Pages) **khác biến này** và có thể là RPC khác.
 
 ## 6. Smoke test sau khi Render chạy (chưa có web)
 
@@ -167,9 +197,21 @@ file local `deployment.local.json` **không** bị phát hành như file deploym
 
 **Render free ngủ sau 15 phút không có lưu lượng vào, và cần khoảng 1 phút để thức** (theo tài liệu Render đã đọc). Hệ quả, nói thẳng:
 - Người mở web lần đầu sau thời gian rảnh thấy lỗi kết nối hoặc chờ lâu (client web timeout 8 giây). UI có dòng giải thích bằng tiếng Việt/Anh ở huy hiệu đồng bộ và ở thông báo lỗi khi trạng thái là *đang bắt kịp, cũ, chưa bắt đầu, không rõ* hoặc API *không trả lời / chưa sẵn sàng*; dòng đó **chỉ thêm lý do**, không đổi trạng thái, không làm nhẹ cờ cảnh báo (Master Spec §3).
-- Worker **chỉ chạy khi dịch vụ thức**. Sau khi thức, nó đọc bù các block bị bỏ lỡ từ checkpoint. Khối lượng bù = thời gian ngủ ÷ 12 giây (ngủ 8 giờ ≈ 2400 block). Tốc độ bù phụ thuộc RPC và CPU 0,1 của gói free: ở G0 đo trên RPC công khai ~0,5 giây/block cho phần đối chiếu receipts, tức là một đêm ngủ **có thể mất hàng chục phút** để về trạng thái `READY`. **Chưa đo trên Render**; số thật nằm ở dòng `sync latency` của smoke.
-- Trong lúc bù, `/v1/sync` báo `CATCHING_UP` và số liệu là cũ. Ngay sau khi thức, nhịp tim cũ hơn `LIQSENTRY_API_STALE_AFTER_S` (mặc định 60 giây) có thể khiến trạng thái là `STALE`: cờ này là đúng về ý nghĩa (dữ liệu chưa tươi), không phải lỗi. Chỉnh biến đó chỉ làm đổi *nhãn*, không làm dữ liệu tươi hơn.
-- Không dùng số liệu của lúc đang bù làm hiện trạng pool.
+- **Thời gian thức (đo thật, mẫu rất nhỏ: 2 lần, KHÔNG ngoại suy).** (1) 06/12/2026, sau ~2 ngày ngủ: 39,7 s (nhật ký của Owner). (2) 07/12/2026 19:40, một lần chạy smoke: lần trả lời đầu tiên của API sau 28,6 s (log `docs/evidence/p7/cold-start-p76.log`; log không ghi dịch vụ đã ngủ bao lâu trước đó). Hai lần chạy sau của cùng log (0,5 s và 0,4 s) là dịch vụ đã thức, **không phải** khởi động nguội. Tài liệu Render nói "khoảng 1 phút"; hai số đo đều dưới mức đó nhưng hai số không đủ để hứa một con số.
+- Worker **chỉ chạy khi dịch vụ thức**. Sau khi thức, nó đọc bù các block bị bỏ lỡ từ checkpoint. Khối lượng bù = thời gian ngủ ÷ 12 giây (ngủ 8 giờ ≈ 2400 block; ~2,6 ngày ≈ 19 000 block).
+- **Tốc độ bắt kịp (đo thật trên Render, RPC Tenderly, một lần mỗi cấu hình):** ~3,8 block/s với `LIQSENTRY_MAX_RANGE=10`; ~10 block/s với `LIQSENTRY_MAX_RANGE=100` (824 block trong ~1 phút 40 giây). Từ số sau suy ra **ước tính** ~30 phút để bù ~19 000 block (sau ~2,6 ngày ngủ); đây là phép nhân, **chưa được đo** cho một kỳ ngủ dài. Vì vậy `LIQSENTRY_MAX_RANGE=100` là giá trị khuyến nghị (sau P7-6a: receipts lấy song song trần 8, nên 100 block/pass không còn quá chậm).
+- **Trong lúc bù, `/v1/sync` báo `CATCHING_UP` (hoặc `SYNCING`/`STALE`) và số liệu là cũ.** Ngay sau khi thức, nhịp tim cũ hơn `LIQSENTRY_API_STALE_AFTER_S` (mặc định 60 giây) có thể khiến trạng thái là `STALE`: cờ này đúng về ý nghĩa (dữ liệu chưa tươi), không phải lỗi. Mẫu thật: smoke 07/12 19:40 báo `STALE` với nhịp tim 472 s tuổi, hai phút sau `READY` lag 0 (cùng log). Chỉnh biến đó chỉ làm đổi *nhãn*, không làm dữ liệu tươi hơn. Không dùng số liệu của lúc đang bù làm hiện trạng pool.
+- **Giữ dịch vụ thức cho tới khi bắt kịp (khi nghi ngờ đã ngủ lâu).** Vì worker chỉ chạy khi có traffic, sau kỳ ngủ dài hãy tự tạo traffic cho đến khi `READY`. Vòng sau **chỉ GET**, có trần ~1 giờ, **tự dừng khi `READY`** (không phải bộ ping vô hạn):
+  ```bash
+  API=https://liqsentry-api.onrender.com
+  for i in $(seq 1 180); do
+    s=$(curl -s --max-time 30 "$API/v1/sync" | python3 -c 'import sys,json; print(json.load(sys.stdin)["data"]["status"])' 2>/dev/null)
+    echo "$(date +%H:%M:%S) ${s:-no-answer}"
+    [ "$s" = "READY" ] && break
+    sleep 20
+  done
+  ```
+  Mỗi lần gọi `/v1/sync` cũng làm Neon thức: vì vậy vòng chỉ chạy một lần khi cần và dừng ngay khi `READY`, không để chạy nền.
 
 **`LIQSENTRY_TRUSTED_PROXY_HOPS` — quyết định mở.** Tài liệu Render đã đọc **không nói** có bao nhiêu proxy đứng trước container. Repo gửi `0` (khóa rate-limit = địa chỉ TCP đối tác, bỏ qua `X-Forwarded-For`).
 Nếu Render có load balancer ở trước, với `0` **mọi người dùng chung MỘT bucket** (an toàn nhưng một client xấu làm 429 cho người khác; bucket mặc định 10 yêu cầu rồi 1 yêu cầu/giây). Giá trị lớn hơn thực tế thì khóa lấy từ phần do client tự viết (giả mạo được).
@@ -186,25 +228,56 @@ Thí nghiệm gợi ý, chỉ đọc: đặt `LIQSENTRY_TRUSTED_PROXY_HOPS=1`, t
 | Cloudflare Pages | 500 build/tháng; `_headers` tối đa 100 luật | đủ cho một `_headers` 1 luật |
 
 - **RAM.** Đo cục bộ (Anvil + Postgres): worker ~135 MB, tổng đỉnh khi bắt kịp ~324 MB, nhàn rỗi ~311–326 MB, trên trần 512 MB của Render. Cả hai tiến trình chạy với `--max-old-space-size=96 --max-semi-space-size=2`. **Đây là số cục bộ, không phải số trên Render**; nếu Render báo hết bộ nhớ (OOM) thì dịch vụ khởi động lại, hãy báo lại.
-- **Không đặt bộ ping/giám sát giữ thức.** Nó sẽ giữ Render thức (tốn 750 giờ) và giữ Neon thức (cạn 100 CU-giờ).
-- **RPC công khai** có thể giới hạn tốc độ hoặc dải `eth_getLogs`: worker đã có thử lại khi 429; nếu bị từ chối vì dải quá rộng, đặt `LIQSENTRY_MAX_LOG_RANGE`. Không có cam kết dịch vụ (SLA).
-- **Quay lại phiên bản trước.** `render.yaml` tắt tự deploy, nên bản đang chạy chỉ đổi khi bạn bấm deploy. Để quay lại: deploy lại commit cũ từ dashboard Render; với Pages: deploy lại commit cũ (hoặc dùng chức năng quay lại bản deploy trước của Pages). **Cách thao tác chính xác trên dashboard chưa được đọc ở P7-5**, hãy xem trang quay lại bản cũ (rollback) của từng nhà cung cấp trước khi dùng.
-  Database chỉ đi tới (migration cũ bất biến): không có "rollback database"; về dựng lại chỉ mục xem mục ngay dưới.
+- **Không đặt bộ ping/giám sát giữ thức chạy mãi.** Nó sẽ giữ Render thức (tốn 750 giờ) và giữ Neon thức (cạn 100 CU-giờ). Ngoại lệ có hạn: vòng curl tự dừng khi `READY` ở mục 9.
+- **RPC công khai** có thể giới hạn tốc độ hoặc dải `eth_getLogs`: worker đã có thử lại khi 429; nếu bị từ chối vì dải quá rộng, đặt `LIQSENTRY_MAX_LOG_RANGE` (đang dùng 1000). RPC của worker còn phải hỗ trợ `eth_getBlockReceipts` (mục 5A). Không có cam kết dịch vụ (SLA).
+- **Quay lại phiên bản trước (cơ bản; chưa diễn tập).** Auto-Deploy của Render đang Off nên bản đang chạy chỉ đổi khi bạn bấm deploy.
+  Render: dashboard của dịch vụ → Deploy (hoặc Manual Deploy) → chọn deploy/commit trước đó rồi deploy lại (nếu dashboard chỉ cho "Deploy a specific commit", dán commit cũ). Cloudflare Pages: project → Deployments → chọn bản trước → rollback/promote bản đó thành production.
+  Tên nút có thể khác theo giao diện hiện tại của nhà cung cấp và **chưa được thử ở đây**: đọc trang rollback của nhà cung cấp trước khi dùng. Database chỉ đi tới (migration cũ bất biến): không có "rollback database"; về dựng lại chỉ mục xem mục ngay dưới.
+  Deploy lúc worker đang bắt kịp: xem mục 12 (init đường nhanh, `LOCK_HELD` thoáng qua).
 - **Dựng lại chỉ mục (`RESYNC_REQUIRED`).** `/v1/sync` báo `RESYNC_REQUIRED` hoặc `BLOCKED_CONFIG`: API từ chối phục vụ, cần người vận hành. **Khoảng trống của P7-5:** `src/bin/retire-namespace.ts` đọc manifest qua `LIQSENTRY_MANIFEST`,
   còn ở chế độ hosted manifest chỉ được dựng trong thư mục tạm lúc khởi động, nên **chưa có lệnh sẵn để retire namespace Sepolia trên hosting**. Không tự chế lệnh: tạm dừng (suspend) dịch vụ Render và báo lại để làm một việc riêng
   (thêm lệnh vận hành hosted, có test, cần Owner giao). Ghi vào quyết định mở ở báo cáo P7-5.
 - **Dừng.** **[OWNER BẤM]** Render: tạm dừng (suspend) dịch vụ để dừng cả API lẫn worker. Dữ liệu trong Neon vẫn còn.
 - **Xóa.** Thứ tự an toàn: (1) Render: xóa dịch vụ (dừng worker trước khi đụng database); (2) Pages: xóa project (URL ngừng phục vụ); (3) Neon: chỉ xóa project khi chắc chắn, **xóa là mất dữ liệu không khôi phục được**. Trước khi xóa Neon, đặt lại hoặc thu hồi mật khẩu hai role (`ALTER ROLE ... NOLOGIN`) nếu database còn tồn tại.
 
-## 11. Chưa chứng minh được cho tới khi có host thật (đừng coi là đã kiểm)
+## 11. Đã chứng minh trên host thật và điều còn chưa chứng minh
 
-Đã kiểm cục bộ: khởi động API+worker từ file công khai và biến môi trường, con chết thì cả cụm dừng với mã khác 0, tín hiệu dừng được chuyển tiếp, namespace idempotent, build web Sepolia với `_headers` chặt trong trình duyệt thật (Playwright), smoke chạy với API thật cục bộ.
-**Chỉ kiểm được trên host thật:**
-1. Proxy của Render: số hop, tên miền thật, chuyển tiếp cổng `$PORT`, health check 5 giây, cơ chế ngủ/thức, thời gian thức dậy.
-2. TLS `verify` từ Render tới Neon, hai role LOGIN, endpoint direct, mức tiêu thụ CU-giờ thật.
-3. Bộ nhớ và CPU thật dưới 0,1 CPU / 512 MB (số cục bộ ở mục 10 không thay thế).
-4. Header/CSP do Cloudflare Pages phát thật, SPA fallback của liên kết sâu, hành vi `NODE_VERSION` của Pages, URL thật khi tên trùng.
-5. RPC công khai thật: giới hạn tốc độ, dải `eth_getLogs`, tốc độ bắt kịp sau một đêm ngủ.
-6. Các trường `render.yaml` mà tài liệu Render không nêu rõ (mục 5).
+**Đã chứng minh trên host thật (06–07/12/2026, nguồn nhật ký của Owner và log ở `docs/evidence/p7/`):**
+- Dịch vụ Render free tạo bằng tay (Cách B) chạy được: Root Directory `services/indexer`, build `npm ci --omit=dev`, start `node src/bin/hosted.ts`, health check `/v1/health`; Blueprint có `maxShutdownDelaySeconds` bị Render free từ chối (đã gỡ khỏi `render.yaml`).
+- TLS `verify` từ Render tới Neon với hai role LOGIN, endpoint direct: dịch vụ chạy và worker ghi được.
+- Worker bắt kịp với RPC Tenderly; tốc độ đo: ~3,8 block/s (10 block/pass), ~10 block/s (100 block/pass).
+- Proxy của Render đứng trước dịch vụ và chuyển tiếp `$PORT`; dịch vụ ngủ/thức; thời gian thức dậy đo 2 lần: 39,7 s và 28,6 s.
+- Smoke đầy đủ có web, 07/12/2026: **29 PASS, 0 FAIL, 0 WARN** (`smoke-hosted-full-2.log`): CORS đúng một origin, CSP/`_headers` do Cloudflare Pages phát thật, SPA fallback `/activity`, web chứa đúng origin API.
+- Deploy chồng lấn khi worker đang bắt kịp: trước P7-6a thất bại (`chain lock`); sau P7-6a (PR #15, commit `e8d3813`) deploy thật mất 59,6 giây, `init` trả ready không cần khóa khi namespace đã đầy đủ và khớp (mục 12).
+
+**Còn chưa chứng minh (đừng coi là đã kiểm):**
+1. Blueprint `render.yaml` chưa từng được chạy trên Render.
+2. `LIQSENTRY_TRUSTED_PROXY_HOPS`: số hop của proxy Render chưa được đo; vẫn là `0` (mục 9, quyết định mở của Owner).
+3. Mức tiêu thụ CU-giờ Neon thật theo tháng; bộ nhớ/CPU thật dưới 0,1 CPU / 512 MB trong thời gian dài (số ở mục 10 là số cục bộ); chưa có đo chủ động trên Render (nhật ký của Owner không ghi OOM nhưng đó không phải phép đo).
+4. Thời gian bắt kịp sau một kỳ ngủ dài (~30 phút cho ~2,6 ngày là phép ước tính từ tốc độ đo, chưa quan sát); khởi động nguội mới có 2 mẫu.
+5. RPC của worker: chỉ một nhà cung cấp (Tenderly gateway) đã kiểm chứng; chưa có RPC dự phòng/failover (để P7-6c); chính sách của nhà cung cấp có thể đổi. Hiện `/v1/sync` có thể báo lag 0 khi worker đang DEGRADED (phân tích ở `P76A-REPORT.md` §7(ii), chưa sửa).
+6. Hành vi `NODE_VERSION` của Pages khi tên trùng, rollback trên dashboard (mục 10) chưa diễn tập, `retire-namespace` cho hosted chưa có (mục 10).
+7. Mọi thứ trên chỉ là self-review; review độc lập đã làm cho P7-6a là **cùng họ mô hình** (điều kiện (a) về review độc lập vẫn mở). Bằng chứng "swap bị chặn" của web là một `eth_call` tại một block, không phải giao dịch đã xác nhận.
 
 Quyết định mở dành cho Owner: hash block đặt bằng biến môi trường (như hiện tại) hay đưa vào repo (bị cấm bởi kiểm vệ sinh); RPC công khai không khóa cho web (origin của nó đi vào CSP); giá trị `LIQSENTRY_TRUSTED_PROXY_HOPS`; có chấp nhận độ trễ khởi động nguội và nguy cơ cạn quota Neon hay không.
+
+## 12. Deploy lúc worker đang chạy: đọc log
+
+- **Đường nhanh của `init` (từ P7-6a, PR #15).** Trước khi start API+worker, launcher chạy `init`. Nếu namespace của chuỗi đã có, đầy đủ (contracts, pools, sync_state) và khớp hoàn toàn manifest, `init` trả ready **không cần khóa chuỗi**, nên deploy không còn vướng worker cũ đang bắt kịp. Trước đó, deploy lúc worker đang bắt kịp thất bại với `chain lock`.
+  Nếu namespace thiếu hay lệch, `init` đi đường cũ (có khóa): lúc đó có thể gặp `lock_held`, launcher chờ tối đa ~5 phút (5→10→20→30 s) và log `init_retry` có `waitedMs`.
+- **Dòng log cần tìm:** `namespace_ready` (init xong; `created` cho biết có tạo mới không) → `child_start` cho `worker` và `api` → các dòng `pass`.
+- **`status LOCK_HELD` vài pass đầu sau deploy là bình thường.** Trong lúc Render chuyển bản, worker cũ còn giữ khóa chuỗi; worker mới báo `LOCK_HELD`, rồi nhận khóa khi bản cũ dừng. Đo thật: deploy `e8d3813` mất 59,6 giây. Chỉ lo khi `LOCK_HELD` kéo dài mãi (xem bảng mục 13).
+- Dòng `pass` lỗi (từ P7-6a) có thêm `method`, `kind`, `httpStatus`/`rpcCode`, `blockNumber`, `detail` (URL bị thay bằng `<url>`, dài tối đa 200 ký tự). Đó là chỗ đọc nguyên nhân thay vì chỉ thấy `errorClass`.
+
+## 13. Triệu chứng → nguyên nhân → cách xử lý
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xử lý |
+|---|---|---|
+| `/v1/sync` `DEGRADED`; dòng `pass` có `errorClass` `rpc_error` / `IntegrityError receipts_missing` (kèm `method eth_getBlockReceipts`, `blockNumber`) | RPC của worker không trả receipts cho block cũ từ IP của Render (publicnode, sự cố 06/12/2026); hoặc RPC giới hạn/không hỗ trợ method | Đổi `LIQSENTRY_RPC_URL` sang RPC hỗ trợ `eth_getBlockReceipts` (mục 5A, Tenderly gateway đã kiểm chứng), lưu biến → Render khởi động lại dịch vụ. Không sửa mã để "bỏ qua" kiểm toàn vẹn |
+| `STALE` ngay sau khi mở web/smoke, nhịp tim cũ (hàng trăm giây) | Dịch vụ vừa thức; worker chỉ chạy khi thức và đang đọc bù | Bình thường. Chạy vòng curl ở mục 9 tới `READY` (~30 phút ước tính cho ~2,6 ngày ngủ; chưa đo). Nếu vẫn `STALE`/`DEGRADED` sau cả giờ: xem dòng `pass` cuối trong log |
+| Smoke `WARN indexer sync ... not READY yet` | Như trên | Chạy lại sau vài phút; `--require-synced` biến nó thành FAIL |
+| `status LOCK_HELD` vài pass sau deploy | Worker cũ còn giữ khóa chuỗi trong lúc Render chuyển bản | Bình thường (mục 12). Nếu kéo dài > vài phút: kiểm tra dịch vụ cũ đã dừng chưa (hai dịch vụ cùng DB?) |
+| Deploy lỗi `chain lock` / `init_failed ... lock_held` | (a) Bản trước P7-6a: init không có đường nhanh và không chờ khóa; (b) bản mới: namespace thiếu/lệch nên đi đường có khóa mà worker cũ giữ quá lâu (quá ~5 phút chờ) | (a) Deploy bản từ `e8d3813` trở đi. (b) Deploy lại khi worker cũ không còn bắt kịp, hoặc đọc dòng `init_retry` (`waitedMs`) để biết đã chờ bao lâu |
+| `/v1/sync` báo lag 0 nhưng `DEGRADED` | Hạn chế đã biết: `observed_head` đông cứng lúc lỗi (`P76A-REPORT.md` §7(ii)); chưa sửa | Đừng tin `lagBlocks` khi trạng thái là `DEGRADED`; đọc `status` và dòng `pass` trong log |
+| `fatal` thoát mã 2, hash block không khớp chain | Sai `LIQSENTRY_DEPLOYMENT_BLOCK_HASH` hoặc RPC trỏ chain khác | Lấy lại hash ở mục 4 từ đúng RPC Sepolia; indexer không ghi gì vào database khi mismatch |
+| `/v1/sync` `RESYNC_REQUIRED` hoặc `BLOCKED_CONFIG` | Cần người vận hành | Mục 10 (dựng lại chỉ mục; chưa có lệnh hosted) |
