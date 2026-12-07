@@ -102,9 +102,10 @@ test('a url (with a key) inside the node error text never reaches the log line, 
 
 test(`detail is cut to at most ${DETAIL_MAX} characters`, () => {
   assert.equal(DETAIL_MAX, 200);
-  const long = `eth_getLogs: ${'x'.repeat(5000)}`;
+  // words, not one 5000-character run: since P7-6a A6 a run of 20+ token characters is blanked as an opaque token (key-like)
+  const long = `eth_getLogs: ${'x '.repeat(2500)}`;
   const d = failureDetail(new RpcError('rpc', long, -32000, { method: 'eth_getLogs' }));
-  assert.ok(d !== undefined && d.detail.length <= DETAIL_MAX && d.detail.startsWith('eth_getLogs: xxx'), String(d?.detail.length));
+  assert.ok(d !== undefined && d.detail.length <= DETAIL_MAX && d.detail.startsWith('eth_getLogs: x x x'), String(d?.detail.length));
   // the url filter runs BEFORE the cut: a url straddling the cut is never left half-printed
   const s = sanitizeDetail(`${'y'.repeat(190)} ${FAKE_URL}`);
   assert.ok(s.length <= DETAIL_MAX && !s.includes('https') && !s.includes(FAKE_KEY), s);
