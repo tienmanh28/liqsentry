@@ -123,7 +123,7 @@ async function crossCheck(rpc: RpcClient, cfg: IndexerConfig, headers: readonly 
     got.set(h, (got.get(h) ?? new Set<string>()).add(key(l)));
   }
   const asked = headers.filter((h) => items.some((a) => bloomMayContain(h.logsBloom, a)));
-  const pending: Promise<unknown>[] = [];
+  const pending: (Promise<unknown> | undefined)[] = [];
   const startUpTo = (end: number): void => {
     for (let i = pending.length; i < Math.min(end, asked.length); i++) {
       const h = asked[i] as ChainHeader;
@@ -141,6 +141,7 @@ async function crossCheck(rpc: RpcClient, cfg: IndexerConfig, headers: readonly 
     }
     startUpTo(next + RECEIPTS_CONCURRENCY);
     const receipts = await pending[next];
+    pending[next] = undefined; // P7-6a A6 (F1): the answer of a block is dropped once it was awaited, or a 500-block batch holds them all (OOM under 96 MB)
     next++;
     if (!Array.isArray(receipts)) throw new IntegrityError('receipts_missing', `block ${h.number}: no receipts from the node`, { method: 'eth_getBlockReceipts', blockNumber: h.number });
     const expected = new Set<string>(), inReceipts = new Set<string>();
