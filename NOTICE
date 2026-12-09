@@ -3,7 +3,9 @@ LiqSentry — NOTICE
 
 Code written by the LiqSentry project is licensed under the MIT License (see
 LICENSE), except files whose SPDX-License-Identifier line names another
-license. Of the 77 Solidity files the project wrote (src/, script/, test/),
+license; such a file is under the license its SPDX line names. LICENSE holds
+only the standard MIT text, so this paragraph, not LICENSE, records these
+exceptions. Of the 77 Solidity files the project wrote (src/, script/, test/),
 36 carry "MIT" and 41 carry "AGPL-3.0-only" (see "Project files under
 AGPL-3.0-only" below).
 

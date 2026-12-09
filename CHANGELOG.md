@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### P7-6c-8 — LICENSE thuần MIT, test từ cấm quét thêm SECURITY.md và NOTICE
+#### Changed
+- `LICENSE` bỏ đoạn thêm sau `---`, chỉ còn văn bản MIT chuẩn (để công cụ nhận diện giấy phép của GitHub đọc đúng); ý "file ghi SPDX khác theo giấy phép ghi ở dòng đó" nay nằm ở đoạn đầu `NOTICE`; `apps/web/test/root-docs-claims.test.ts` quét thêm `SECURITY.md` và `NOTICE`, danh sách từ cấm và ngoại lệ "not audited" giữ nguyên (p7-104).
+
 ### P7-6c-7 — SPDX theo giấy phép của phụ thuộc
 #### Changed
 - 41 file .sol trong `script/` và `test/` (import trực tiếp hoặc qua file dự án khác code AGPL-3.0-only của solmate, đa số kèm GPL) đổi dòng SPDX `MIT` -> `AGPL-3.0-only`, không đổi gì khác; 3 file đã deploy lên Sepolia (LiqSentryHook, ChainlinkOracleAdapter, MockUSDC) giữ nguyên để mã nguồn khớp bytecode; `LICENSE` thêm một đoạn nói MIT không áp dụng cho file ghi SPDX khác; `NOTICE` liệt kê 41 file và giải thích vì sao MockUSDC (kế thừa ERC20 AGPL của solmate) vẫn ghi MIT; README mục "License" thành "Licensing" (p7-103).
