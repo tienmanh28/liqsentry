@@ -25,6 +25,10 @@ export function fmtCeil(value: bigint, decimals: number, max = 6): string {
   return fmt(up, decimals, max);
 }
 
+/** Fraction digits of an uncollected-fee amount: up to 8, never more than the token has (6 for MockUSDC, 8 for mWETH) (P7-6c-4). */
+export const FEE_MAX_DIGITS = 8;
+export const feeDigits = (decimals: number): number => Math.min(FEE_MAX_DIGITS, decimals);
+
 export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
 /** Keeps the first `head` and last `tail` characters of a long value (calldata, hashes) for display only. */

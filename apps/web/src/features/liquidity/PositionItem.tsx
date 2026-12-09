@@ -16,6 +16,7 @@ import type { StringKey } from '../../i18n/strings.ts';
 import { Fold } from '../../components/Fold.tsx';
 import { Term } from '../../components/Term.tsx';
 import { Badge, Row, fmt, fmtCeil, short } from '../../components/ui.tsx';
+import { feeDigits } from '../../lib/format.ts';
 import { gateRebuilt, type AmountPair } from '../../lib/planDrift.ts';
 import { useRiskConfirm } from '../../components/PlanRiskBanner.tsx';
 import { RangeBar } from './RangeBar.tsx';
@@ -214,7 +215,7 @@ export function PositionItem({ s, card, account, act, slip, rows }: { s: Shared;
         {fmt(p.principal.amount0, t0.decimals)} {t0.symbol} + {fmt(p.principal.amount1, t1.decimals)} {t1.symbol}
       </Row>
       <Row label={t('lp.pos.fees')} testId={`fees-${id}`}>
-        {fmt(p.uncollectedFees.amount0, t0.decimals, 8)} {t0.symbol} + {fmt(p.uncollectedFees.amount1, t1.decimals)} {t1.symbol}
+        {fmt(p.uncollectedFees.amount0, t0.decimals, feeDigits(t0.decimals))} {t0.symbol} + {fmt(p.uncollectedFees.amount1, t1.decimals, feeDigits(t1.decimals))} {t1.symbol}
       </Row>
       {details}
       {easy ? (

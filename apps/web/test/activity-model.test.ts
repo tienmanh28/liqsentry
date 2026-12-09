@@ -12,8 +12,8 @@ test('amountText: exact token amounts, sign kept, tiny values never shown as 0',
   assert.deepEqual(amountText('1500000', USDC), { text: '1.5 mUSDC', exact: true });
   assert.deepEqual(amountText('-1000000', USDC), { text: '-1 mUSDC', exact: true });
   assert.deepEqual(amountText('0', USDC), { text: '0 mUSDC', exact: true });
-  assert.deepEqual(amountText('1', WETH), { text: '<0.000001 WETH', exact: false }); // not "0 WETH"
-  assert.deepEqual(amountText('-1', WETH), { text: '>-0.000001 WETH', exact: false }); // not "-0 WETH"
+  assert.deepEqual(amountText('1', WETH), { text: '< 0.000001 WETH', exact: false }); // not "0 WETH"; same form as fmt elsewhere (P7-6c-4)
+  assert.deepEqual(amountText('-1', WETH), { text: '> -0.000001 WETH', exact: false }); // not "-0 WETH"
   assert.deepEqual(amountText('1234567890123456789', WETH), { text: '1.234567 WETH', exact: false }); // cut, never rounded up
   assert.deepEqual(amountText('-1234567890123456789', WETH), { text: '-1.234567 WETH', exact: false });
   assert.deepEqual(amountText('1000000000000000000', WETH), { text: '1 WETH', exact: true });
