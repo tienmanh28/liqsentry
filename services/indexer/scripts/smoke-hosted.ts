@@ -10,7 +10,8 @@
  *   API  /v1/health, /v1/sync (schema, chain, deployment id, dataset revision), the data routes' envelope (pools, swaps, liquidity, guard,
  *        positions, activity, tx), the error envelope (404, wrong chain scope), the fixed security headers, and CORS: the web origin is
  *        allowed, and a foreign origin, a look-alike origin, `null` and no origin are NOT; `*` never appears.
- *   WEB  `/` and a deep link: 200 HTML, the CSP (connect-src is exactly 'self' <this API> <the RPC origin of deployment.sepolia.json>),
+ *   WEB  `/` and a deep link: 200 HTML, the CSP (connect-src is exactly 'self' <this API> <the RPC origin of deployment.sepolia.json>
+ *        <SEPOLIA_LOGS_RPC_ORIGIN>, the four in that order),
  *        the other security headers, deployment.sepolia.json (chain, https keyless RPC origin), the local deployment file is NOT served,
  *        and the built script holds this API origin (the page was built for THIS API).
  *   LATENCY  the time the first request took (a sleeping free server wakes up in about a minute) and how far behind the chain the indexer is.
@@ -37,6 +38,11 @@ export type SmokeOptions = {
   skipWeb: boolean;
 };
 export const DEFAULTS = { chainId: '11155111', wakeTimeoutMs: 120_000, timeoutMs: 20_000, paceMs: 1_200 } as const;
+/**
+ * The logs RPC origin a hosted build puts last in connect-src (P7-6c-1): the default of LIQSENTRY_WEB_LOGS_RPC_URL, DEFAULT_SEPOLIA_LOGS_RPC_URL
+ * in apps/web/scripts/hosted-build.ts. Written out, not imported: that file pulls the web app's sources in. A unit test reads it to keep the two equal.
+ */
+export const SEPOLIA_LOGS_RPC_ORIGIN = 'https://sepolia.gateway.tenderly.co';
 
 const SYNC_STATUSES = ['READY', 'CATCHING_UP', 'WAITING_FOR_NODE', 'NODE_UNSTABLE', 'DEGRADED', 'STALE', 'BLOCKED_CONFIG', 'RESYNC_REQUIRED', 'NOT_STARTED'];
 const ZERO_ADDRESS = `0x${'0'.repeat(40)}`;
@@ -338,8 +344,8 @@ export async function runSmoke(o: SmokeOptions, emit: (c: Check) => void = () =>
   function webHeaders(home: Res, rpcOrigin: string | undefined): void {
     const csp = cspOf(header(home, 'content-security-policy'));
     const connect = csp.get('connect-src');
-    const want = rpcOrigin === undefined ? undefined : ["'self'", o.apiUrl, rpcOrigin];
-    ok(want !== undefined && sameList(connect, want), 'WEB CSP connect-src', want === undefined ? `cannot compare (no RPC origin); got ${(connect ?? ['missing']).join(' ')}` : `exactly 'self' <this API> <the RPC origin>; got ${(connect ?? ['missing']).join(' ')}`);
+    const want = rpcOrigin === undefined ? undefined : ["'self'", o.apiUrl, rpcOrigin, SEPOLIA_LOGS_RPC_ORIGIN];
+    ok(want !== undefined && sameList(connect, want), 'WEB CSP connect-src', want === undefined ? `cannot compare (no RPC origin); got ${(connect ?? ['missing']).join(' ')}` : `exactly 'self' <this API> <the RPC origin> ${SEPOLIA_LOGS_RPC_ORIGIN}; got ${(connect ?? ['missing']).join(' ')}`);
     const strict: ReadonlyArray<readonly [string, string[]]> = [['default-src', ["'self'"]], ['script-src', ["'self'"]], ['style-src', ["'self'"]], ['object-src', ["'none'"]], ['base-uri', ["'none'"]], ['form-action', ["'none'"]], ['frame-ancestors', ["'none'"]]];
     const bad = strict.filter(([d, s]) => !sameList(csp.get(d), s)).map(([d]) => d);
     ok(bad.length === 0, 'WEB CSP other directives', bad.length === 0 ? "script/style/default 'self', object/base/form/frame none" : `not the strict value: ${bad.join(', ')}`);
