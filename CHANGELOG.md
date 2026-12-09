@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### P7-6c-5 — design tokens gom về một file, giao diện không đổi
+#### Changed
+- Web: mọi màu, phông, cỡ chữ, độ đậm, khoảng cách, kích thước, bo góc, viền, vòng focus, bóng đổ và độ mờ của `apps/web` nay là biến CSS trong một file `apps/web/src/styles/tokens.css` (106 token: màu 27, chữ 29, khoảng cách 35, kích thước 4, bo góc 5, viền/focus 3, bóng 2, độ mờ 1; chưa có chuyển động), nạp đầu tiên trong `main.tsx`; `styles.css` và `styles-indexer.css` chỉ dùng `var()`, giữ nguyên tên class, thứ tự rule và cấu trúc HTML (p7-95, p7-96). Bảng tra: `docs/design/TOKENS.md` (p7-98).
+- Không giá trị hiển thị nào đổi: CSS sau khi thay mọi `var()` giống từng ký tự bản bb10f84; computed style của 26 984 phần tử (96 trạng thái: 320/360/768/1440 x vi/en x Dễ hiểu/Chuyên sâu x Swap, Thanh khoản, Rủi ro, Lịch sử) và 96/96 ảnh chụp giống bản gốc (p7-97). Các giá trị lạ (alpha viền 0.35/0.4/0.45/0.5, mười cỡ chữ 0.72–0.92rem, độ đậm 650, hai danh sách phông sans...) giữ nguyên, ghi trong TOKENS.md.
+
 ### P7-6c-4 — tràn mép, nhãn dài, chữ không thống nhất trên web
 #### Fixed
 - Web: thẻ vị thế không còn phần tử nào lòi ra ngoài mép ở 320/360 px: dòng "Thêm thanh khoản" được xuống dòng (`inline-wrap`, hai nhãn giữ chung một nhóm nên chỉ nút xuống dưới), đầu thẻ `.pos-head` được xuống dòng; trước đó nút lòi 8,98 px ở 360 en, 48,98 px ở 320 en (có cuộn ngang), huy hiệu khoảng giá lòi 31 px ở 320 vi; không đổi màu, phông, cỡ chữ, bo góc hay khoảng cách (p7-91).
