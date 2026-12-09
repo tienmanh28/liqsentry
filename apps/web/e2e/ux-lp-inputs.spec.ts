@@ -12,12 +12,12 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => stack?.stop());
 
-test('P7-6c-3: the two add-liquidity inputs of a position have a visible label (for/id) naming THIS position, vi and en', async ({ page }) => {
+test('P7-6c-3/4: the two add-liquidity inputs of a position have a visible label (for/id), short wording, vi and en', async ({ page }) => {
   await load(page, {}, 'bob');
   await connect(page);
   const id = await firstPosition(page);
   const pos = page.getByTestId(`position-${id}`);
-  for (const [lang, prefix] of [['en', 'Add to this position: max '], ['vi', 'Thêm vào vị thế này: tối đa ']] as const) {
+  for (const [lang, prefix] of [['en', 'Add up to '], ['vi', 'Thêm tối đa ']] as const) {
     await setLang(page, lang);
     for (const n of [0, 1]) {
       const input = pos.locator(`#increase-amount${n}-${id}`);

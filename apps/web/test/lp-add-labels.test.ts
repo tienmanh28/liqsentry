@@ -38,7 +38,7 @@ for (const [n, value, symbol] of [
   [0, '{inc0}', 't0.symbol'],
   [1, '{inc1}', 't1.symbol'],
 ] as const) {
-  test(`add-liquidity input ${n}: a visible <label htmlFor> names it "add to this position: max <symbol>", ids match, no aria-label override`, () => {
+  test(`add-liquidity input ${n}: a visible <label htmlFor> names it "add up to <symbol>", ids match, no aria-label override`, () => {
     const inputs = all.filter((e) => e.tag === 'input' && attr(e, 'value')?.text === value);
     assert.equal(inputs.length, 1, `exactly one input with value=${value}`);
     const input = inputs[0]!;
@@ -63,7 +63,9 @@ test('the two ids differ (one per token) so each label points at its own input',
   assert.notEqual(ids[0], ids[1]);
 });
 
-test('label text says THIS position and the max amount, in vi and en; placeholder is not the label', () => {
-  assert.equal(translate('vi', 'lp.act.addTo', { symbol: 'MockUSDC' }), 'Thêm vào vị thế này: tối đa MockUSDC');
-  assert.equal(translate('en', 'lp.act.addTo', { symbol: 'mWETH' }), 'Add to this position: max mWETH');
+test('label text says the max amount, in vi and en (short: the label sits in the card of that very position, P7-6c-4)', () => {
+  assert.equal(translate('vi', 'lp.act.addTo', { symbol: 'MockUSDC' }), 'Thêm tối đa MockUSDC');
+  assert.equal(translate('en', 'lp.act.addTo', { symbol: 'mWETH' }), 'Add up to mWETH');
+  // the long P7-6c-3 wording is gone in both languages
+  for (const lang of ['vi', 'en'] as const) assert.doesNotMatch(translate(lang, 'lp.act.addTo', { symbol: 'X' }), /vị thế này|this position/);
 });
