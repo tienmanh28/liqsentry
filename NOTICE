@@ -2,8 +2,10 @@ LiqSentry — NOTICE
 ==================
 
 Code written by the LiqSentry project is licensed under the MIT License (see
-LICENSE). Every Solidity file the project wrote (src/, script/, test/) carries
-"SPDX-License-Identifier: MIT".
+LICENSE), except files whose SPDX-License-Identifier line names another
+license. Of the 77 Solidity files the project wrote (src/, script/, test/),
+36 carry "MIT" and 41 carry "AGPL-3.0-only" (see "Project files under
+AGPL-3.0-only" below).
 
 This repository also contains, or uses, code written by others. That code is
 NOT relicensed by LICENSE: each dependency keeps its own license, listed below.
@@ -60,6 +62,90 @@ repository say; it does not say what a given use is allowed. Anyone who wants
 to use this code for a commercial or production purpose must check every
 license below again, for the exact versions they use, and get their own
 legal advice.
+
+
+Project files under AGPL-3.0-only
+---------------------------------
+
+On 2026-12-10 (task P7-6c-7) the SPDX line of 41 project Solidity files was
+changed from "MIT" to "AGPL-3.0-only"; nothing else in them changed. Each of
+these files imports, directly or through other project files, code under
+AGPL-3.0-only (8 solmate files in all: ERC20.sol, ERC721.sol, WETH.sol,
+Owned.sol, SafeTransferLib.sol, test/utils/mocks/MockERC20.sol). 37 of them
+also reach code under GPL-3.0-or-later (Universal Router), and 34 of those
+also reach GPL-2.0-or-later code (v3 Core interfaces, v3 Periphery) and v2
+Core (GPL-3.0, LICENSE file only). AGPL-3.0-only is the strongest of these
+licenses, so it is the one each file now names. Imports were followed through
+remappings.txt, the way the compiler resolves them. The files are:
+      script/local/P203LocalFlow.s.sol
+      script/local/P302LocalLp.s.sol
+      script/local/P4TradeGuardLocal.s.sol
+      script/local/WP2LocalQuoter.s.sol
+      script/sepolia/CheckSepoliaDeployment.s.sol
+      script/sepolia/DeploySepolia.s.sol
+      script/sepolia/ForkCheckMaxAge.s.sol
+      script/sepolia/ForkCheckRepin.s.sol
+      test/integration/v4/V4FeeOracle.t.sol
+      test/integration/v4/V4Initialization.t.sol
+      test/integration/v4/V4LiquiditySwap.t.sol
+      test/integration/v4/V4LocalSeeder.t.sol
+      test/integration/v4/V4Permit2.t.sol
+      test/integration/v4/V4PositionAdversarial.t.sol
+      test/integration/v4/V4PositionManager.t.sol
+      test/integration/v4/V4PositionPermit.t.sol
+      test/integration/v4/V4PositionSubscriber.t.sol
+      test/integration/v4/V4UniversalRouter.t.sol
+      test/integration/v4/helpers/V4PositionActors.sol
+      test/integration/v4/helpers/V4PositionFixture.sol
+      test/integration/v4/helpers/V4RouterFixture.sol
+      test/invariant/v4/V4PositionLifecycleInvariant.t.sol
+      test/invariant/v4/handlers/V4PositionHandler.sol
+      test/tradeguard/ChainlinkOracleAdapterHook.t.sol
+      test/tradeguard/LiqSentryHook.t.sol
+      test/tradeguard/OracleAdapterContract.t.sol
+      test/tradeguard/TradeGuardAdversarial.t.sol
+      test/tradeguard/TradeGuardBoundaryM.t.sol
+      test/tradeguard/TradeGuardGas.t.sol
+      test/tradeguard/TradeGuardGasCold.t.sol
+      test/tradeguard/TradeGuardGhostVectors.t.sol
+      test/tradeguard/TradeGuardInitFrontRun.t.sol
+      test/tradeguard/TradeGuardLifecycle.t.sol
+      test/tradeguard/helpers/TradeGuardFixture.sol
+      test/tradeguard/helpers/TradeGuardLPFixture.sol
+      test/tradeguard/invariant/TradeGuardHandler.sol
+      test/tradeguard/invariant/TradeGuardInvariant.t.sol
+      test/tradeguard/poc/TradeGuardA02Repin.poc.t.sol
+      test/tradeguard/poc/TradeGuardSaturationHook.t.sol
+      test/tradeguard/poc/TradeGuardTH025.poc.t.sol
+      test/tradeguard/poc/TradeGuardTH025Base.sol
+
+The other 36 project Solidity files keep "MIT". 35 of them import no GPL or
+AGPL code (they reach only MIT, BUSL-1.1 or UNLICENSED files, or nothing from
+lib/). The 36th is MockUSDC.sol, explained in the next section.
+
+
+Deployed contracts keep "MIT" on purpose
+----------------------------------------
+
+Three project files were compiled and deployed to the Sepolia testnet:
+src/tradeguard/LiqSentryHook.sol, src/tradeguard/oracle/ChainlinkOracleAdapter.sol
+and test/integration/v4/helpers/MockUSDC.sol. Their content, including the
+SPDX line, is left exactly as it was when they were deployed. A Solidity
+contract's bytecode ends with a hash of its metadata, and that metadata holds
+a keccak256 hash of each source file's full text, comments included. Changing
+even the SPDX line would make the source in this repository stop matching the
+bytecode running on Sepolia.
+
+* MockUSDC.sol says "MIT" but inherits solmate's ERC20.sol, which is
+  AGPL-3.0-only. This is a known fact, recorded here on purpose; it is not
+  an oversight. The file has not been relicensed. Anyone who reuses it must
+  treat it together with the AGPL-3.0-only code it inherits.
+* LiqSentryHook.sol says "MIT"; its build includes one BUSL-1.1 file from v4
+  Core (see above) and no GPL or AGPL file.
+* ChainlinkOracleAdapter.sol says "MIT"; its build includes MIT files only.
+
+This section records facts. It is not legal advice and does not say what any
+given use is allowed.
 
 
 1. Solidity dependencies (git submodules under lib/)

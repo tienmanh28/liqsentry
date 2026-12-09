@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-only
 pragma solidity 0.8.26;
 
 import {V4RouterFixture, RouterVm} from "../../integration/v4/helpers/V4RouterFixture.sol";

@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### P7-6c-7 — SPDX theo giấy phép của phụ thuộc
+#### Changed
+- 41 file .sol trong `script/` và `test/` (import trực tiếp hoặc qua file dự án khác code AGPL-3.0-only của solmate, đa số kèm GPL) đổi dòng SPDX `MIT` -> `AGPL-3.0-only`, không đổi gì khác; 3 file đã deploy lên Sepolia (LiqSentryHook, ChainlinkOracleAdapter, MockUSDC) giữ nguyên để mã nguồn khớp bytecode; `LICENSE` thêm một đoạn nói MIT không áp dụng cho file ghi SPDX khác; `NOTICE` liệt kê 41 file và giải thích vì sao MockUSDC (kế thừa ERC20 AGPL của solmate) vẫn ghi MIT; README mục "License" thành "Licensing" (p7-103).
+
 ### P7-6c-6 — LICENSE, NOTICE, SECURITY.md
 #### Added
 - `LICENSE`: MIT cho code do dự án viết, năm 2026, chủ sở hữu "LiqSentry contributors" (quyết định D4 của Owner, p7-99).
