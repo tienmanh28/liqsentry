@@ -14,7 +14,7 @@ oracle adapter and two mock tokens run on the Sepolia testnet next to the offici
 there, and a public demo is at https://liqsentry.pages.dev (the P6 indexer and its read-only API
 are hosted too). The Security Lab still runs only against a local Anvil node.
 
-> Not production software. Not audited. Deployed only to the Sepolia testnet, never to mainnet;
+> Not production software. Not audited. Deployed only to the Sepolia testnet, not to mainnet;
 > its tokens are mocks with no real value. Use only test accounts, on Sepolia or a local chain.
 
 ## What exists today
@@ -32,6 +32,7 @@ are hosted too). The Security Lab still runs only against a local Anvil node.
 | TypeScript/viem SDK: transaction builders, Permit2 plans, simulation, recipient guards (WP-1) | Implemented, unit + Anvil tests | `packages/sdk` |
 | Position read model, ERC-721 event index, official V4Quoter, 11 risk flags (WP-2) | Implemented, unit + Anvil tests | `packages/sdk` |
 | React web MVP: wallet, swap, LP dashboard and actions, risk panel, session activity (WP-3) | Local Anvil devstack, plus a hosted Sepolia build (P7); unit + Playwright browser E2E | `apps/web` |
+| TradeGuard hook (`beforeSwap` only: oracle age and price-deviation check) with a mock oracle adapter (P4) and a Chainlink oracle adapter (P7) | Implemented; unit, fuzz, invariant, adversarial and reference-vector tests, plus mined receipts on local Anvil; deployed to the Sepolia testnet only (row below); self-reviewed by the same model family, no independent review from a different model family, not audited | `src/tradeguard`, `test/tradeguard`, `script/local/p4_*` |
 | PostgreSQL indexer (reorg-safe worker), read-only HTTP API, `/activity` and `/lab` pages, Security Lab L01-L11 (P6) | Local Anvil; indexer and API also hosted against Sepolia (P7), Security Lab local only; unit, PostgreSQL, Anvil and browser tests; self-reviewed, no independent review yet | `services/indexer`, `apps/web`, `script/local/p6_lab_run.sh` |
 | Sepolia testnet: TradeGuard hook, Chainlink ETH/USD oracle adapter, MockWETH/MockUSDC; hosted web, indexer and API (P7) | Deployed (testnet only, mock tokens); self-reviewed, no independent review | `docs/deploy`, `docs/evidence/p7` |
 
@@ -187,9 +188,11 @@ reset transactions stay "Chờ xử lý" (pending) on a nonce mismatch. Check wi
 ## CI
 
 `.github/workflows/ci.yml` runs `bootstrap.sh` then `verify.sh` on `ubuntu-24.04` with
-SHA-pinned actions and read-only permissions. Hosted runs: Phase 2 on `main` and Phase 3 on PR #2
-passed. WP-1..WP-3 (SDK, web app, staged build, Playwright step) have **not** been run on hosted CI
-yet; local runs are recorded in the Master Spec.
+SHA-pinned actions and read-only permissions. `verify.sh` includes WP-1..WP-3 (staged build, SDK
+unit and Anvil suites, web app typecheck, unit tests and Playwright browser E2E), so every `ci.yml`
+run covers them. Hosted runs: Phase 2 on `main` and Phase 3 on PR #2 passed; for example run
+48267160751 on `main` (commit `7b7976a`, 2026-12-09) passed with SDK 132 unit + 4 Anvil tests, web
+281 unit tests and 141 Playwright tests. Local runs are recorded in the Master Spec.
 
 ## Known security limitations (not fixed by this repo)
 
@@ -206,8 +209,18 @@ reproduced by tests, not patched:
   price equals the boundary price; "in range" must use the pool tick.
 
 Test limits: exact fee checks cover single-step swaps; multi-tick fee totals are bounded checks.
-Fee-on-transfer/rebasing tokens, native-ETH pools and hooks are not covered. Recipient and
-approval guards exist only in verification scripts; they are not on-chain protections.
+Fee-on-transfer/rebasing tokens, native-ETH pools and hooks other than TradeGuard are not covered;
+the SDK refuses native-ETH pools (zero-address currency) and any hooked pool that is not on its
+verified TradeGuard allowlist.
+
+**Recipient and approval guards are off-chain checks, not on-chain protections:** the contracts
+accept whatever an authorized caller encodes, so code that calls them directly bypasses every guard
+below. The guards live in the SDK (`packages/sdk/src/recipient.ts` refuses protocol and token
+contracts and the pool's hook as recipient, and a foreign or contract recipient without explicit
+acknowledgement; `packages/sdk/src/approvals.ts` plans exact-amount Permit2 approvals with a 10-minute
+expiry by default and allows unlimited approvals or `setApprovalForAll` only with an explicit reason), in the
+web app (a HIGH-risk plan is not sent until the user confirms that risk, `apps/web/src/app/executor.ts`)
+and in the Anvil verification scripts (`script/local/*_verify.py`).
 
 ## License
 
