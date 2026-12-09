@@ -13,6 +13,8 @@
 - Indexer: `smoke-hosted.ts` có dòng `WEB og:image served`: GET đúng URL của `og:image`, cần 200, `image/png`, 0 < kích thước < 300 kB (p7-73).
 #### Fixed
 - Web: `<html lang="vi">` ở `index.html` tĩnh (trước là `en` dù nội dung mặc định tiếng Việt); đổi ngôn ngữ vẫn cập nhật `lang` lúc chạy (p7-69).
+#### Changed
+- Web (P7-6c-2c): thẻ chia sẻ `og:title`/`og:description`/`og:image:alt`/`twitter:title`/`twitter:description` sang tiếng Anh (chuỗi `en` sẵn có), thêm `og:locale` `vi_VN` + `og:locale:alternate` `en_US`, `<html lang>` và `description` giữ tiếng Việt; `og.png` sinh lại bằng tiếng Anh, cùng bố cục; `brand.sub`/`brand.sub.sepolia` bản en bỏ "safety-first" (nay "… · risk transparency", như bản vi); test chặn từ khẳng định an toàn trong mọi chuỗi giao diện vi/en (p7-75..p7-77).
 
 ### P7-6c-1 — bảng LP của bản hosted không còn phụ thuộc lịch sử đã bị prune
 #### Fixed
