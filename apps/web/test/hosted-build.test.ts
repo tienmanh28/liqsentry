@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { parseRuntimeConfig } from '../src/config/runtime.ts';
 import { assertHostedHeaders, hostedMeta, hostedOrigins, hostedRuntime, hostedTitle, readSepoliaPublic, withHostedTitle } from '../scripts/hosted-build.ts';
 import { headersFor, parseCsp, parseHeaders, readTemplate, renderHeaders } from '../scripts/security-headers.ts';
+import { translate } from '../src/i18n/strings.ts';
 
 /** P7-5: the hosted (Cloudflare Pages) build. The API origin is a BUILD variable and goes into connect-src; a wrong or missing one stops the build. */
 const API = 'https://liqsentry-api.onrender.example';
@@ -20,7 +21,7 @@ const metaOf = (html: string): Map<string, string[]> => {
   for (const x of html.matchAll(/<meta (?:name|property)="([^"]+)" content="([^"]*)" \/>/g)) m.set(x[1]!, [...(m.get(x[1]!) ?? []), x[2]!.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')]);
   return m;
 };
-const PREVIEW_KEYS = ['description', 'og:type', 'og:site_name', 'og:title', 'og:description', 'og:url', 'og:image', 'og:image:width', 'og:image:height', 'og:image:alt', 'twitter:card', 'twitter:title', 'twitter:description', 'twitter:image'];
+const PREVIEW_KEYS = ['description', 'og:type', 'og:site_name', 'og:locale', 'og:locale:alternate', 'og:title', 'og:description', 'og:url', 'og:image', 'og:image:width', 'og:image:height', 'og:image:alt', 'twitter:card', 'twitter:title', 'twitter:description', 'twitter:image'];
 const connectSrc = (headersText: string): string[] => parseCsp(headersFor(parseHeaders(headersText), '/')['Content-Security-Policy'] ?? '').get('connect-src') ?? [];
 
 test('hostedOrigins: exactly the two https origins, from the environment; a trailing slash is dropped', () => {
@@ -144,6 +145,12 @@ test('vite build, VITE_LIQSENTRY_NETWORK=sepolia: dist/_headers has connect-src 
     for (const t of hostedMeta('https://liqsentry.pages.dev')) assert.deepEqual(meta.get(t.key), [t.content], t.key);
     assert.deepEqual(PREVIEW_KEYS.filter((k) => meta.get(k)?.length !== 1), [], 'every preview tag, exactly once');
     assert.equal(meta.get('og:url')?.[0], 'https://liqsentry.pages.dev/');
+    // P7-6c-2c: the page (lang, description) stays Vietnamese; the share card is English
+    assert.equal(meta.get('description')?.[0], translate('vi', 'app.description.sepolia'));
+    assert.equal(meta.get('og:title')?.[0], translate('en', 'app.title.sepolia'));
+    assert.equal(meta.get('og:description')?.[0], translate('en', 'app.description.sepolia'));
+    assert.equal(meta.get('twitter:description')?.[0], translate('en', 'app.description.sepolia'));
+    assert.deepEqual([meta.get('og:locale')?.[0], meta.get('og:locale:alternate')?.[0]], ['vi_VN', 'en_US']);
     assert.equal(meta.get('og:image')?.[0], 'https://liqsentry.pages.dev/og.png');
     for (const k of ['og:url', 'og:image', 'twitter:image']) assert.match(meta.get(k)?.[0] ?? '', /^https:\/\/[a-z0-9.-]+\//, `${k} is an absolute https URL`);
     assert.doesNotMatch(html, /audited|secure|MEV-proof|đã kiểm toán/i, 'no forbidden claim in the hosted index.html');

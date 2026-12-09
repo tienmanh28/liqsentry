@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_SITE_URL, FORBIDDEN_META, hostedMeta, hostedSiteOrigin, hostedTitle, withHostedMeta, type MetaTag } from '../scripts/hosted-build.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { CARD_LANG, DEFAULT_SITE_URL, FORBIDDEN_META, PAGE_LANG, hostedMeta, hostedSiteOrigin, hostedTitle, withHostedMeta, type MetaTag } from '../scripts/hosted-build.ts';
 import { translate } from '../src/i18n/strings.ts';
 
 /** P7-6c-2 G2: the link preview (Open Graph + Twitter card + description) of the hosted build. Crawlers do not run JS: only the static index.html counts. */
@@ -27,29 +29,55 @@ test('hostedSiteOrigin: the default is https://liqsentry.pages.dev; LIQSENTRY_WE
   }
 });
 
-test('hostedMeta: the full set of tags, with the Vietnamese wording, the Sepolia title and 1200x630 image', () => {
+/** P7-6c-2c, Owner decision: the page itself stays Vietnamese (<html lang>, description); the share card (og:/twitter:) is English, from the existing `en` strings */
+const DESC_EN = translate('en', 'app.description.sepolia');
+const TITLE_EN = translate('en', 'app.title.sepolia');
+
+test('hostedMeta: the full set of tags; description in Vietnamese, og:/twitter: text in English, og:locale vi_VN + alternate en_US', () => {
   const tags = hostedMeta(SITE);
   const got = new Map(tags.map((t) => [`${t.attr}:${t.key}`, t.content]));
   const want: [string, string][] = [
     ['name:description', DESC],
     ['property:og:type', 'website'],
     ['property:og:site_name', 'LiqSentry'],
-    ['property:og:title', hostedTitle()],
-    ['property:og:description', DESC],
+    ['property:og:locale', 'vi_VN'],
+    ['property:og:locale:alternate', 'en_US'],
+    ['property:og:title', TITLE_EN],
+    ['property:og:description', DESC_EN],
     ['property:og:url', `${SITE}/`],
     ['property:og:image', `${SITE}/og.png`],
     ['property:og:image:width', '1200'],
     ['property:og:image:height', '630'],
-    ['property:og:image:alt', translate('vi', 'app.ogImageAlt.sepolia')],
+    ['property:og:image:alt', translate('en', 'app.ogImageAlt.sepolia')],
     ['name:twitter:card', 'summary_large_image'],
-    ['name:twitter:title', hostedTitle()],
-    ['name:twitter:description', DESC],
+    ['name:twitter:title', TITLE_EN],
+    ['name:twitter:description', DESC_EN],
     ['name:twitter:image', `${SITE}/og.png`],
   ];
   for (const [k, v] of want) assert.equal(got.get(k), v, k);
   assert.equal(tags.length, want.length, 'no other tag');
+  assert.equal(PAGE_LANG, 'vi');
+  assert.equal(CARD_LANG, 'en');
   assert.equal(translate('vi', 'app.description.sepolia'), DESC);
-  assert.equal(hostedTitle(), 'LiqSentry — bản demo Sepolia (token giả)');
+  assert.equal(TITLE_EN, 'LiqSentry — Sepolia testnet demo (mock tokens)');
+  assert.equal(hostedTitle(), 'LiqSentry — bản demo Sepolia (token giả)', 'the static <title> stays in the page language');
+});
+
+test('hostedMeta: each tag is in the expected language (Vietnamese marks only in description; none in og:/twitter: text)', () => {
+  const VI = /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i;
+  for (const t of hostedMeta(SITE)) {
+    if (t.key === 'description') assert.match(t.content, VI, 'description is Vietnamese');
+    else assert.doesNotMatch(t.content, VI, `${t.key} has no Vietnamese text`);
+  }
+  for (const k of ['og:title', 'og:description', 'og:image:alt', 'twitter:title', 'twitter:description']) {
+    const c = hostedMeta(SITE).find((t) => t.key === k)?.content ?? '';
+    assert.match(c, /\b(the|with|on|mock|demo|a)\b/i, `${k} is English`);
+  }
+});
+
+test('the static index.html keeps <html lang="vi"> (the page language, matching description)', () => {
+  const html = readFileSync(join(import.meta.dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /<html lang="vi">/);
 });
 
 test('hostedMeta: og:url, og:image and twitter:image are absolute https URLs on the site origin', () => {
@@ -71,11 +99,11 @@ test('hostedMeta: honest wording in both languages (testnet + mock tokens + not 
     assert.match(d, /testnet/, lang);
     assert.match(d, lang === 'vi' ? /token giả/ : /mock tokens/, lang);
     assert.match(d, lang === 'vi' ? /chưa được audit/ : /no audit/, lang);
-    for (const t of hostedMeta(SITE, lang)) {
-      assert.doesNotMatch(t.content, FORBIDDEN_META, `${lang} ${t.key}`);
-      assert.doesNotMatch(t.content, /audited|secure|MEV-proof|đã kiểm toán/i, `${lang} ${t.key}`);
-      assert.doesNotMatch(t.content, /Tien|Manh|Tiến|Mạnh/, `${lang} ${t.key}: no real name`);
-    }
+  }
+  for (const t of hostedMeta(SITE)) {
+    assert.doesNotMatch(t.content, FORBIDDEN_META, t.key);
+    assert.doesNotMatch(t.content, /audited|secure|MEV-proof|đã kiểm toán/i, t.key);
+    assert.doesNotMatch(t.content, /Tien|Manh|Tiến|Mạnh/, `${t.key}: no real name`);
   }
 });
 

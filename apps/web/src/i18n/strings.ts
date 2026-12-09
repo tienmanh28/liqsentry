@@ -37,7 +37,7 @@ export const STRINGS = {
   // ---- shell
   'app.title': { vi: 'LiqSentry — local lab', en: 'LiqSentry — local lab' },
   'app.title.sepolia': { vi: 'LiqSentry — bản demo Sepolia (token giả)', en: 'LiqSentry — Sepolia testnet demo (mock tokens)' },
-  // P7-6c-2: the link preview (Open Graph / Twitter card) of the hosted build, written into the static index.html at build time (vi, the default language)
+  // P7-6c-2: the link preview (Open Graph / Twitter card) of the hosted build, written into the static index.html at build time (name="description" uses vi; og:/twitter: text uses en, P7-6c-2c)
   'app.description.sepolia': {
     vi: 'DEX Uniswap v4 với hook TradeGuard chặn swap đẩy giá lệch khỏi oracle quá ngưỡng. Demo trên Sepolia testnet, token giả, không có giá trị thật, chưa được audit.',
     en: 'A Uniswap v4 DEX whose TradeGuard hook blocks a swap that would push the price too far from the oracle. Demo on the Sepolia testnet, mock tokens with no real value, no audit yet.',

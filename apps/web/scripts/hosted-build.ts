@@ -128,32 +128,42 @@ export function hostedSiteOrigin(env: { LIQSENTRY_WEB_SITE_URL?: string | undefi
   return hostedOrigin(raw === undefined || raw === '' ? DEFAULT_SITE_URL : raw, 'LIQSENTRY_WEB_SITE_URL');
 }
 
+/**
+ * P7-6c-2c (Owner decision): two languages, by purpose. PAGE_LANG (the app's default, vi) for what describes the page as it shows: `<html lang>` (index.html) and
+ * `<meta name="description">`. CARD_LANG (en) for the share card: og:title, og:description, og:image:alt, twitter:title, twitter:description, taken from the
+ * existing `en` strings. og:locale says vi_VN (the page) and og:locale:alternate en_US.
+ */
+export const PAGE_LANG: Lang = DEFAULT_PREFS.lang;
+export const CARD_LANG: Lang = 'en';
+
 export type MetaTag = { readonly attr: 'name' | 'property'; readonly key: string; readonly content: string };
 
-/** The preview tags of the hosted index.html, in the app's default language; the image is public/og.png (1200x630, scripts/og-image.ts). */
-export function hostedMeta(site: string, lang: Lang = DEFAULT_PREFS.lang): MetaTag[] {
+/** The preview tags of the hosted index.html: description in PAGE_LANG, the share card in CARD_LANG; the image is public/og.png (1200x630, scripts/og-image.ts). */
+export function hostedMeta(site: string): MetaTag[] {
   let u: URL | undefined;
   try {
     u = new URL(site);
   } catch { /* refused below */ }
   if (u === undefined || u.protocol !== 'https:' || u.origin !== site) throw new Error('the site of the link preview must be an absolute https origin');
-  const title = translate(lang, 'app.title.sepolia');
-  const description = translate(lang, 'app.description.sepolia');
+  const cardTitle = translate(CARD_LANG, 'app.title.sepolia');
+  const cardDescription = translate(CARD_LANG, 'app.description.sepolia');
   const image = `${site}/og.png`;
   return [
-    { attr: 'name', key: 'description', content: description },
+    { attr: 'name', key: 'description', content: translate(PAGE_LANG, 'app.description.sepolia') },
     { attr: 'property', key: 'og:type', content: 'website' },
     { attr: 'property', key: 'og:site_name', content: 'LiqSentry' },
-    { attr: 'property', key: 'og:title', content: title },
-    { attr: 'property', key: 'og:description', content: description },
+    { attr: 'property', key: 'og:locale', content: 'vi_VN' },
+    { attr: 'property', key: 'og:locale:alternate', content: 'en_US' },
+    { attr: 'property', key: 'og:title', content: cardTitle },
+    { attr: 'property', key: 'og:description', content: cardDescription },
     { attr: 'property', key: 'og:url', content: `${site}/` },
     { attr: 'property', key: 'og:image', content: image },
     { attr: 'property', key: 'og:image:width', content: '1200' },
     { attr: 'property', key: 'og:image:height', content: '630' },
-    { attr: 'property', key: 'og:image:alt', content: translate(lang, 'app.ogImageAlt.sepolia') },
+    { attr: 'property', key: 'og:image:alt', content: translate(CARD_LANG, 'app.ogImageAlt.sepolia') },
     { attr: 'name', key: 'twitter:card', content: 'summary_large_image' },
-    { attr: 'name', key: 'twitter:title', content: title },
-    { attr: 'name', key: 'twitter:description', content: description },
+    { attr: 'name', key: 'twitter:title', content: cardTitle },
+    { attr: 'name', key: 'twitter:description', content: cardDescription },
     { attr: 'name', key: 'twitter:image', content: image },
   ];
 }
