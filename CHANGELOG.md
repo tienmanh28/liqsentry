@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### P7-6c-4 — tràn mép, nhãn dài, chữ không thống nhất trên web
+#### Fixed
+- Web: thẻ vị thế không còn phần tử nào lòi ra ngoài mép ở 320/360 px: dòng "Thêm thanh khoản" được xuống dòng (`inline-wrap`, hai nhãn giữ chung một nhóm nên chỉ nút xuống dưới), đầu thẻ `.pos-head` được xuống dòng; trước đó nút lòi 8,98 px ở 360 en, 48,98 px ở 320 en (có cuộn ngang), huy hiệu khoảng giá lòi 31 px ở 320 vi; không đổi màu, phông, cỡ chữ, bo góc hay khoảng cách (p7-91).
+- Web: nhãn hai ô thêm vào vị thế ngắn lại: "Thêm tối đa {token}" / "Add up to {token}" (khóa `lp.act.addTo`, p7-90).
+- Web: /activity ghi số khác 0 quá nhỏ cùng dạng với chỗ khác: `< 0.000001 WETH`, `> -0.000001 WETH` (trước không có dấu cách); dòng "Phí chưa nhận" hiện tối đa min(8, decimals) chữ số cho từng token (trước 8 cho token0 và 6 cho token1, không theo token) (p7-92).
+
 ### P7-6c-3 — ba chỗ hiển thị sai hoặc dễ nhầm trên web
 #### Fixed
 - Web: dòng nguồn giá của khối "Kiểm tra trước swap" theo network: bản Sepolia ghi ChainlinkOracleAdapter đọc feed Chainlink ETH/USD trên Sepolia (testnet), giả định 1 MockUSDC = 1 USD; bản local vẫn ghi oracle mock (khóa `guard.src.oracle.sepolia`, p7-86).
