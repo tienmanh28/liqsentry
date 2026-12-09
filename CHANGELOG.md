@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### P7-6c-3 — ba chỗ hiển thị sai hoặc dễ nhầm trên web
+#### Fixed
+- Web: dòng nguồn giá của khối "Kiểm tra trước swap" theo network: bản Sepolia ghi ChainlinkOracleAdapter đọc feed Chainlink ETH/USD trên Sepolia (testnet), giả định 1 MockUSDC = 1 USD; bản local vẫn ghi oracle mock (khóa `guard.src.oracle.sepolia`, p7-86).
+- Web: số lượng token khác 0 nhưng nhỏ hơn mức hiển thị hiện `< 0.000001` (theo số chữ số đang hiện) thay vì `0`, ví dụ phí chưa nhận 95 954 606 205 wei mWETH; đúng 0 vẫn là `0` (`fmt`, p7-87).
+- Web: hai ô "Thêm thanh khoản" của thẻ vị thế có nhãn nhìn thấy, gắn với ô bằng `htmlFor`/`id`: "Thêm vào vị thế này: tối đa {token}" / "Add to this position: max {token}"; chữ mờ không còn là nhãn duy nhất (p7-88).
+
 ### P7-6c-2 — link preview (Open Graph) và `<html lang>`
 #### Added
 - Web: build hosted ghi bộ thẻ xem trước (`description`, `og:*`, `twitter:*`) vào `index.html` tĩnh, tiếng Việt, nói rõ Sepolia testnet + token giả + chưa được audit; `og:url`/`og:image` tuyệt đối trên `LIQSENTRY_WEB_SITE_URL` (mặc định `https://liqsentry.pages.dev`); build dừng nếu thẻ có lời khẳng định bị cấm; build local không có thẻ (p7-70).
