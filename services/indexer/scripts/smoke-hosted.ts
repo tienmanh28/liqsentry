@@ -14,7 +14,8 @@
  *        <SEPOLIA_LOGS_RPC_ORIGIN>, the four in that order),
  *        the other security headers, deployment.sepolia.json (chain, https keyless RPC origin), the local deployment file is NOT served,
  *        and the built script holds this API origin (the page was built for THIS API);
- *        the link preview (P7-6c-2): og:title, og:description, an absolute https og:image and twitter:card summary_large_image in the static <head>.
+ *        the link preview (P7-6c-2): og:title, og:description, an absolute https og:image and twitter:card summary_large_image in the static <head>;
+ *        og:image served (P7-6c-2b): a GET of the og:image URL itself answers 200, Content-Type image/png, 0 < Content-Length < 300 kB.
  *   LATENCY  the time the first request took (a sleeping free server wakes up in about a minute) and how far behind the chain the indexer is.
  * --skip-web: API and CORS checks only (the web origin is still the one CORS must allow); for the step between "the API runs" and "the Pages site is built".
  * Exit codes: 0 no FAIL (WARN allowed unless --require-synced), 1 at least one FAIL, 2 usage.
@@ -50,6 +51,27 @@ const ZERO_ADDRESS = `0x${'0'.repeat(40)}`;
 const ZERO_HASH = `0x${'0'.repeat(64)}`;
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
 const MAX_BODY = 6 * 1024 * 1024;
+/** P7-6c-2b: og:image must be smaller than this; the same limit as apps/web/test/og-image.test.ts */
+export const OG_IMAGE_MAX_BYTES = 300 * 1024;
+
+/**
+ * og:image as a URL a crawler can fetch: absolute, https, no credentials. Plain http only on a loopback host and only when the web origin
+ * is itself loopback http (a local server or the unit-test fakes): a hosted https page pointing at http or at loopback is refused.
+ */
+export function previewImageUrl(image: string | undefined, webUrl: string): URL | undefined {
+  if (image === undefined || !/^https?:\/\//i.test(image)) return undefined;
+  let u: URL;
+  let web: URL;
+  try {
+    u = new URL(image);
+    web = new URL(webUrl);
+  } catch {
+    return undefined;
+  }
+  if (u.username !== '' || u.password !== '') return undefined;
+  if (u.protocol === 'https:') return u;
+  return u.protocol === 'http:' && LOOPBACK.has(u.hostname) && web.protocol === 'http:' && LOOPBACK.has(web.hostname) ? u : undefined;
+}
 
 // ---- inputs ------------------------------------------------------------------------------------------------------------------------------
 
@@ -99,7 +121,7 @@ export function parseArgs(argv: string[]): SmokeOptions {
 
 // ---- GET ---------------------------------------------------------------------------------------------------------------------------------
 
-export type Res = { status: number; headers: IncomingHttpHeaders; body: string; ms: number };
+export type Res = { status: number; headers: IncomingHttpHeaders; body: string; ms: number; /** bytes received */ bytes: number };
 /** One GET. Resolves with the answer, or rejects with a short, value-free reason (timeout / network). */
 export function get(origin: string, path: string, headers: Record<string, string>, timeoutMs: number): Promise<Res> {
   const started = Date.now();
@@ -113,7 +135,7 @@ export function get(origin: string, path: string, headers: Record<string, string
         if (size > MAX_BODY) return void r.destroy(new Error('response too large'));
         chunks.push(c);
       });
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).toString('utf8'), ms: Date.now() - started }));
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).toString('utf8'), ms: Date.now() - started, bytes: size }));
       res.on('error', () => reject(new Error('connection lost')));
     });
     r.on('timeout', () => r.destroy(new Error(`no answer within ${Math.round(timeoutMs / 1000)} s`)));
@@ -322,7 +344,7 @@ export async function runSmoke(o: SmokeOptions, emit: (c: Check) => void = () =>
     if (home === undefined) return;
     const isHtml = (r: Res): boolean => (header(r, 'content-type') ?? '').includes('text/html');
     ok(home.status === 200 && isHtml(home), 'WEB /', `status ${home.status}; ${header(home, 'content-type') ?? 'no content-type'}`);
-    linkPreview(home);
+    await ogImage(linkPreview(home));
     const rpcOrigin = await runtimeFile(grab);
     webHeaders(home, rpcOrigin);
     const deep = await grab('/activity');
@@ -333,19 +355,34 @@ export async function runSmoke(o: SmokeOptions, emit: (c: Check) => void = () =>
   }
 
   /** P7-6c-2: the tags a link preview (Zalo, Facebook, LinkedIn, X) reads from the static <head>; crawlers do not run JS */
-  function linkPreview(home: Res): void {
+  function linkPreview(home: Res): URL | undefined {
     const m = previewMeta(home.body);
-    const image = m.get('og:image');
-    let imageOk = false;
-    try {
-      imageOk = image !== undefined && new URL(image).protocol === 'https:' && /^https:\/\//i.test(image);
-    } catch { /* not absolute: refused */ }
+    const imageUrl = previewImageUrl(m.get('og:image'), o.webUrl);
+    const imageOk = imageUrl !== undefined;
     const missing = [
       ...(['og:title', 'og:description'] as const).filter((k) => (m.get(k) ?? '').trim() === ''),
       ...(imageOk ? [] : ['og:image (an absolute https URL)']),
       ...(m.get('twitter:card') === 'summary_large_image' ? [] : ['twitter:card summary_large_image']),
     ];
-    ok(missing.length === 0, 'WEB link preview', missing.length === 0 ? `og:title, og:description, og:image ${new URL(image ?? '').origin}/…, twitter:card in <head>` : `missing or wrong in <head>: ${missing.join(', ')}`);
+    ok(missing.length === 0, 'WEB link preview', missing.length === 0 ? `og:title, og:description, og:image ${imageUrl?.origin ?? ''}/…, twitter:card in <head>` : `missing or wrong in <head>: ${missing.join(', ')}`);
+    return imageUrl;
+  }
+
+  /** P7-6c-2b: GET the very URL of og:image (not a fixed path): 200, image/png, 0 < size < 300 kB. Pages answers a missing file with 200 HTML. */
+  async function ogImage(url: URL | undefined): Promise<void> {
+    const name = 'WEB og:image served';
+    if (url === undefined) return add('FAIL', name, 'og:image is missing in <head> or not an absolute https URL: not fetched');
+    let r: Res;
+    try {
+      r = await get(url.origin, url.pathname + url.search, {}, o.timeoutMs);
+    } catch (e) {
+      return add('FAIL', name, `${url.pathname}: no answer: ${(e as Error).message}`);
+    }
+    const type = header(r, 'content-type') ?? '';
+    const declared = header(r, 'content-length');
+    const size = declared !== undefined && /^[0-9]{1,12}$/.test(declared) ? Number(declared) : r.bytes;
+    ok(r.status === 200 && type.toLowerCase().startsWith('image/png') && size > 0 && size < OG_IMAGE_MAX_BYTES, name,
+      `${url.pathname}: status ${r.status}; ${type === '' ? 'no content-type' : type}; ${size} bytes${declared === undefined ? ' received (no Content-Length)' : ''} (limit: under ${OG_IMAGE_MAX_BYTES})`);
   }
 
   /** deployment.sepolia.json: the chain, and an https keyless bare-origin RPC; returns that RPC origin (for the CSP check) */
