@@ -90,7 +90,7 @@ export const LIQUIDITY_STRINGS = {
   'lp.act.burn': { vi: 'Rút hết & đóng NFT', en: 'Withdraw all & burn' },
   'lp.act.burnEmpty': { vi: 'Đốt NFT (burn)', en: 'Burn NFT' },
   'lp.act.pct': { vi: 'Phần trăm muốn rút', en: 'Percent to remove' },
-  'lp.act.add': { vi: 'Thêm {symbol}', en: 'Add {symbol}' },
+  'lp.act.addTo': { vi: 'Thêm vào vị thế này: tối đa {symbol}', en: 'Add to this position: max {symbol}' },
   'lp.act.help': {
     vi: 'Nhận phí: chuyển phí đã tích lũy về ví, không đụng tới thanh khoản. Rút thanh khoản: lấy lại một phần (%) token đã góp. Thêm thanh khoản: góp thêm vào cùng khoảng giá. Rút hết & đóng NFT: rút toàn bộ rồi đốt LP NFT.',
     en: 'Collect fees: sends accrued fees to your wallet without touching liquidity. Remove liquidity: takes back a share (%) of your deposit. Add liquidity: deposits more into the same range. Withdraw all & burn: removes everything, then burns the LP NFT.',
