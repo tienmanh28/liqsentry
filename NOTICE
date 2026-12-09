@@ -1,0 +1,259 @@
+LiqSentry — NOTICE
+==================
+
+Code written by the LiqSentry project is licensed under the MIT License (see
+LICENSE). Every Solidity file the project wrote (src/, script/, test/) carries
+"SPDX-License-Identifier: MIT".
+
+This repository also contains, or uses, code written by others. That code is
+NOT relicensed by LICENSE: each dependency keeps its own license, listed below.
+Where a dependency states a license per file (an SPDX header), the file's own
+header is what applies to that file.
+
+How this list was made (2026-12-10, at commit 069df85 of this repository):
+the license file of each dependency was opened and read in this repository's
+working tree; versions are the pinned git submodule commits (Solidity) and the
+versions in package-lock.json (npm). Nothing below is guessed from a library's
+name. Where no license file could be read, the entry says "not determined,
+needs checking".
+
+
+Important: not every dependency is MIT
+--------------------------------------
+
+Some of the code this project builds against is under licenses that are not
+MIT, Apache or BSD:
+
+* BUSL-1.1 (Business Source License 1.1) — parts of Uniswap v4 Core and
+  Uniswap v3 Core. BUSL-1.1 allows copying, modifying, redistributing and
+  NON-PRODUCTION use; production use needs an Additional Use Grant or a
+  commercial license from the licensor, until the Change Date. Details below.
+  The LiqSentryHook contract (src/tradeguard/LiqSentryHook.sol) imports v4
+  Core's StateLibrary.sol (MIT), which imports v4 Core's
+  src/libraries/Position.sol (BUSL-1.1), so the hook's build includes one
+  BUSL-1.1 file. The project's local/test scripts also compile against v4
+  Core's PoolManager.sol and other BUSL-1.1 files.
+* GPL-2.0-or-later, GPL-3.0-or-later — Uniswap Universal Router, v2 Core,
+  v3 Core (interfaces and some libraries), v3 Periphery.
+* AGPL-3.0-only — most of solmate (two copies, see below). The two test
+  tokens deployed on Sepolia by script/sepolia/DeploySepolia.s.sol are built
+  from solmate: "MockWETH DEMO" is solmate's MockERC20.sol, and "MockUSDC
+  DEMO" (test/integration/v4/helpers/MockUSDC.sol, written by the project,
+  MIT) inherits solmate's ERC20.sol. Both solmate files are AGPL-3.0-only.
+* UNLICENSED (no license granted) — v4 Core's test contracts
+  src/test/PoolSwapTest.sol and src/test/PoolTestBase.sol, which three of
+  the project's scripts compile against (script/sepolia/RepinCore.sol,
+  RepinSepolia.s.sol, ForkCheckRepin.s.sol).
+* MPL-2.0 — lightningcss, a build-time CSS tool pulled in by vite (not a
+  direct dependency; not shipped in the web bundle as code).
+
+
+Use of this repository
+----------------------
+
+This repository is a personal, non-commercial project. Its contracts run only
+on local Anvil nodes and on the Sepolia testnet, with test tokens that have no
+real value. It is not used for any commercial purpose.
+
+This file is NOT legal advice. It records what the license files in this
+repository say; it does not say what a given use is allowed. Anyone who wants
+to use this code for a commercial or production purpose must check every
+license below again, for the exact versions they use, and get their own
+legal advice.
+
+
+1. Solidity dependencies (git submodules under lib/)
+----------------------------------------------------
+
+Format: name — path — pinned commit (git describe) — license read from file
+— license file(s) read.
+
+1.1 Uniswap v4 Periphery
+    path:     lib/v4-periphery
+    commit:   545a5d2a87228167edde48f3b9eda122d1e3c4d6
+    license:  MIT text, "Copyright 2023 Universal Navigation Inc."
+    file:     lib/v4-periphery/LICENSE
+    note:     the submodule's README.md (line 37) says "GPL 2.0", which does
+              not match its LICENSE file. Every non-test .sol file in
+              lib/v4-periphery (outside its own lib/) has an SPDX header
+              "MIT" (76 files). Not resolved here: needs checking with the
+              upstream project before any non-testnet use.
+
+1.2 Uniswap v4 Core
+    path:     lib/v4-periphery/lib/v4-core
+    commit:   59d3ecf53afa9264a16bba0e38f4c5d2231f80bc (v4.0.0-12-g59d3ecf5)
+    license:  dual, per file: BUSL-1.1 or MIT. The README says "Each file in
+              Uniswap V4 Core states the applicable license type in the
+              header". Counted SPDX headers under src/: MIT 40, BUSL-1.1 8,
+              UNLICENSED 35 (all in src/test/), GPL-3.0-or-later 1
+              (src/test/NativeERC20.sol).
+    files:    lib/v4-periphery/lib/v4-core/licenses/BUSL_LICENSE
+              lib/v4-periphery/lib/v4-core/licenses/MIT_LICENSE
+    BUSL-1.1 parameters, copied from BUSL_LICENSE:
+              Licensor:             Universal Navigation Inc.
+              Licensed Work:        Uniswap V4 Core
+                                    (c) 2023 Universal Navigation Inc.
+              Additional Use Grant: Any uses listed and defined at
+                                    v4-core-license-grants.uniswap.eth
+              Change Date:          The earlier of 2027-06-15 or a date
+                                    specified at
+                                    v4-core-license-date.uniswap.eth
+              Change License:       MIT License
+    note:     the Additional Use Grant and the date record are ENS records;
+              they were NOT looked up for this file. The license's Terms also
+              say the Change License applies on "the fourth anniversary of the
+              first publicly available distribution of a specific version",
+              if that comes first.
+
+1.3 Permit2
+    path:     lib/v4-periphery/lib/permit2
+    commit:   cc56ad0f3439c502c246fc5cfcc3db92bb8b7219
+    license:  MIT, "Copyright (c) 2022 Uniswap Labs"
+    file:     lib/v4-periphery/lib/permit2/LICENSE
+    note:     Permit2 imports solmate's ERC20.sol and SafeTransferLib.sol
+              (AGPL-3.0-only); in this repository those resolve to
+              lib/universal-router/lib/solmate (see remappings.txt).
+
+1.4 OpenZeppelin Contracts
+    path:     lib/v4-periphery/lib/v4-core/lib/openzeppelin-contracts
+    commit:   dbb6104ce834628e473d2173bbc9d47f81a9eec3 (tag v5.0.2)
+    license:  MIT, "Copyright (c) 2016-2023 zOS Global Limited and
+              contributors"; SPDX headers: MIT 232, BSD-3-Clause 1
+    file:     lib/v4-periphery/lib/v4-core/lib/openzeppelin-contracts/LICENSE
+
+1.5 solmate (copy used by v4 Core and by this project)
+    path:     lib/v4-periphery/lib/v4-core/lib/solmate
+    commit:   4b47a19038b798b4a33d9749d25e570443520647 (v6-200-g4b47a19)
+    license:  GNU Affero General Public License v3 (AGPL-3.0); SPDX headers:
+              AGPL-3.0-only 50, MIT 9
+    file:     lib/v4-periphery/lib/v4-core/lib/solmate/LICENSE
+    note:     the project's scripts and tests import solmate ERC20.sol,
+              ERC721.sol, WETH.sol, Owned.sol, SafeTransferLib.sol and
+              test/utils/mocks/MockERC20.sol, all AGPL-3.0-only.
+
+1.6 Uniswap Universal Router
+    path:     lib/universal-router
+    commit:   802fe4c18f47300e0f183e2a42e9146ec2ea9fc3 (2.1.2)
+    license:  GNU General Public License v3 (GPL-3.0); SPDX headers:
+              GPL-3.0-or-later 32, UNLICENSED 33
+    file:     lib/universal-router/LICENSE
+
+1.7 solmate (copy used by Universal Router and Permit2)
+    path:     lib/universal-router/lib/solmate
+    commit:   8d910d876f51c3b2585c9109409d601f600e68e1 (v6-180-g8d910d8)
+    license:  GNU Affero General Public License v3 (AGPL-3.0); SPDX headers:
+              AGPL-3.0-only 50, MIT 6
+    file:     lib/universal-router/lib/solmate/LICENSE
+
+1.8 Uniswap v3 Periphery
+    path:     lib/universal-router/lib/v3-periphery
+    commit:   b325bb0905d922ae61fcc7df85ee802e8df5e96c (v1.3.0-13-gb325bb0)
+    license:  GNU General Public License v2 (GPL-2.0); SPDX headers:
+              GPL-2.0-or-later 53, GPL-3.0-or-later 2, MIT 3, UNLICENSED 20
+    file:     lib/universal-router/lib/v3-periphery/LICENSE
+
+1.9 Uniswap v2 Core
+    path:     lib/v2-core
+    commit:   4dd59067c76dea4a0e8e4bfdda41877a6b16dedc (v1.0.1)
+    license:  GNU General Public License v3 (GPL-3.0). Its .sol files have
+              no SPDX header, so the repository LICENSE file is the only
+              statement.
+    file:     lib/v2-core/LICENSE
+
+1.10 Uniswap v3 Core
+    path:     lib/v3-core
+    commit:   e3589b192d0be27e100cd0daaf6c97204fdb1899 (v1.0.0)
+    license:  BUSL-1.1 for the repository (LICENSE), with separate license
+              files for two folders; SPDX headers: BUSL-1.1 10,
+              GPL-2.0-or-later 22, MIT 1, UNLICENSED 29, none 7.
+    files:    lib/v3-core/LICENSE                          (BUSL-1.1)
+              lib/v3-core/contracts/interfaces/LICENSE     (GPL-2.0)
+              lib/v3-core/contracts/libraries/LICENSE_GPL  (GPL-2.0)
+              lib/v3-core/contracts/libraries/LICENSE_MIT  (MIT,
+                                     "Copyright (c) 2021 Remco Bloemen")
+    BUSL-1.1 parameters, copied from lib/v3-core/LICENSE:
+              Licensor:             Uniswap Labs
+              Licensed Work:        Uniswap V3 Core
+                                    (c) 2021 Uniswap Labs
+              Additional Use Grant: Any uses listed and defined at
+                                    v3-core-license-grants.uniswap.eth
+              Change Date:          The earlier of 2023-04-01 or a date
+                                    specified at
+                                    v3-core-license-date.uniswap.eth
+              Change License:       GNU General Public License v2.0 or later
+    note:     the stated Change Date (2023-04-01) is in the past. The files
+              this project compiles against are v3 Core interfaces and
+              SafeCast.sol, all with SPDX GPL-2.0-or-later.
+
+1.11 Nested submodules that are NOT checked out
+    These are declared by the submodules above but are not present in the
+    working tree and are not used by this project's build. Their license
+    files were not read: license not determined, needs checking.
+      lib/universal-router/lib/forge-std                       1de6eecf821d
+      lib/universal-router/lib/permit2                         cc56ad0f3439
+      lib/universal-router/lib/v4-periphery                    545a5d2a8722
+      lib/universal-router/lib/solmate/lib/ds-test             9310e879db8b
+      lib/v4-periphery/lib/permit2/lib/forge-gas-snapshot      3c5d52a26169
+      lib/v4-periphery/lib/permit2/lib/forge-std               66bf4e2c92cf
+      lib/v4-periphery/lib/permit2/lib/openzeppelin-contracts  d3ff81b37f3c
+      lib/v4-periphery/lib/permit2/lib/solmate                 8d910d876f51
+      lib/v4-periphery/lib/v4-core/lib/forge-std               1de6eecf821d
+      lib/v4-periphery/lib/v4-core/lib/openzeppelin-contracts/lib/erc4626-tests
+                                                               8b1d7c2ac248
+      lib/v4-periphery/lib/v4-core/lib/openzeppelin-contracts/lib/forge-std
+                                                               eb980e1d4f0e
+      lib/v4-periphery/lib/v4-core/lib/solmate/lib/ds-test     cd98eff28324
+
+
+2. npm dependencies (direct dependencies of each workspace)
+-----------------------------------------------------------
+
+Versions are exact pins in package.json and match package-lock.json. The
+license files are in each workspace's node_modules/ after `npm ci`; they are
+not committed to this repository.
+
+Format: package — version — license read from file — file read (under the
+workspace's node_modules/).
+
+apps/web (dependencies)
+    react                  19.3.1   MIT         react/LICENSE
+    react-dom              19.3.1   MIT         react-dom/LICENSE
+    viem                   2.57.13  MIT         viem/LICENSE
+apps/web (devDependencies)
+    @playwright/test       1.64.1   Apache-2.0  @playwright/test/LICENSE
+    @types/node            24.19.2  MIT         @types/node/LICENSE
+    @types/react           19.3.0   MIT         @types/react/LICENSE
+    @types/react-dom       19.3.0   MIT         @types/react-dom/LICENSE
+    @vitejs/plugin-react   6.1.2    MIT         @vitejs/plugin-react/LICENSE
+    typescript             6.0.3    Apache-2.0  typescript/LICENSE.txt
+    vite                   8.3.4    MIT         vite/LICENSE.md
+        (vite's LICENSE.md also lists the licenses of code it bundles:
+        MIT, ISC, BSD-2-Clause, Apache-2.0, CC0-1.0)
+
+packages/sdk (dependencies)
+    viem                   2.57.13  MIT         viem/LICENSE
+packages/sdk (devDependencies)
+    @types/node            24.19.2  MIT         @types/node/LICENSE
+    typescript             6.0.3    Apache-2.0  typescript/LICENSE.txt
+
+services/indexer (dependencies)
+    pg                     8.23.1   MIT         pg/LICENSE
+    viem                   2.57.13  MIT         viem/LICENSE
+services/indexer (devDependencies)
+    @types/node            24.19.2  MIT         @types/node/LICENSE
+    typescript             6.0.3    Apache-2.0  typescript/LICENSE.txt
+
+Indirect (transitive) npm packages are not listed one by one. By the
+"license" field of package-lock.json they are MIT, Apache-2.0, ISC,
+BSD-3-Clause and 0BSD, except one family in apps/web:
+    lightningcss (and its platform packages)  1.33.0  MPL-2.0
+        file read: apps/web/node_modules/lightningcss/LICENSE
+        pulled in by vite 8.3.4 (build-time only)
+
+
+3. Not listed
+-------------
+
+Tools that are installed separately and not redistributed by this repository
+(Foundry/forge/anvil, the solc compiler binaries under .tools/, Node.js,
+npm, Python, PostgreSQL, Docker images) are not listed here.
