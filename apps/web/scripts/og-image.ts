@@ -43,7 +43,7 @@ export function ogHtml(): string {
   <div class="bar"></div>
   <div class="kicker">Uniswap v4 · TradeGuard hook</div>
   <h1>LiqSentry</h1>
-  <p class="line">Blocks swaps that push the price too far from the oracle.</p>
+  <p class="line">Blocks swaps that push price too far from the oracle.</p>
   <div class="note">Sepolia testnet · mock tokens · not audited</div>
 </div>
 </body>

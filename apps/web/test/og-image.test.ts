@@ -27,7 +27,9 @@ test('og.png: committed in public/, a real PNG of exactly 1200x630, under 300 kB
 const CARD_TEXT = {
   kicker: 'Uniswap v4 · TradeGuard hook',
   name: 'LiqSentry',
-  line: 'Blocks swaps that push the price too far from the oracle.',
+  // P7-6c-2d (Owner decision): one word shorter ("the price" -> "price") so the line fits in one row; the full sentence (1024 px in DejaVu Sans at 36px)
+  // is wider than the card's text box (972 px), so no max-width could stop "oracle." from wrapping alone
+  line: 'Blocks swaps that push price too far from the oracle.',
   note: 'Sepolia testnet · mock tokens · not audited',
 } as const;
 
@@ -56,5 +58,32 @@ test('og image page: same layout as before (P7-6c-2): sizes, palette and fonts u
   const html = ogHtml();
   for (const css of ['font-size: 28px', 'font-size: 112px', 'font-size: 36px', 'font-size: 26px', 'max-width: 960px', 'inset: 40px', 'padding: 64px 72px', '#0b0e14', '#121722', '#5eead4', '#fbbf24', "font-family: Inter, 'DejaVu Sans', 'Liberation Sans', sans-serif"]) {
     assert.ok(html.includes(css), css);
+  }
+});
+
+/**
+ * P7-6c-2d: the description line renders as ONE row (no "oracle." left alone on a second row). Rendered with Playwright's Chromium (devDependency, installed
+ * by script/ci/bootstrap.sh before the unit tests), in the page's own font stack and with each fallback font forced: DejaVu Sans is the widest of the three
+ * (the one this machine and Ubuntu runners use, since Inter is usually not installed); a missing font falls back to Chromium's default, which is narrower.
+ */
+test('og image page: the description line renders in one row, in the page font and in each fallback font', async () => {
+  const { chromium } = await import('@playwright/test');
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: OG_WIDTH, height: OG_HEIGHT }, deviceScaleFactor: 1 });
+    await page.route('**/*', (r) => r.abort());
+    await page.setContent(ogHtml(), { waitUntil: 'load' });
+    for (const family of ['', 'Inter', "'DejaVu Sans'", "'Liberation Sans'"]) {
+      const rows = await page.evaluate((f) => {
+        const el = document.querySelector('.line') as HTMLElement;
+        el.style.fontFamily = f;
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+      }, family);
+      assert.equal(rows, 1, `the line wraps into ${rows} rows with font-family '${family || 'page stack'}'`);
+    }
+  } finally {
+    await browser.close();
   }
 });
