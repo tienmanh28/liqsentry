@@ -9,12 +9,13 @@ approvals that never expire, a position that silently went out of range.
 **Current state: an integration and verification lab, not a product.** The repository proves how
 the official v4 stack behaves (on a local EVM and on a local Anvil node) with tests, invariants and
 mined transaction receipts. On top of it sit a TypeScript/viem SDK (transaction builders, position
-read model, official V4Quoter) and a React web MVP that runs only against a local Anvil devstack.
-There is no public deployment and no hosted service: the P6 indexer, its read-only API and the
-Security Lab also run only against a local Anvil node.
+read model, official V4Quoter) and a React web MVP. Since P7 the TradeGuard hook, its Chainlink
+oracle adapter and two mock tokens run on the Sepolia testnet next to the official v4 contracts
+there, and a public demo is at https://liqsentry.pages.dev (the P6 indexer and its read-only API
+are hosted too). The Security Lab still runs only against a local Anvil node.
 
-> Not production software. Not audited. Not deployed to any public network. Use only on a local
-> development chain with test accounts.
+> Not production software. Not audited. Deployed only to the Sepolia testnet, never to mainnet;
+> its tokens are mocks with no real value. Use only test accounts, on Sepolia or a local chain.
 
 ## What exists today
 
@@ -30,14 +31,14 @@ Security Lab also run only against a local Anvil node.
 | LP NFT lifecycle as real mined transactions on a fresh Anvil node | Verified by script | `script/local/p302_*` |
 | TypeScript/viem SDK: transaction builders, Permit2 plans, simulation, recipient guards (WP-1) | Implemented, unit + Anvil tests | `packages/sdk` |
 | Position read model, ERC-721 event index, official V4Quoter, 11 risk flags (WP-2) | Implemented, unit + Anvil tests | `packages/sdk` |
-| React web MVP: wallet, swap, LP dashboard and actions, risk panel, session activity (WP-3) | Local Anvil only; unit + Playwright browser E2E | `apps/web` |
-| PostgreSQL indexer (reorg-safe worker), read-only HTTP API, `/activity` and `/lab` pages, Security Lab L01-L11 (P6) | Local Anvil only; unit, PostgreSQL, Anvil and browser tests; self-reviewed, no independent review yet | `services/indexer`, `apps/web`, `script/local/p6_lab_run.sh` |
-| Hosted indexer, public deployment, real oracle, Sepolia | Not started | `LIQSENTRY_MASTER_SPEC.md` |
+| React web MVP: wallet, swap, LP dashboard and actions, risk panel, session activity (WP-3) | Local Anvil devstack, plus a hosted Sepolia build (P7); unit + Playwright browser E2E | `apps/web` |
+| PostgreSQL indexer (reorg-safe worker), read-only HTTP API, `/activity` and `/lab` pages, Security Lab L01-L11 (P6) | Local Anvil; indexer and API also hosted against Sepolia (P7), Security Lab local only; unit, PostgreSQL, Anvil and browser tests; self-reviewed, no independent review yet | `services/indexer`, `apps/web`, `script/local/p6_lab_run.sh` |
+| Sepolia testnet: TradeGuard hook, Chainlink ETH/USD oracle adapter, MockWETH/MockUSDC; hosted web, indexer and API (P7) | Deployed (testnet only, mock tokens); self-reviewed, no independent review | `docs/deploy`, `docs/evidence/p7` |
 
 All protocol contracts are the **unmodified official** Uniswap v4-core, v4-periphery
 (PoolManager, PositionManager, PositionDescriptor, StateView), Permit2 and UniversalRouter,
-pinned as git submodules. LiqSentry-authored Solidity outside the Phase 1 lab is test and
-verification code.
+pinned as git submodules. LiqSentry-authored Solidity outside the Phase 1 lab is the TradeGuard
+hook and its oracle adapters (`src/tradeguard`) plus test and verification code.
 
 ## Architecture (today)
 
@@ -51,7 +52,7 @@ Python verifier (cast-encoded calldata) ---->  UniversalRouter --unlock--> PoolM
 ```
 
 ```
-apps/web (React UI, no protocol math)  -->  packages/sdk (viem)  -->  official contracts on Anvil 31337
+apps/web (React UI, no protocol math)  -->  packages/sdk (viem)  -->  official contracts on Anvil 31337 or Sepolia
   tx state machine, wallet (EIP-1193)        builders, read model,      (PositionManager, UniversalRouter,
   runtime config + deployment identity       V4Quoter, risk flags        Permit2, StateView, V4Quoter)
 ```
@@ -217,4 +218,4 @@ license inventory in the Master Spec before any reuse.
 ## Documentation
 
 `LIQSENTRY_MASTER_SPEC.md` is the single source of truth for requirements, architecture
-decisions (all still PROPOSED), threat model, phase evidence (§11) and open decisions.
+decisions (ADR-0002/0003 accepted for the P4/Anvil scope only, the rest still PROPOSED), threat model, phase evidence (§11) and open decisions.
