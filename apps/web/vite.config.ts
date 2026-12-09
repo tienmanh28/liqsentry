@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 /**
  * P7-1 gate 1: fills the API / RPC origins of dist/_headers (copied from public/) from the build config; a bad value fails the build.
  * P7-5: with VITE_LIQSENTRY_NETWORK=sepolia the configuration is checked BEFORE the bundle is built (a refused configuration writes nothing), the origins
- * must be strict https ones, dist/deployment.sepolia.json is written (public addresses + RPC origin + block hash), the Anvil file is removed and the static <title> of dist/index.html is rewritten to the Sepolia one.
+ * must be strict https ones, dist/deployment.sepolia.json is written (public addresses + RPC origin + LP-scan RPC origin (P7-6c-1) + block hash), the Anvil file is removed and the static <title> of dist/index.html is rewritten to the Sepolia one.
  */
 function securityHeaders(): Plugin {
   let cfg: ResolvedConfig;
@@ -24,7 +24,7 @@ function securityHeaders(): Plugin {
       cfg = c;
       const env = cfg.env as { VITE_LIQSENTRY_NETWORK?: string; VITE_LIQSENTRY_API_URL?: string };
       if (resolveNetwork(env).name !== 'sepolia') return;
-      const hostedEnv = { VITE_LIQSENTRY_API_URL: env.VITE_LIQSENTRY_API_URL, LIQSENTRY_WEB_RPC_URL: process.env['LIQSENTRY_WEB_RPC_URL'], LIQSENTRY_DEPLOYMENT_BLOCK_HASH: process.env['LIQSENTRY_DEPLOYMENT_BLOCK_HASH'] };
+      const hostedEnv = { VITE_LIQSENTRY_API_URL: env.VITE_LIQSENTRY_API_URL, LIQSENTRY_WEB_RPC_URL: process.env['LIQSENTRY_WEB_RPC_URL'], LIQSENTRY_DEPLOYMENT_BLOCK_HASH: process.env['LIQSENTRY_DEPLOYMENT_BLOCK_HASH'], LIQSENTRY_WEB_LOGS_RPC_URL: process.env['LIQSENTRY_WEB_LOGS_RPC_URL'] };
       hosted = { origins: hostedOrigins(hostedEnv), runtime: hostedRuntime(readSepoliaPublic(), hostedEnv) };
     },
     closeBundle() {

@@ -42,8 +42,12 @@ export function createIndex(cfg: RuntimeConfig): PositionEventIndex {
   return new PositionEventIndex({ deployment: cfg.deployment, startBlock: cfg.deploymentBlock, fromDeployment: true, maxBlockRange: 2_000n });
 }
 
-export async function loadPortfolio(client: IndexClient, cfg: RuntimeConfig, index: PositionEventIndex, owner: Address): Promise<PortfolioView> {
-  await index.sync(client);
+/**
+ * `logsClient` serves the index scan only (eth_getLogs from the deployment block + the index's own block-hash checks, one node for both); the head,
+ * ownership and position reads stay on `client` (P7-6c-1: the main public RPC prunes old history). The coverage flag says when the scan is behind the head.
+ */
+export async function loadPortfolio(client: IndexClient, logsClient: IndexClient, cfg: RuntimeConfig, index: PositionEventIndex, owner: Address): Promise<PortfolioView> {
+  await index.sync(logsClient);
   const head = await client.getBlockNumber({ cacheTime: 0 });
   const owned = await getPositionsByOwner(client, cfg.deployment, index, owner, { blockNumber: head });
   const cards: PositionCard[] = [];

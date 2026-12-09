@@ -1,12 +1,14 @@
 # Security headers for every response (Cloudflare Pages `_headers` format; P7-1 gate 1, FB4-N2).
-# The two origin tokens of connect-src (API_TOKEN, RPC_TOKEN) are filled at build time by scripts/security-headers.ts (vite.config.ts):
+# The origin tokens of connect-src (API_TOKEN, RPC_TOKEN, LOGS_RPC_TOKEN) are filled at build time by scripts/security-headers.ts (vite.config.ts):
 #   API origin = VITE_LIQSENTRY_API_URL (the same value the app's indexer client uses),
-#   RPC origin = LIQSENTRY_WEB_RPC_URL (the chain RPC named in deployment.local.json).
+#   RPC origin = LIQSENTRY_WEB_RPC_URL (the chain RPC named in deployment.local.json),
+#   logs RPC origin = LIQSENTRY_WEB_LOGS_RPC_URL (hosted build only: the RPC of the LP inventory scan, eth_getLogs over history; P7-6c-1).
+#     A build without one (local), or with the same origin as the RPC, drops this token, so connect-src stays 'self' <api> <rpc>.
 # An unfilled token is not a valid CSP source, so a file shipped without the build step fails closed.
 # style-src 'self': React writes its few style={{...}} values through the CSSOM, which CSP does not block,
 # and the production build has no <style> element and no style attribute in markup.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' __LIQSENTRY_API_ORIGIN__ __LIQSENTRY_RPC_ORIGIN__; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' __LIQSENTRY_API_ORIGIN__ __LIQSENTRY_RPC_ORIGIN__ __LIQSENTRY_LOGS_RPC_ORIGIN__; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer
