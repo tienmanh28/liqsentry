@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SEPOLIA_CHAIN_ID } from '../src/config/network.ts';
 import { parseRuntimeConfig } from '../src/config/runtime.ts';
-import { DEFAULT_PREFS } from '../src/i18n/prefs.ts';
+import { DEFAULT_PREFS, type Lang } from '../src/i18n/prefs.ts';
 import { translate } from '../src/i18n/strings.ts';
 import { extraLogsOrigin, headersFor, parseCsp, parseHeaders, type BuildOrigins } from './security-headers.ts';
 
@@ -112,4 +112,65 @@ export function withHostedTitle(html: string, title: string): string {
   if (/local/i.test(title)) throw new Error('the hosted title must not call itself local');
   const safe = title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return html.replace(TITLE_EXACT, () => `<title>${safe}</title>`);
+}
+
+
+// ---- P7-6c-2: the link preview (Open Graph + Twitter card + description) --------------------------------------------------------------------
+
+/** The public site. og:url and og:image must be absolute, and a preview card fetches them from here; LIQSENTRY_WEB_SITE_URL overrides it (a custom domain). */
+export const DEFAULT_SITE_URL = 'https://liqsentry.pages.dev';
+
+/** Claims a preview must never make (Master Spec §3.H): the build fails if one appears. */
+export const FORBIDDEN_META = /audited|secure|mev[- ]?proof|đã (được )?kiểm toán|an toàn/i;
+
+export function hostedSiteOrigin(env: { LIQSENTRY_WEB_SITE_URL?: string | undefined }): string {
+  const raw = env.LIQSENTRY_WEB_SITE_URL;
+  return hostedOrigin(raw === undefined || raw === '' ? DEFAULT_SITE_URL : raw, 'LIQSENTRY_WEB_SITE_URL');
+}
+
+export type MetaTag = { readonly attr: 'name' | 'property'; readonly key: string; readonly content: string };
+
+/** The preview tags of the hosted index.html, in the app's default language; the image is public/og.png (1200x630, scripts/og-image.ts). */
+export function hostedMeta(site: string, lang: Lang = DEFAULT_PREFS.lang): MetaTag[] {
+  let u: URL | undefined;
+  try {
+    u = new URL(site);
+  } catch { /* refused below */ }
+  if (u === undefined || u.protocol !== 'https:' || u.origin !== site) throw new Error('the site of the link preview must be an absolute https origin');
+  const title = translate(lang, 'app.title.sepolia');
+  const description = translate(lang, 'app.description.sepolia');
+  const image = `${site}/og.png`;
+  return [
+    { attr: 'name', key: 'description', content: description },
+    { attr: 'property', key: 'og:type', content: 'website' },
+    { attr: 'property', key: 'og:site_name', content: 'LiqSentry' },
+    { attr: 'property', key: 'og:title', content: title },
+    { attr: 'property', key: 'og:description', content: description },
+    { attr: 'property', key: 'og:url', content: `${site}/` },
+    { attr: 'property', key: 'og:image', content: image },
+    { attr: 'property', key: 'og:image:width', content: '1200' },
+    { attr: 'property', key: 'og:image:height', content: '630' },
+    { attr: 'property', key: 'og:image:alt', content: translate(lang, 'app.ogImageAlt.sepolia') },
+    { attr: 'name', key: 'twitter:card', content: 'summary_large_image' },
+    { attr: 'name', key: 'twitter:title', content: title },
+    { attr: 'name', key: 'twitter:description', content: description },
+    { attr: 'name', key: 'twitter:image', content: image },
+  ];
+}
+
+const HEAD_END = /<\/head>/gi;
+const PREVIEW_TAG = /<meta\b[^>]*\b(?:name|property)\s*=\s*["']?(?:description|og:|twitter:)/i;
+const attr = (v: string): string => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/**
+ * Adds the preview tags to dist/index.html, one per line just before `</head>` (crawlers do not run JS). Strict like withHostedTitle: the document must hold exactly one
+ * `</head>` and no preview tag yet; a value with a forbidden claim throws. Values are escaped and never used as a replacement pattern.
+ */
+export function withHostedMeta(html: string, tags: readonly MetaTag[]): string {
+  const ends = html.match(HEAD_END)?.length ?? 0;
+  if (ends !== 1) throw new Error(`index.html: exactly one </head> is required to add the link-preview tags (found ${ends})`);
+  if (PREVIEW_TAG.test(html)) throw new Error('index.html: a description / og: / twitter: tag is already there; the hosted build writes them itself');
+  for (const t of tags) if (FORBIDDEN_META.test(t.content)) throw new Error(`link preview ${t.key}: a forbidden claim (audited / secure / MEV-proof / an toàn)`);
+  const lines = tags.map((t) => `    <meta ${t.attr}="${attr(t.key)}" content="${attr(t.content)}" />\n`).join('');
+  return html.replace(/([ \t]*)<\/head>/i, (_m, indent: string) => `${lines}${indent}</head>`);
 }

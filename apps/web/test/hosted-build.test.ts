@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseRuntimeConfig } from '../src/config/runtime.ts';
-import { assertHostedHeaders, hostedOrigins, hostedRuntime, hostedTitle, readSepoliaPublic, withHostedTitle } from '../scripts/hosted-build.ts';
+import { assertHostedHeaders, hostedMeta, hostedOrigins, hostedRuntime, hostedTitle, readSepoliaPublic, withHostedTitle } from '../scripts/hosted-build.ts';
 import { headersFor, parseCsp, parseHeaders, readTemplate, renderHeaders } from '../scripts/security-headers.ts';
 
 /** P7-5: the hosted (Cloudflare Pages) build. The API origin is a BUILD variable and goes into connect-src; a wrong or missing one stops the build. */
@@ -14,6 +14,13 @@ const RPC = 'https://rpc.sepolia.example';
 const TENDERLY = 'https://sepolia.gateway.tenderly.co'; // P7-6c-1: the default LP-scan (eth_getLogs) RPC of a hosted build
 const HASH = `0x${'ab'.repeat(32)}`;
 const good = { VITE_LIQSENTRY_API_URL: API, LIQSENTRY_WEB_RPC_URL: RPC, LIQSENTRY_DEPLOYMENT_BLOCK_HASH: HASH };
+/** P7-6c-2: the link-preview tags of a built index.html (name|property -> contents, unescaped) */
+const metaOf = (html: string): Map<string, string[]> => {
+  const m = new Map<string, string[]>();
+  for (const x of html.matchAll(/<meta (?:name|property)="([^"]+)" content="([^"]*)" \/>/g)) m.set(x[1]!, [...(m.get(x[1]!) ?? []), x[2]!.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')]);
+  return m;
+};
+const PREVIEW_KEYS = ['description', 'og:type', 'og:site_name', 'og:title', 'og:description', 'og:url', 'og:image', 'og:image:width', 'og:image:height', 'og:image:alt', 'twitter:card', 'twitter:title', 'twitter:description', 'twitter:image'];
 const connectSrc = (headersText: string): string[] => parseCsp(headersFor(parseHeaders(headersText), '/')['Content-Security-Policy'] ?? '').get('connect-src') ?? [];
 
 test('hostedOrigins: exactly the two https origins, from the environment; a trailing slash is dropped', () => {
@@ -130,6 +137,16 @@ test('vite build, VITE_LIQSENTRY_NETWORK=sepolia: dist/_headers has connect-src 
     assert.equal(html.match(/<title>/g)?.length, 1);
     assert.match(html, /<title>LiqSentry — bản demo Sepolia \(token giả\)<\/title>/, 'the static title of a hosted build is the Sepolia one');
     assert.doesNotMatch(html, /local lab/i, 'link previews do not run JS: the hosted index.html must not say "local lab"');
+    // P7-6c-2 G2: the link preview, in the static html (crawlers do not run JS), on the real site origin
+    assert.match(html, /<html lang="vi">/);
+    const meta = metaOf(html);
+    for (const t of hostedMeta('https://liqsentry.pages.dev')) assert.deepEqual(meta.get(t.key), [t.content], t.key);
+    assert.deepEqual(PREVIEW_KEYS.filter((k) => meta.get(k)?.length !== 1), [], 'every preview tag, exactly once');
+    assert.equal(meta.get('og:url')?.[0], 'https://liqsentry.pages.dev/');
+    assert.equal(meta.get('og:image')?.[0], 'https://liqsentry.pages.dev/og.png');
+    for (const k of ['og:url', 'og:image', 'twitter:image']) assert.match(meta.get(k)?.[0] ?? '', /^https:\/\/[a-z0-9.-]+\//, `${k} is an absolute https URL`);
+    assert.doesNotMatch(html, /audited|secure|MEV-proof|đã kiểm toán/i, 'no forbidden claim in the hosted index.html');
+    assert.ok(html.indexOf('og:title') < html.indexOf('</head>') && html.indexOf('</head>') < html.indexOf('<body'), 'the tags are in <head>');
   } finally {
     rmSync(b.dir, { recursive: true, force: true });
   }
@@ -147,6 +164,8 @@ test('vite build, VITE_LIQSENTRY_NETWORK=sepolia: missing / empty / wrong API or
     ['logs RPC with a key in the path', { ...good, LIQSENTRY_WEB_LOGS_RPC_URL: 'https://sepolia.gateway.tenderly.co/0123456789abcdef' }, /LIQSENTRY_WEB_LOGS_RPC_URL/],
     ['hash missing', { VITE_LIQSENTRY_API_URL: API, LIQSENTRY_WEB_RPC_URL: RPC }, /LIQSENTRY_DEPLOYMENT_BLOCK_HASH/],
     ['hash malformed', { ...good, LIQSENTRY_DEPLOYMENT_BLOCK_HASH: '0x12' }, /LIQSENTRY_DEPLOYMENT_BLOCK_HASH/],
+    ['site URL with a path', { ...good, LIQSENTRY_WEB_SITE_URL: 'https://liqsentry.pages.dev/app' }, /LIQSENTRY_WEB_SITE_URL/],
+    ['site URL plain http', { ...good, LIQSENTRY_WEB_SITE_URL: 'http://liqsentry.pages.dev' }, /LIQSENTRY_WEB_SITE_URL/],
   ];
   for (const [what, env, msg] of cases) {
     const b = build({ VITE_LIQSENTRY_NETWORK: 'sepolia', ...env });
@@ -173,7 +192,10 @@ test('vite build, an unknown VITE_LIQSENTRY_NETWORK stops the build; the default
     assert.equal(local.status, 0, local.out);
     assert.deepEqual(connectSrc(readFileSync(join(local.dir, '_headers'), 'utf8')), ["'self'", 'http://127.0.0.1:8787', 'http://127.0.0.1:8545']);
     assert.ok(!existsSync(join(local.dir, 'deployment.sepolia.json')));
-    assert.match(readFileSync(join(local.dir, 'index.html'), 'utf8'), /<title>LiqSentry — local lab<\/title>/, 'the local build keeps the local title');
+    const localHtml = readFileSync(join(local.dir, 'index.html'), 'utf8');
+    assert.match(localHtml, /<title>LiqSentry — local lab<\/title>/, 'the local build keeps the local title');
+    assert.match(localHtml, /<html lang="vi">/);
+    assert.deepEqual([...metaOf(localHtml).keys()].filter((k) => PREVIEW_KEYS.includes(k) || /^(og|twitter):/.test(k)), [], 'the local build has no link-preview tag (they would name Sepolia and the hosted site)');
   } finally {
     rmSync(local.dir, { recursive: true, force: true });
   }
