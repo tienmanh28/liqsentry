@@ -37,13 +37,22 @@ export const STRINGS = {
   // ---- shell
   'app.title': { vi: 'LiqSentry — local lab', en: 'LiqSentry — local lab' },
   'app.title.sepolia': { vi: 'LiqSentry — bản demo Sepolia (token giả)', en: 'LiqSentry — Sepolia testnet demo (mock tokens)' },
-  'brand.sub': { vi: 'Uniswap v4 · lab local · minh bạch rủi ro', en: 'safety-first v4 · local lab' },
+  // P7-6c-2: the link preview (Open Graph / Twitter card) of the hosted build, written into the static index.html at build time (name="description" uses vi; og:/twitter: text uses en, P7-6c-2c)
+  'app.description.sepolia': {
+    vi: 'DEX Uniswap v4 với hook TradeGuard chặn swap đẩy giá lệch khỏi oracle quá ngưỡng. Demo trên Sepolia testnet, token giả, không có giá trị thật, chưa được audit.',
+    en: 'A Uniswap v4 DEX whose TradeGuard hook blocks a swap that would push the price too far from the oracle. Demo on the Sepolia testnet, mock tokens with no real value, no audit yet.',
+  },
+  'app.ogImageAlt.sepolia': {
+    vi: 'LiqSentry: DEX Uniswap v4 với hook TradeGuard. Sepolia testnet, token giả, chưa audit.',
+    en: 'LiqSentry: a Uniswap v4 DEX with the TradeGuard hook. Sepolia testnet, mock tokens, no audit yet.',
+  },
+  'brand.sub': { vi: 'Uniswap v4 · lab local · minh bạch rủi ro', en: 'Uniswap v4 · local lab · risk transparency' },
   'nav.swap': { vi: 'Swap', en: 'Swap' },
   'nav.positions': { vi: 'Thanh khoản (Liquidity)', en: 'Liquidity' },
   'nav.risk': { vi: 'Rủi ro & Hoạt động', en: 'Risk & Activity' },
   'nav.label': { vi: 'Mục', en: 'Sections' },
   disclaimer: { vi: 'Chỉ chạy trên Anvil local · chưa được audit · không dùng cho production', en: 'Local Anvil only · not audited · not production' },
-  'brand.sub.sepolia': { vi: 'Uniswap v4 · testnet Sepolia · minh bạch rủi ro', en: 'safety-first v4 · Sepolia testnet' },
+  'brand.sub.sepolia': { vi: 'Uniswap v4 · testnet Sepolia · minh bạch rủi ro', en: 'Uniswap v4 · Sepolia testnet · risk transparency' },
   'disclaimer.sepolia': {
     vi: 'Chỉ chạy trên Sepolia testnet (token giả, không có giá trị) · chưa được audit · không dùng cho production',
     en: 'Sepolia testnet only (mock tokens, no value) · not audited · not production',

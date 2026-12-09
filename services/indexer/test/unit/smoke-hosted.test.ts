@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
-import { exitCode, parseArgs, parseOrigin, runSmoke, SEPOLIA_LOGS_RPC_ORIGIN, SmokeUsageError, type Check, type SmokeOptions } from '../../scripts/smoke-hosted.ts';
+import { exitCode, OG_IMAGE_MAX_BYTES, parseArgs, parseOrigin, previewImageUrl, runSmoke, SEPOLIA_LOGS_RPC_ORIGIN, SmokeUsageError, type Check, type SmokeOptions } from '../../scripts/smoke-hosted.ts';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,10 +26,23 @@ type ApiMode = {
   weakHeaders: boolean;
   noPools: boolean;
 };
-type WebMode = { api: string; connect: string | undefined; bundleApi: string | undefined; localLeak: boolean; noNosniff: boolean };
+type WebMode = { api: string; connect: string | undefined; bundleApi: string | undefined; localLeak: boolean; noNosniff: boolean; preview: string | undefined; image: OgImage };
+/** P7-6c-2b: what the fake host answers at /og.png */
+type OgImage = { status: number; type: string; size: number };
+const GOOD_IMAGE: OgImage = { status: 200, type: 'image/png', size: 48_000 };
+/** P7-6c-2: the link-preview tags of the hosted index.html, written as the web build writes them; og:image is on the fake web host (loopback) */
+const OG_URL = 'https://liqsentry.pages.dev/og.png';
+const preview = (): string => PREVIEW.replace(OG_URL, `${webOrigin}/og.png`);
+const PREVIEW = [
+  '<meta name="description" content="DEX Uniswap v4 … Demo trên Sepolia testnet, token giả." />',
+  '<meta property="og:title" content="LiqSentry — bản demo Sepolia (token giả)" />',
+  '<meta property="og:description" content="DEX Uniswap v4 … Demo trên Sepolia testnet, token giả." />',
+  '<meta property="og:image" content="https://liqsentry.pages.dev/og.png" />',
+  '<meta name="twitter:card" content="summary_large_image" />',
+].join('');
 
 const apiMode: ApiMode = { allow: undefined, wildcard: false, chain: CHAIN, syncStatus: 'READY', weakHeaders: false, noPools: false };
-const webMode: WebMode = { api: '', connect: undefined, bundleApi: undefined, localLeak: false, noNosniff: false };
+const webMode: WebMode = { api: '', connect: undefined, bundleApi: undefined, localLeak: false, noNosniff: false, preview: undefined, image: GOOD_IMAGE };
 let apiServer: Server;
 let webServer: Server;
 let apiOrigin = '';
@@ -91,8 +104,13 @@ function webHandler(req: IncomingMessage, res: ServerResponse): void {
   };
   if (p === '/deployment.sepolia.json') return send('application/json', JSON.stringify({ chainId: 11155111, rpcUrl: RPC }));
   if (p === '/deployment.local.json') return webMode.localLeak ? send('application/json', JSON.stringify({ chainId: 31337, rpcUrl: 'http://127.0.0.1:8545' })) : send('text/html', '<html></html>'); // Pages-style SPA fallback
+  if (p === '/og.png') {
+    res.statusCode = webMode.image.status;
+    res.setHeader('Content-Type', webMode.image.type);
+    return void res.end(Buffer.alloc(webMode.image.size, 7));
+  }
   if (p === '/assets/index-abc.js') return send('text/javascript', `fetch("${webMode.bundleApi ?? webMode.api}/v1/sync")`);
-  return send('text/html; charset=utf-8', '<!doctype html><html><head><script type="module" src="/assets/index-abc.js"></script></head><body></body></html>');
+  return send('text/html; charset=utf-8', `<!doctype html><html lang="vi"><head><script type="module" src="/assets/index-abc.js"></script>${webMode.preview ?? preview()}</head><body></body></html>`);
 }
 
 const listen = async (s: Server): Promise<string> => {
@@ -117,7 +135,7 @@ after(async () => {
 const opts = (o: Partial<SmokeOptions> = {}): SmokeOptions => ({ apiUrl: apiOrigin, webUrl: webOrigin, chainId: CHAIN, wakeTimeoutMs: 5_000, timeoutMs: 5_000, paceMs: 0, requireSynced: false, skipWeb: false, ...o });
 const reset = (): void => {
   Object.assign(apiMode, { allow: webOrigin, wildcard: false, chain: CHAIN, syncStatus: 'READY', weakHeaders: false, noPools: false });
-  Object.assign(webMode, { api: apiOrigin, connect: undefined, bundleApi: undefined, localLeak: false, noNosniff: false });
+  Object.assign(webMode, { api: apiOrigin, connect: undefined, bundleApi: undefined, localLeak: false, noNosniff: false, preview: undefined, image: GOOD_IMAGE });
   hits.length = 0;
 };
 const failed = (cs: Check[]): string[] => cs.filter((c) => c.status === 'FAIL').map((c) => c.name);
@@ -128,7 +146,7 @@ test('a correct deployment: no FAIL, exit 0, every check family ran, and only GE
   const cs = await runSmoke(opts());
   assert.deepEqual(failed(cs), [], JSON.stringify(cs.filter((c) => c.status !== 'PASS' && c.status !== 'INFO')));
   assert.equal(exitCode(cs), 0);
-  for (const n of ['/v1/health', '/v1/sync schema', '/v1/pools', '/v1/pools/<poolId>/guard', '/v1/activity', 'CORS: the web origin is allowed', 'CORS: a foreign origin is NOT allowed', 'WEB CSP connect-src', 'WEB the built script holds this API origin', 'WEB the local deployment file is not served']) {
+  for (const n of ['/v1/health', '/v1/sync schema', '/v1/pools', '/v1/pools/<poolId>/guard', '/v1/activity', 'CORS: the web origin is allowed', 'CORS: a foreign origin is NOT allowed', 'WEB CSP connect-src', 'WEB the built script holds this API origin', 'WEB the local deployment file is not served', 'WEB link preview', 'WEB og:image served']) {
     assert.equal(named(cs, n)?.status, 'PASS', n);
   }
   assert.ok(cs.some((c) => c.name === 'sync latency' && c.detail.includes('lag 1 blocks')), 'the latency line is printed');
@@ -240,6 +258,82 @@ test('web: the local deployment file served from the hosted site, or a missing n
   const c = named(await runSmoke(opts()), 'WEB security headers');
   assert.equal(c?.status, 'FAIL');
   assert.ok(c?.detail.includes('x-content-type-options'));
+});
+
+test('web: link preview (P7-6c-2): og:title, og:description, an absolute https og:image and twitter:card summary_large_image, in any attribute order', async () => {
+  reset();
+  webMode.preview = preview().replace(/<meta (name|property)="([^"]+)" content="([^"]*)" \/>/g, "<meta content='$3' $1='$2'>");
+  assert.equal(named(await runSmoke(opts()), 'WEB link preview')?.status, 'PASS', 'single quotes, content first, no self-closing slash');
+  const cases: [string, string, RegExp][] = [
+    ['no tag at all', '', /og:title.*og:description.*og:image.*twitter:card/],
+    ['no og:title', preview().replace(/<meta property="og:title"[^>]*>/, ''), /og:title/],
+    ['empty og:description', preview().replace(/(property="og:description" content=")[^"]*/, '$1'), /og:description/],
+    ['relative og:image', preview().replace(`${webOrigin}/og.png`, '/og.png'), /og:image/],
+    ['http og:image', preview().replace(`${webOrigin}/og.png`, 'http://liqsentry.pages.dev/og.png'), /og:image/],
+    ['no twitter:card', preview().replace(/<meta name="twitter:card"[^>]*>/, ''), /twitter:card/],
+    ['small twitter card', preview().replace('summary_large_image', 'summary'), /twitter:card/],
+    ['tags in the body only', '</head><body>' + preview(), /og:title/],
+  ];
+  for (const [what, preview, detail] of cases) {
+    reset();
+    webMode.preview = preview;
+    const c = named(await runSmoke(opts()), 'WEB link preview');
+    assert.equal(c?.status, 'FAIL', what);
+    assert.match(c?.detail ?? '', detail, what);
+  }
+});
+
+test('web: og:image served (P7-6c-2b): the URL of og:image answers 200 image/png, 0 < size < 300 kB', async () => {
+  reset();
+  webServer.on('request', function seen(r: IncomingMessage) { if (r.url === '/og.png') { hits.push(`${r.method} /og.png (web)`); webServer.off('request', seen); } });
+  const good = named(await runSmoke(opts()), 'WEB og:image served');
+  assert.equal(good?.status, 'PASS', good?.detail);
+  assert.match(good?.detail ?? '', /200.*image\/png.*48000 bytes/);
+  assert.ok(hits.includes('GET /og.png (web)'), 'the image is fetched with GET, at the og:image URL');
+  reset();
+  webMode.preview = preview().replace(`${webOrigin}/og.png`, `${webOrigin}/img/card.png?v=2`);
+  webServer.on('request', function moved(r: IncomingMessage) { if (r.url === '/img/card.png?v=2') { hits.push('moved'); webServer.off('request', moved); } });
+  assert.equal(named(await runSmoke(opts()), 'WEB og:image served')?.status, 'FAIL', 'the URL is read from og:image: the fake host has nothing at the new path');
+  assert.ok(hits.includes('moved'), 'the moved og:image URL was the one fetched');
+  reset();
+  webMode.image = { ...GOOD_IMAGE, size: OG_IMAGE_MAX_BYTES - 1 };
+  assert.equal(named(await runSmoke(opts()), 'WEB og:image served')?.status, 'PASS', 'just under 300 kB');
+  const cases: [string, Partial<OgImage> | string, RegExp][] = [
+    ['404', { status: 404 }, /status 404/],
+    ['SPA fallback: 200 text/html', { type: 'text/html; charset=utf-8' }, /text\/html/],
+    ['a jpeg', { type: 'image/jpeg' }, /image\/jpeg/],
+    ['empty', { size: 0 }, /0 bytes/],
+    ['exactly 300 kB', { size: OG_IMAGE_MAX_BYTES }, /307200 bytes/],
+    ['over 300 kB', { size: 400_000 }, /400000 bytes/],
+    ['no og:image', preview().replace(/<meta property="og:image"[^>]*>/, ''), /og:image.*not fetched/],
+    ['relative og:image', preview().replace(`${webOrigin}/og.png`, '/og.png'), /og:image.*not fetched/],
+    ['http og:image off loopback', preview().replace(`${webOrigin}/og.png`, 'http://liqsentry.pages.dev/og.png'), /og:image.*not fetched/],
+  ];
+  for (const [what, change, detail] of cases) {
+    reset();
+    if (typeof change === 'string') webMode.preview = change;
+    else webMode.image = { ...GOOD_IMAGE, ...change };
+    const c = named(await runSmoke(opts()), 'WEB og:image served');
+    assert.equal(c?.status, 'FAIL', what);
+    assert.match(c?.detail ?? '', detail, what);
+  }
+  assert.equal(OG_IMAGE_MAX_BYTES, 300 * 1024, 'the same limit as apps/web/test/og-image.test.ts');
+});
+
+test('previewImageUrl: https anywhere; plain http only on loopback and only when the web origin itself is a loopback http one', () => {
+  assert.equal(previewImageUrl('https://liqsentry.pages.dev/og.png', 'https://liqsentry.pages.dev')?.href, 'https://liqsentry.pages.dev/og.png');
+  assert.equal(previewImageUrl('https://cdn.example/og.png', 'https://liqsentry.pages.dev')?.href, 'https://cdn.example/og.png');
+  assert.equal(previewImageUrl('http://127.0.0.1:5/og.png', 'http://127.0.0.1:4')?.href, 'http://127.0.0.1:5/og.png');
+  for (const [img, web] of [
+    ['http://127.0.0.1:5/og.png', 'https://liqsentry.pages.dev'], // a hosted page must not point crawlers at loopback
+    ['http://localhost/og.png', 'https://liqsentry.pages.dev'],
+    ['http://liqsentry.pages.dev/og.png', 'http://127.0.0.1:4'],
+    ['/og.png', 'https://liqsentry.pages.dev'],
+    ['og.png', 'https://liqsentry.pages.dev'],
+    ['ftp://liqsentry.pages.dev/og.png', 'https://liqsentry.pages.dev'],
+    ['https://user:pw@liqsentry.pages.dev/og.png', 'https://liqsentry.pages.dev'],
+    [undefined, 'https://liqsentry.pages.dev'],
+  ] as const) assert.equal(previewImageUrl(img, web), undefined, `${String(img)} on ${web}`);
 });
 
 test('--skip-web: the API and CORS checks run, the web site is not touched at all', async () => {

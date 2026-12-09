@@ -56,6 +56,7 @@ Một web service Render chạy hai tiến trình trong cùng container (`node s
 | `VITE_LIQSENTRY_API_URL` | không | `https://liqsentry-api.onrender.com` (origin, không path) |
 | `LIQSENTRY_WEB_RPC_URL` | không | `https://<rpc-công-khai-không-khóa>` (origin, không path; khác origin API) |
 | `LIQSENTRY_WEB_LOGS_RPC_URL` | không | Tùy chọn. Bỏ trống = `https://sepolia.gateway.tenderly.co`. Chỉ cho quét logs của bảng LP (mục 7A) |
+| `LIQSENTRY_WEB_SITE_URL` | không | Tùy chọn. Bỏ trống = `https://liqsentry.pages.dev`. Origin của site, dùng cho `og:url`/`og:image` tuyệt đối (mục 7B) |
 | `LIQSENTRY_DEPLOYMENT_BLOCK_HASH` | không | `0x<64 ký tự hex>` (cùng giá trị với Render) |
 | `NODE_VERSION` | không | `24.19.0` (xem mục 7 nếu Pages không nhận) |
 
@@ -189,6 +190,20 @@ Sau khi deploy:
 - **Đổi URL:** đặt `LIQSENTRY_WEB_LOGS_RPC_URL` ở biến môi trường Pages (origin https, không path, không khóa, khác origin API), rồi build lại. Origin đó tự vào `connect-src`. Đặt bằng giá trị của `LIQSENTRY_WEB_RPC_URL` để quay về một RPC duy nhất.
 - **Smoke mục 8 (P7-6c-1b):** `smoke-hosted.ts` đòi `connect-src` đúng 4 mục, đúng thứ tự: `'self' <API> <RPC> https://sepolia.gateway.tenderly.co` (hằng `SEPOLIA_LOGS_RPC_ORIGIN`; một test giữ nó bằng mặc định của build web). Nếu đổi `LIQSENTRY_WEB_LOGS_RPC_URL` sang origin khác hoặc về bằng RPC chính, dòng `WEB CSP connect-src` sẽ FAIL cho tới khi sửa hằng đó trong smoke.
 
+### 7B. Link preview (Open Graph) và `<html lang>` (P7-6c-2, 09/12/2026)
+
+- **Có gì:** build hosted ghi vào `dist/index.html` (tĩnh; Zalo/Facebook/LinkedIn/X không chạy JS) các thẻ `description`, `og:type`, `og:site_name`, `og:locale` (`en_US`, ngôn ngữ của chính các thẻ og), `og:locale:alternate` (`vi_VN`, P7-6c-2d), `og:title`, `og:description`, `og:url`, `og:image` (+ `width` 1200, `height` 630, `alt`), `twitter:card` = `summary_large_image`, `twitter:title`, `twitter:description`, `twitter:image`. Ngôn ngữ theo mục đích (P7-6c-2c, quyết định của Owner): `<html lang>` và `description` tiếng Việt (mô tả đúng trang đang hiển thị); `og:title`, `og:description`, `og:image:alt`, `twitter:title`, `twitter:description` tiếng Anh (bản `en` của `app.title.sepolia`, `app.description.sepolia`, `app.ogImageAlt.sepolia` trong `apps/web/src/i18n/strings.ts`). Cả hai nói rõ Sepolia testnet, token giả, chưa được audit. `<title>` tĩnh vẫn tiếng Việt. Build local không có các thẻ này. `<html lang="vi">` ở file tĩnh; khi người dùng đổi sang EN, trang đặt lại `lang` lúc chạy.
+- **Origin của site:** `og:url` và `og:image` là URL tuyệt đối trên `LIQSENTRY_WEB_SITE_URL` (mặc định `https://liqsentry.pages.dev`). Nếu URL Pages thật khác (mục 7, bước 6) hoặc có tên miền riêng: đặt biến này ở Pages rồi build lại. Giá trị sai (không https, có path, IP, localhost) làm build dừng.
+- **Ảnh `apps/web/public/og.png`** (1200x630, < 300 kB, được commit; chữ tiếng Anh từ P7-6c-2c: "Uniswap v4 · TradeGuard hook", "LiqSentry", một dòng mô tả, "Sepolia testnet · mock tokens · not audited"): sinh bằng script, không phải ảnh chụp màn hình thật:
+  ```bash
+  cd apps/web && npm run og-image      # = node scripts/og-image.ts; ghi đè public/og.png; chạy lại bao nhiêu lần cũng được
+  cd apps/web && node --test test/og-image.test.ts   # kiểm PNG, 1200x630, < 300 kB
+  ```
+  Script dùng Chromium mà Playwright đã cài cho e2e (không thêm gói), dựng một trang HTML tự chứa (không tải gì từ mạng) và chụp. Chữ dùng font của máy chạy (Inter nếu có, không thì DejaVu Sans), nên máy khác có thể ra byte khác; trên máy đã sinh, chạy lại cho cùng sha256. Đổi nội dung ảnh: sửa `ogHtml()` trong `scripts/og-image.ts`, chạy lại, xem ảnh, commit.
+- **Chặng SHOWCASE:** thay ảnh này bằng ảnh chụp màn hình thật của bản hosted (giữ 1200x630, < 300 kB, giữ dòng "Sepolia testnet · mock tokens · not audited"); test và thẻ không cần đổi nếu giữ tên `og.png`.
+- **Bộ nhớ đệm của nền tảng:** Facebook, LinkedIn, Zalo, X lưu thẻ xem trước của một URL một thời gian; sau khi đổi ảnh hay nội dung, bản xem trước cũ có thể còn hiện. Công cụ làm mới của từng nền tảng (ví dụ Sharing Debugger của Facebook, Post Inspector của LinkedIn) chưa được thử trong dự án này.
+- **Không đổi CSP:** ảnh xem trước do máy chủ của nền tảng tải, không phải do trang tải, nên `img-src`/`connect-src` giữ nguyên.
+
 ## 8. Smoke test đầy đủ
 
 **[OWNER CHẠY]**
@@ -200,6 +215,8 @@ node scripts/smoke-hosted.ts --api https://liqsentry-api.onrender.com --web http
 
 Thêm phần WEB: `/` trả 200 HTML; CSP có `connect-src` **chính xác** `'self' <API> <RPC trong deployment.sepolia.json> https://sepolia.gateway.tenderly.co` (RPC quét logs, mục 7A) và các chỉ thị còn lại chặt; `nosniff`, `DENY`, `no-referrer`, `Permissions-Policy`; `deployment.sepolia.json` đúng chain 11155111 với RPC là origin https không khóa;
 file local `deployment.local.json` **không** bị phát hành như file deployment; liên kết sâu `/activity` trả HTML (SPA fallback); và script đã build chứa chính origin API này (nếu không: web được build cho API khác, build lại với `VITE_LIQSENTRY_API_URL` đúng).
+Dòng `WEB link preview` (P7-6c-2): trong `<head>` của `/` có `og:title`, `og:description` không rỗng, `og:image` là URL https tuyệt đối và `twitter:card` = `summary_large_image` (mục 7B).
+Dòng `WEB og:image served` (P7-6c-2b): smoke GET chính URL trong `og:image` (không ghi cứng `/og.png`) và cần 200, `Content-Type` bắt đầu bằng `image/png`, `Content-Length` > 0 và < 300 kB (300 × 1024 byte; không có `Content-Length` thì dùng số byte nhận được). Ảnh thiếu thì Pages trả 200 HTML (SPA fallback): dòng này FAIL. `og:image` thiếu hoặc không phải URL https tuyệt đối: FAIL, không tải. Smoke không kiểm cách nền tảng hiển thị thẻ.
 **[ĐỌC KẾT QUẢ]** dán toàn bộ đầu ra (không có bí mật) để AI cùng đọc. PASS_CANDIDATE chỉ nên được xét khi không có FAIL và các mục "chưa chứng minh" ở mục 11 đã được xử lý hoặc ghi nhận.
 
 ## 9. Khởi động nguội, độ trễ đồng bộ, và `LIQSENTRY_TRUSTED_PROXY_HOPS`
@@ -267,6 +284,7 @@ Thí nghiệm gợi ý, chỉ đọc: đặt `LIQSENTRY_TRUSTED_PROXY_HOPS=1`, t
 5. RPC của worker: chỉ một nhà cung cấp (Tenderly gateway) đã kiểm chứng; chưa có RPC dự phòng/failover (để P7-6c); chính sách của nhà cung cấp có thể đổi. Hiện `/v1/sync` có thể báo lag 0 khi worker đang DEGRADED (phân tích ở `P76A-REPORT.md` §7(ii), chưa sửa).
 6. Hành vi `NODE_VERSION` của Pages khi tên trùng, rollback trên dashboard (mục 10) chưa diễn tập, `retire-namespace` cho hosted chưa có (mục 10).
 7. Mọi thứ trên chỉ là self-review; review độc lập đã làm cho P7-6a là **cùng họ mô hình** (điều kiện (a) về review độc lập vẫn mở). Bằng chứng "swap bị chặn" của web là một `eth_call` tại một block, không phải giao dịch đã xác nhận.
+8. Link preview (mục 7B): thẻ và ảnh mới kiểm bằng test và build cục bộ; chưa dán link thật vào Zalo/Facebook/LinkedIn/X để xem thẻ hiển thị, chưa kiểm `og.png` được Pages phát với `Content-Type: image/png`.
 
 Quyết định mở dành cho Owner: hash block đặt bằng biến môi trường (như hiện tại) hay đưa vào repo (bị cấm bởi kiểm vệ sinh); RPC công khai không khóa cho web (origin của nó đi vào CSP); giá trị `LIQSENTRY_TRUSTED_PROXY_HOPS`; có chấp nhận độ trễ khởi động nguội và nguy cơ cạn quota Neon hay không.
 
