@@ -1,6 +1,8 @@
 import { tokenOf, type PoolConfig, type RuntimeConfig } from '../../config/runtime.ts';
 import type { GuardPreview, GuardVerdict } from '../../app/guardPreview.ts';
 import { usePrefs } from '../../i18n/PrefsContext.tsx';
+import { guardOracleSourceKey } from '../../i18n/strings-guard.ts';
+import { NETWORK } from '../../config/currentNetwork.ts';
 import { Badge, Card, Row, fmt } from '../../components/ui.tsx';
 import { Term } from '../../components/Term.tsx';
 import type { GuardState } from './useGuardPreview.ts';
@@ -71,7 +73,7 @@ export function GuardPanel({ cfg, pool, state, now }: { cfg: RuntimeConfig; pool
           {g.oracle.ok
             ? t('guard.oracle.value', { price: fmt(g.oracle.price18, 18, 2), quote: quoteSym, age: now === undefined ? '?' : (now - g.oracle.updatedAt).toString() })
             : t('guard.oracle.err', { name: g.oracle.revert?.name ?? g.oracle.revert?.selector ?? '?' })}
-          <span className="fine"> · {t('guard.src.oracle')}</span>
+          <span className="fine"> · {t(guardOracleSourceKey(NETWORK.name))}</span>
         </Row>
         <Row label={t('guard.spot')} testId="guard-spot">
           {t('guard.spot.value', { price: fmt(g.spot.price18, 18, 2), quote: quoteSym })}
