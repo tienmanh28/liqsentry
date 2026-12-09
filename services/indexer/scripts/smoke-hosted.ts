@@ -13,7 +13,8 @@
  *   WEB  `/` and a deep link: 200 HTML, the CSP (connect-src is exactly 'self' <this API> <the RPC origin of deployment.sepolia.json>
  *        <SEPOLIA_LOGS_RPC_ORIGIN>, the four in that order),
  *        the other security headers, deployment.sepolia.json (chain, https keyless RPC origin), the local deployment file is NOT served,
- *        and the built script holds this API origin (the page was built for THIS API).
+ *        and the built script holds this API origin (the page was built for THIS API);
+ *        the link preview (P7-6c-2): og:title, og:description, an absolute https og:image and twitter:card summary_large_image in the static <head>.
  *   LATENCY  the time the first request took (a sleeping free server wakes up in about a minute) and how far behind the chain the indexer is.
  * --skip-web: API and CORS checks only (the web origin is still the one CORS must allow); for the step between "the API runs" and "the Pages site is built".
  * Exit codes: 0 no FAIL (WARN allowed unless --require-synced), 1 at least one FAIL, 2 usage.
@@ -141,6 +142,19 @@ const cspOf = (value: string | undefined): Map<string, string[]> => {
   }
   return m;
 };
+/** name|property -> content of the <meta> tags inside the first <head>…</head> (attributes in any order, any quotes); the first one of a name wins */
+export function previewMeta(html: string): Map<string, string> {
+  const head = /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(html)?.[1] ?? '';
+  const m = new Map<string, string>();
+  for (const tag of head.match(/<meta\b[^>]*>/gi) ?? []) {
+    const attrs = new Map<string, string>();
+    for (const a of tag.matchAll(/([a-z:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) attrs.set(a[1]!.toLowerCase(), a[2] ?? a[3] ?? '');
+    const key = attrs.get('property') ?? attrs.get('name');
+    const content = attrs.get('content');
+    if (key !== undefined && content !== undefined && !m.has(key)) m.set(key, content.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+  }
+  return m;
+}
 const sameList = (a: readonly string[] | undefined, b: readonly string[]): boolean => a !== undefined && a.length === b.length && a.every((x, i) => x === b[i]);
 
 // ---- the run -----------------------------------------------------------------------------------------------------------------------------
@@ -308,6 +322,7 @@ export async function runSmoke(o: SmokeOptions, emit: (c: Check) => void = () =>
     if (home === undefined) return;
     const isHtml = (r: Res): boolean => (header(r, 'content-type') ?? '').includes('text/html');
     ok(home.status === 200 && isHtml(home), 'WEB /', `status ${home.status}; ${header(home, 'content-type') ?? 'no content-type'}`);
+    linkPreview(home);
     const rpcOrigin = await runtimeFile(grab);
     webHeaders(home, rpcOrigin);
     const deep = await grab('/activity');
@@ -315,6 +330,22 @@ export async function runSmoke(o: SmokeOptions, emit: (c: Check) => void = () =>
       ok(deep.status === 200 && isHtml(deep) && header(deep, 'content-security-policy') === header(home, 'content-security-policy'), 'WEB deep link /activity (SPA fallback)', `status ${deep.status}; same CSP as /: ${String(header(deep, 'content-security-policy') === header(home, 'content-security-policy'))}`);
     }
     await bundle(home, grab);
+  }
+
+  /** P7-6c-2: the tags a link preview (Zalo, Facebook, LinkedIn, X) reads from the static <head>; crawlers do not run JS */
+  function linkPreview(home: Res): void {
+    const m = previewMeta(home.body);
+    const image = m.get('og:image');
+    let imageOk = false;
+    try {
+      imageOk = image !== undefined && new URL(image).protocol === 'https:' && /^https:\/\//i.test(image);
+    } catch { /* not absolute: refused */ }
+    const missing = [
+      ...(['og:title', 'og:description'] as const).filter((k) => (m.get(k) ?? '').trim() === ''),
+      ...(imageOk ? [] : ['og:image (an absolute https URL)']),
+      ...(m.get('twitter:card') === 'summary_large_image' ? [] : ['twitter:card summary_large_image']),
+    ];
+    ok(missing.length === 0, 'WEB link preview', missing.length === 0 ? `og:title, og:description, og:image ${new URL(image ?? '').origin}/…, twitter:card in <head>` : `missing or wrong in <head>: ${missing.join(', ')}`);
   }
 
   /** deployment.sepolia.json: the chain, and an https keyless bare-origin RPC; returns that RPC origin (for the CSP check) */
