@@ -187,7 +187,7 @@ Sau khi deploy:
 - **Đang dùng:** `https://sepolia.gateway.tenderly.co` (công khai, không khóa), chỉ cho lần quét này. Quote, số dư, receipt, ownerOf và đọc vị thế vẫn đi `LIQSENTRY_WEB_RPC_URL`. Số đo (một lần, không phải benchmark): trình duyệt Owner 71 logs / 1141 ms cho trang đầu, CORS ok; script chỉ-đọc tuần tự toàn dải ngày 09/12: 42 request, ~20 s, 0 lỗi, 0×429. drpc, 1rpc, blockpi, zan, omniatech đã bị loại.
 - **Giới hạn tốc độ của Tenderly gateway: chưa biết** (không có SLA). Web không thử lại, không chuyển RPC khác: nếu bị 429 hay lỗi, bảng LP hiện mã lỗi kèm nguyên nhân ngắn. Lần quét đầu tuần tự mất ~15–20 s; lần "Làm mới" sau đó chỉ quét block mới (~2 s). Lần đầu có thể ghi "Quét CHƯA ĐẦY ĐỦ" vì head tăng trong lúc quét; bấm Làm mới.
 - **Đổi URL:** đặt `LIQSENTRY_WEB_LOGS_RPC_URL` ở biến môi trường Pages (origin https, không path, không khóa, khác origin API), rồi build lại. Origin đó tự vào `connect-src`. Đặt bằng giá trị của `LIQSENTRY_WEB_RPC_URL` để quay về một RPC duy nhất.
-- **Smoke mục 8:** `smoke-hosted.ts` vẫn so `connect-src` với đúng `'self' <API> <RPC>` nên sẽ báo FAIL dòng `WEB CSP connect-src` khi có origin logs. Chưa sửa (ngoài phạm vi P7-6c-1, chờ Owner); đọc dòng đó bằng tay: phần thừa phải đúng một origin, bằng `logsRpcUrl` trong `deployment.sepolia.json`.
+- **Smoke mục 8 (P7-6c-1b):** `smoke-hosted.ts` đòi `connect-src` đúng 4 mục, đúng thứ tự: `'self' <API> <RPC> https://sepolia.gateway.tenderly.co` (hằng `SEPOLIA_LOGS_RPC_ORIGIN`; một test giữ nó bằng mặc định của build web). Nếu đổi `LIQSENTRY_WEB_LOGS_RPC_URL` sang origin khác hoặc về bằng RPC chính, dòng `WEB CSP connect-src` sẽ FAIL cho tới khi sửa hằng đó trong smoke.
 
 ## 8. Smoke test đầy đủ
 
@@ -198,7 +198,7 @@ cd services/indexer
 node scripts/smoke-hosted.ts --api https://liqsentry-api.onrender.com --web https://liqsentry.pages.dev
 ```
 
-Thêm phần WEB: `/` trả 200 HTML; CSP có `connect-src` **chính xác** `'self' <API> <RPC trong deployment.sepolia.json>` (cộng `logsRpcUrl` của file đó nếu khác RPC, mục 7A) và các chỉ thị còn lại chặt; `nosniff`, `DENY`, `no-referrer`, `Permissions-Policy`; `deployment.sepolia.json` đúng chain 11155111 với RPC là origin https không khóa;
+Thêm phần WEB: `/` trả 200 HTML; CSP có `connect-src` **chính xác** `'self' <API> <RPC trong deployment.sepolia.json> https://sepolia.gateway.tenderly.co` (RPC quét logs, mục 7A) và các chỉ thị còn lại chặt; `nosniff`, `DENY`, `no-referrer`, `Permissions-Policy`; `deployment.sepolia.json` đúng chain 11155111 với RPC là origin https không khóa;
 file local `deployment.local.json` **không** bị phát hành như file deployment; liên kết sâu `/activity` trả HTML (SPA fallback); và script đã build chứa chính origin API này (nếu không: web được build cho API khác, build lại với `VITE_LIQSENTRY_API_URL` đúng).
 **[ĐỌC KẾT QUẢ]** dán toàn bộ đầu ra (không có bí mật) để AI cùng đọc. PASS_CANDIDATE chỉ nên được xét khi không có FAIL và các mục "chưa chứng minh" ở mục 11 đã được xử lý hoặc ghi nhận.
 
