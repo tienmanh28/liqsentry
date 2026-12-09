@@ -15,6 +15,7 @@
 - Web: `<html lang="vi">` ở `index.html` tĩnh (trước là `en` dù nội dung mặc định tiếng Việt); đổi ngôn ngữ vẫn cập nhật `lang` lúc chạy (p7-69).
 #### Changed
 - Web (P7-6c-2c): thẻ chia sẻ `og:title`/`og:description`/`og:image:alt`/`twitter:title`/`twitter:description` sang tiếng Anh (chuỗi `en` sẵn có), thêm `og:locale` `vi_VN` + `og:locale:alternate` `en_US`, `<html lang>` và `description` giữ tiếng Việt; `og.png` sinh lại bằng tiếng Anh, cùng bố cục; `brand.sub`/`brand.sub.sepolia` bản en bỏ "safety-first" (nay "… · risk transparency", như bản vi); test chặn từ khẳng định an toàn trong mọi chuỗi giao diện vi/en (p7-75..p7-77).
+- Web/docs (P7-6c-2d): `og:locale` nay là `en_US` (ngôn ngữ của chính các thẻ og), `og:locale:alternate` là `vi_VN`; `<html lang>`, `description`, `<title>` vẫn tiếng Việt (p7-79). README dòng 3 "safety-first" -> "risk-transparent", test chặn từ khẳng định an toàn trong README*/CONTRIBUTING*/docs/README* ở gốc (p7-80). Dòng mô tả của `og.png` bớt một chữ ("push the price" -> "push price") để không còn "oracle." rơi xuống dòng riêng; test render kiểm dòng đó chỉ một hàng (p7-81).
 
 ### P7-6c-1 — bảng LP của bản hosted không còn phụ thuộc lịch sử đã bị prune
 #### Fixed
