@@ -23,12 +23,38 @@ test('og.png: committed in public/, a real PNG of exactly 1200x630, under 300 kB
   assert.ok(statSync(OG).size < 300 * 1024, `og.png is ${statSync(OG).size} bytes`);
 });
 
-test('og image page: the name, one short line, the small honest line; no forbidden claim, no real name, nothing fetched from the network', () => {
+/** P7-6c-2c (Owner decision): the card is in English, same layout; exactly these four visible strings */
+const CARD_TEXT = {
+  kicker: 'Uniswap v4 · TradeGuard hook',
+  name: 'LiqSentry',
+  line: 'Blocks swaps that push the price too far from the oracle.',
+  note: 'Sepolia testnet · mock tokens · not audited',
+} as const;
+
+/** the visible text of the card page: the text nodes of <body>, in order */
+const visibleText = (html: string): string[] =>
+  (html.split('<body>')[1] ?? '').replace(/<[^>]+>/g, '\n').split('\n').map((x) => x.trim()).filter((x) => x !== '');
+
+test('og image page: exactly the four English strings (kicker, name, line, warning pill), in that order', () => {
   const html = ogHtml();
-  assert.match(html, />LiqSentry</);
-  assert.match(html, /Sepolia testnet · token giả · chưa audit/);
-  assert.match(html, /TradeGuard/);
-  assert.doesNotMatch(html, FORBIDDEN_META);
+  assert.deepEqual(visibleText(html), [CARD_TEXT.kicker, CARD_TEXT.name, CARD_TEXT.line, CARD_TEXT.note]);
+  assert.match(html, new RegExp(`<div class="note">${CARD_TEXT.note}</div>`), 'the warning stays in the amber pill');
+  assert.match(html, new RegExp(`<h1>${CARD_TEXT.name}</h1>`));
+});
+
+test('og image page: no Vietnamese text left on the card, no forbidden claim, no real name, nothing fetched from the network', () => {
+  const html = ogHtml();
+  for (const t of visibleText(html)) assert.doesNotMatch(t, /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]|token giả|chưa audit/i, t);
+  // the pill says "not audited" on purpose (a negation); the build-time FORBIDDEN_META check is for claims, so it runs on everything but that exact phrase
+  assert.doesNotMatch(html.replace(CARD_TEXT.note, ''), FORBIDDEN_META);
+  assert.doesNotMatch(html, /safety-first|secure|MEV-proof/i);
   assert.doesNotMatch(html, /Tien|Manh|Tiến|Mạnh/);
   assert.doesNotMatch(html, /https?:\/\/|<script|<img|<link|url\(/i, 'a self-contained page: no external font, image or script');
+});
+
+test('og image page: same layout as before (P7-6c-2): sizes, palette and fonts unchanged', () => {
+  const html = ogHtml();
+  for (const css of ['font-size: 28px', 'font-size: 112px', 'font-size: 36px', 'font-size: 26px', 'max-width: 960px', 'inset: 40px', 'padding: 64px 72px', '#0b0e14', '#121722', '#5eead4', '#fbbf24', "font-family: Inter, 'DejaVu Sans', 'Liberation Sans', sans-serif"]) {
+    assert.ok(html.includes(css), css);
+  }
 });

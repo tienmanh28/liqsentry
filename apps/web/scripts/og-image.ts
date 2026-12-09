@@ -1,7 +1,7 @@
 /**
  * The link-preview image of the hosted site (P7-6c-2): apps/web/public/og.png, 1200x630, named by og:image / twitter:image (scripts/hosted-build.ts).
  * A static card, NOT a screenshot of the app (the SHOWCASE stage replaces it with a real one): the name, one short line, and the small honest line
- * "Sepolia testnet · token giả · chưa audit", in the web app's colours (src/styles.css :root) and font stack.
+ * "Sepolia testnet · mock tokens · not audited" (in English since P7-6c-2c, like the og:/twitter: text), in the web app's colours (src/styles.css :root) and font stack.
  *
  *   cd apps/web && node scripts/og-image.ts            # writes public/og.png (overwrites it; run again any time)
  *
@@ -41,10 +41,10 @@ export function ogHtml(): string {
 <body>
 <div class="card">
   <div class="bar"></div>
-  <div class="kicker">Uniswap v4 · hook TradeGuard</div>
+  <div class="kicker">Uniswap v4 · TradeGuard hook</div>
   <h1>LiqSentry</h1>
-  <p class="line">DEX chặn swap đẩy giá lệch khỏi oracle quá ngưỡng.</p>
-  <div class="note">Sepolia testnet · token giả · chưa audit</div>
+  <p class="line">Blocks swaps that push the price too far from the oracle.</p>
+  <div class="note">Sepolia testnet · mock tokens · not audited</div>
 </div>
 </body>
 </html>
