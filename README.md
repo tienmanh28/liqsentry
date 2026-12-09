@@ -1,6 +1,6 @@
 # LiqSentry
 
-LiqSentry is a learning and portfolio project working toward a **safety-first trading and
+LiqSentry is a learning and portfolio project working toward a **risk-transparent trading and
 liquidity-management layer on top of the official Uniswap v4 contracts**. The product goal is to
 help traders and liquidity providers (LPs) see and limit the risks that are easy to miss: an
 operator that can move an LP position's value, a swap or withdrawal that pays the wrong recipient,
