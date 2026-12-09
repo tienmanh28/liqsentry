@@ -106,10 +106,12 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .tx-fail { color: var(--bad); }
 
 .pos { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 10px 0; background: var(--panel-2); }
-.pos-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+/* P7-6c-4: these rows may wrap so nothing sticks out past the card at 320/360 px (no other change) */
+.pos-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 .flags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
 .inline { display: inline-flex; gap: 6px; align-items: center; }
+.inline-wrap { flex-wrap: wrap; } /* P7-6c-4: the "Add liquidity" row; its two labels stay together in a non-wrapping .inline */
 .flag { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
 .kv { display: grid; grid-template-columns: minmax(0, max-content) minmax(55%, 1fr); gap: 4px 12px; font-size: 0.82rem; margin-top: 6px; }
 /* a long unbreakable value (address, SDK source name) must wrap instead of widening the page */

@@ -266,16 +266,20 @@ export function PositionItem({ s, card, account, act, slip, rows }: { s: Shared;
             {label('decrease', t('lp.act.decrease'))}
           </button>
         </span>
-        <span className="inline">
-          {/* P7-6c-3: a visible label tied by htmlFor/id; the placeholder is a hint only, never the label */}
-          <label className="field" htmlFor={`increase-amount0-${id}`}>
-            {t('lp.act.addTo', { symbol: t0.symbol })}
-            <input id={`increase-amount0-${id}`} className="small" value={inc0} onChange={(e) => setInc0(e.target.value)} placeholder={t0.symbol} />
-          </label>
-          <label className="field" htmlFor={`increase-amount1-${id}`}>
-            {t('lp.act.addTo', { symbol: t1.symbol })}
-            <input id={`increase-amount1-${id}`} className="small" value={inc1} onChange={(e) => setInc1(e.target.value)} placeholder={t1.symbol} />
-          </label>
+        {/* P7-6c-4: this row may wrap (the button drops below) so nothing sticks out past the card at 320/360 px;
+            the two labels stay side by side in their own non-wrapping group and shrink as before */}
+        <span className="inline inline-wrap">
+          <span className="inline">
+            {/* P7-6c-3: a visible label tied by htmlFor/id; the placeholder is a hint only, never the label */}
+            <label className="field" htmlFor={`increase-amount0-${id}`}>
+              {t('lp.act.addTo', { symbol: t0.symbol })}
+              <input id={`increase-amount0-${id}`} className="small" value={inc0} onChange={(e) => setInc0(e.target.value)} placeholder={t0.symbol} />
+            </label>
+            <label className="field" htmlFor={`increase-amount1-${id}`}>
+              {t('lp.act.addTo', { symbol: t1.symbol })}
+              <input id={`increase-amount1-${id}`} className="small" value={inc1} onChange={(e) => setInc1(e.target.value)} placeholder={t1.symbol} />
+            </label>
+          </span>
           <button
             className="btn"
             disabled={!can.increase}
