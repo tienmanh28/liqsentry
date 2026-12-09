@@ -150,7 +150,8 @@ test('vite build, VITE_LIQSENTRY_NETWORK=sepolia: dist/_headers has connect-src 
     assert.equal(meta.get('og:title')?.[0], translate('en', 'app.title.sepolia'));
     assert.equal(meta.get('og:description')?.[0], translate('en', 'app.description.sepolia'));
     assert.equal(meta.get('twitter:description')?.[0], translate('en', 'app.description.sepolia'));
-    assert.deepEqual([meta.get('og:locale')?.[0], meta.get('og:locale:alternate')?.[0]], ['vi_VN', 'en_US']);
+    // P7-6c-2d: og:locale is the language of the og: tags themselves (English); the Vietnamese page is the alternate
+    assert.deepEqual([meta.get('og:locale')?.[0], meta.get('og:locale:alternate')?.[0]], ['en_US', 'vi_VN']);
     assert.equal(meta.get('og:image')?.[0], 'https://liqsentry.pages.dev/og.png');
     for (const k of ['og:url', 'og:image', 'twitter:image']) assert.match(meta.get(k)?.[0] ?? '', /^https:\/\/[a-z0-9.-]+\//, `${k} is an absolute https URL`);
     assert.doesNotMatch(html, /audited|secure|MEV-proof|đã kiểm toán/i, 'no forbidden claim in the hosted index.html');

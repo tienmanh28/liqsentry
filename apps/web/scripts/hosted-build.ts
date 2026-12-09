@@ -131,7 +131,8 @@ export function hostedSiteOrigin(env: { LIQSENTRY_WEB_SITE_URL?: string | undefi
 /**
  * P7-6c-2c (Owner decision): two languages, by purpose. PAGE_LANG (the app's default, vi) for what describes the page as it shows: `<html lang>` (index.html) and
  * `<meta name="description">`. CARD_LANG (en) for the share card: og:title, og:description, og:image:alt, twitter:title, twitter:description, taken from the
- * existing `en` strings. og:locale says vi_VN (the page) and og:locale:alternate en_US.
+ * existing `en` strings. P7-6c-2d (Owner decision): og:locale is the language of the og: tags
+ * themselves, so en_US; og:locale:alternate vi_VN (the page). `<html lang>`, description and `<title>` stay vi.
  */
 export const PAGE_LANG: Lang = DEFAULT_PREFS.lang;
 export const CARD_LANG: Lang = 'en';
@@ -152,8 +153,8 @@ export function hostedMeta(site: string): MetaTag[] {
     { attr: 'name', key: 'description', content: translate(PAGE_LANG, 'app.description.sepolia') },
     { attr: 'property', key: 'og:type', content: 'website' },
     { attr: 'property', key: 'og:site_name', content: 'LiqSentry' },
-    { attr: 'property', key: 'og:locale', content: 'vi_VN' },
-    { attr: 'property', key: 'og:locale:alternate', content: 'en_US' },
+    { attr: 'property', key: 'og:locale', content: 'en_US' },
+    { attr: 'property', key: 'og:locale:alternate', content: 'vi_VN' },
     { attr: 'property', key: 'og:title', content: cardTitle },
     { attr: 'property', key: 'og:description', content: cardDescription },
     { attr: 'property', key: 'og:url', content: `${site}/` },

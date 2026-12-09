@@ -33,15 +33,15 @@ test('hostedSiteOrigin: the default is https://liqsentry.pages.dev; LIQSENTRY_WE
 const DESC_EN = translate('en', 'app.description.sepolia');
 const TITLE_EN = translate('en', 'app.title.sepolia');
 
-test('hostedMeta: the full set of tags; description in Vietnamese, og:/twitter: text in English, og:locale vi_VN + alternate en_US', () => {
+test('hostedMeta: the full set of tags; description in Vietnamese, og:/twitter: text in English, og:locale en_US (the language of the og: text) + alternate vi_VN (P7-6c-2d)', () => {
   const tags = hostedMeta(SITE);
   const got = new Map(tags.map((t) => [`${t.attr}:${t.key}`, t.content]));
   const want: [string, string][] = [
     ['name:description', DESC],
     ['property:og:type', 'website'],
     ['property:og:site_name', 'LiqSentry'],
-    ['property:og:locale', 'vi_VN'],
-    ['property:og:locale:alternate', 'en_US'],
+    ['property:og:locale', 'en_US'],
+    ['property:og:locale:alternate', 'vi_VN'],
     ['property:og:title', TITLE_EN],
     ['property:og:description', DESC_EN],
     ['property:og:url', `${SITE}/`],
