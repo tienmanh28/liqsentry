@@ -16,6 +16,7 @@ import type { StringKey } from '../../i18n/strings.ts';
 import { Fold } from '../../components/Fold.tsx';
 import { Term } from '../../components/Term.tsx';
 import { Badge, Row, fmt, fmtCeil, short } from '../../components/ui.tsx';
+import { feeDigits } from '../../lib/format.ts';
 import { gateRebuilt, type AmountPair } from '../../lib/planDrift.ts';
 import { useRiskConfirm } from '../../components/PlanRiskBanner.tsx';
 import { RangeBar } from './RangeBar.tsx';
@@ -214,7 +215,7 @@ export function PositionItem({ s, card, account, act, slip, rows }: { s: Shared;
         {fmt(p.principal.amount0, t0.decimals)} {t0.symbol} + {fmt(p.principal.amount1, t1.decimals)} {t1.symbol}
       </Row>
       <Row label={t('lp.pos.fees')} testId={`fees-${id}`}>
-        {fmt(p.uncollectedFees.amount0, t0.decimals, 8)} {t0.symbol} + {fmt(p.uncollectedFees.amount1, t1.decimals)} {t1.symbol}
+        {fmt(p.uncollectedFees.amount0, t0.decimals, feeDigits(t0.decimals))} {t0.symbol} + {fmt(p.uncollectedFees.amount1, t1.decimals, feeDigits(t1.decimals))} {t1.symbol}
       </Row>
       {details}
       {easy ? (
@@ -266,9 +267,20 @@ export function PositionItem({ s, card, account, act, slip, rows }: { s: Shared;
             {label('decrease', t('lp.act.decrease'))}
           </button>
         </span>
-        <span className="inline">
-          <input className="small" value={inc0} onChange={(e) => setInc0(e.target.value)} placeholder={t0.symbol} aria-label={t('lp.act.add', { symbol: t0.symbol })} />
-          <input className="small" value={inc1} onChange={(e) => setInc1(e.target.value)} placeholder={t1.symbol} aria-label={t('lp.act.add', { symbol: t1.symbol })} />
+        {/* P7-6c-4: this row may wrap (the button drops below) so nothing sticks out past the card at 320/360 px;
+            the two labels stay side by side in their own non-wrapping group and shrink as before */}
+        <span className="inline inline-wrap">
+          <span className="inline">
+            {/* P7-6c-3: a visible label tied by htmlFor/id; the placeholder is a hint only, never the label */}
+            <label className="field" htmlFor={`increase-amount0-${id}`}>
+              {t('lp.act.addTo', { symbol: t0.symbol })}
+              <input id={`increase-amount0-${id}`} className="small" value={inc0} onChange={(e) => setInc0(e.target.value)} placeholder={t0.symbol} />
+            </label>
+            <label className="field" htmlFor={`increase-amount1-${id}`}>
+              {t('lp.act.addTo', { symbol: t1.symbol })}
+              <input id={`increase-amount1-${id}`} className="small" value={inc1} onChange={(e) => setInc1(e.target.value)} placeholder={t1.symbol} />
+            </label>
+          </span>
           <button
             className="btn"
             disabled={!can.increase}

@@ -22,7 +22,8 @@ export function amountText(raw: string, token: Pick<TokenInfo, 'symbol' | 'decim
   const abs = neg ? -v : v;
   const lost = token.decimals > MAX_FRACTION && abs % 10n ** BigInt(token.decimals - MAX_FRACTION) !== 0n;
   const shown = fmt(abs, token.decimals, MAX_FRACTION);
-  if (abs !== 0n && shown === '0') return { text: `${neg ? '>-' : '<'}0.${'0'.repeat(MAX_FRACTION - 1)}1 ${token.symbol}`, exact: false };
+  // a tiny non-zero amount uses fmt's own text ("< 0.000001", "> -0.000001"), the same form as every other page (P7-6c-4)
+  if (abs !== 0n && shown.startsWith('<')) return { text: `${fmt(v, token.decimals, MAX_FRACTION)} ${token.symbol}`, exact: false };
   return { text: `${neg ? '-' : ''}${shown} ${token.symbol}`, exact: !lost };
 }
 

@@ -1,3 +1,5 @@
+import type { NetworkName } from '../config/network.ts';
+
 /**
  * TradeGuard panel strings (P5 Phase 2, Gates 2–3). Facts with source and block; the verdict is the
  * V4Quoter simulation, the deviation is a display estimate. No claim that a pool or trade is safe:
@@ -17,7 +19,12 @@ export const GUARD_STRINGS = {
   'guard.oracle': { vi: 'Giá oracle (Oracle price)', en: 'Oracle price' },
   'guard.oracle.value': { vi: '{price} {quote}/WETH · cập nhật {age} giây trước', en: '{price} {quote}/WETH · updated {age} s ago' },
   'guard.oracle.err': { vi: 'không đọc được ({name})', en: 'unreadable ({name})' },
+  // The price source is per NETWORK (P7-6c-3): pick the key with guardOracleSourceKey(NETWORK.name), never a fixed key.
   'guard.src.oracle': { vi: 'nguồn: oracle.latestPrice18 (oracle mock của bản thử nghiệm)', en: 'source: oracle.latestPrice18 (mock oracle of this test deployment)' },
+  'guard.src.oracle.sepolia': {
+    vi: 'nguồn: oracle.latestPrice18 (ChainlinkOracleAdapter đọc feed Chainlink ETH/USD trên Sepolia, một testnet; guard giả định 1 MockUSDC = 1 USD)',
+    en: 'source: oracle.latestPrice18 (ChainlinkOracleAdapter reading the Chainlink ETH/USD feed on Sepolia, a testnet; the guard assumes 1 MockUSDC = 1 USD)',
+  },
   'guard.spot': { vi: 'Giá pool (Spot price)', en: 'Pool spot price' },
   'guard.spot.value': { vi: '{price} {quote}/WETH', en: '{price} {quote}/WETH' },
   'guard.src.spot': { vi: 'nguồn: StateView.getSlot0', en: 'source: StateView.getSlot0' },
@@ -76,3 +83,7 @@ export const GUARD_STRINGS = {
     en: 'Limits: the hook checks BEFORE a swap only. The price after the swap can overshoot the oracle price; several swaps in one transaction are checked one by one; a same-direction sandwich can still happen (TH-049, TH-024). A simulation does not guarantee the real transaction has the same result.',
   },
 } as const;
+
+/** The TradeGuard price-source line for this build: the local build reads a mock oracle, the Sepolia build the Chainlink ETH/USD feed (testnet). */
+export const guardOracleSourceKey = (network: NetworkName): 'guard.src.oracle' | 'guard.src.oracle.sepolia' =>
+  network === 'sepolia' ? 'guard.src.oracle.sepolia' : 'guard.src.oracle';

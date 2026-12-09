@@ -12,6 +12,29 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => stack?.stop());
 
+test('P7-6c-3/4: the two add-liquidity inputs of a position have a visible label (for/id), short wording, vi and en', async ({ page }) => {
+  await load(page, {}, 'bob');
+  await connect(page);
+  const id = await firstPosition(page);
+  const pos = page.getByTestId(`position-${id}`);
+  for (const [lang, prefix] of [['en', 'Add up to '], ['vi', 'Thêm tối đa ']] as const) {
+    await setLang(page, lang);
+    for (const n of [0, 1]) {
+      const input = pos.locator(`#increase-amount${n}-${id}`);
+      const label = pos.locator(`label[for="increase-amount${n}-${id}"]`);
+      await expect(label).toBeVisible();
+      await expect(label).toContainText(prefix);
+      await expect(input).toHaveAccessibleName(new RegExp(`^${prefix}\\S+$`));
+      // clicking the label focuses its own input (the association a screen reader also uses)
+      await label.click({ position: { x: 2, y: 2 } });
+      await expect(input).toBeFocused();
+    }
+  }
+  // the same inputs are the ones the L7 test types into (input.small 1 and 2 of the row)
+  await expect(pos.locator('input.small').nth(1)).toHaveId(`increase-amount0-${id}`);
+  await expect(pos.locator('input.small').nth(2)).toHaveId(`increase-amount1-${id}`);
+});
+
 test('L7: row inputs survive a list reload after a wallet rejection (keyed by tokenId); a confirmed send resets them', async ({ page }) => {
   test.setTimeout(240_000);
   await load(page, {}, 'bob');
