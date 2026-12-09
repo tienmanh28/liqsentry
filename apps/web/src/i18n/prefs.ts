@@ -59,3 +59,19 @@ export function savePrefs(store: KeyValueStore | undefined, p: Prefs): boolean {
     return false;
   }
 }
+
+/** The subset of the DOM that applyDocumentLang touches. */
+export type LangDocument = { readonly documentElement: { lang: string } };
+
+/**
+ * Sets `<html lang>` to the chosen language (P7-6c-2), so screen readers, translation prompts and hyphenation follow the content.
+ * The static index.html says "vi" (the default); this keeps it in step when the user switches. No document, or one that throws: nothing happens.
+ */
+export function applyDocumentLang(doc: LangDocument | undefined, lang: Lang): void {
+  if (doc === undefined) return;
+  try {
+    doc.documentElement.lang = lang;
+  } catch {
+    /* no usable document (non-browser render): nothing to update */
+  }
+}

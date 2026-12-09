@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { browserStore, DEFAULT_PREFS, loadPrefs, savePrefs, type DisplayMode, type Lang, type Prefs } from './prefs.ts';
+import { applyDocumentLang, browserStore, DEFAULT_PREFS, loadPrefs, savePrefs, type DisplayMode, type Lang, type Prefs } from './prefs.ts';
 import { translate, type StringKey, type Vars } from './strings.ts';
 
 type PrefsApi = Prefs & {
@@ -16,11 +16,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     savePrefs(browserStore(), prefs);
-    try {
-      document.documentElement.lang = prefs.lang;
-    } catch {
-      /* no document (non-browser render): nothing to update */
-    }
+    applyDocumentLang(globalThis.document, prefs.lang);
   }, [prefs]);
 
   const setMode = useCallback((mode: DisplayMode) => setPrefs((p) => ({ ...p, mode })), []);

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { GLOSSARY, isGlossaryKey } from '../src/i18n/glossary.ts';
 import { STRINGS, translate, translateParseError } from '../src/i18n/strings.ts';
-import { DEFAULT_PREFS, PREF_KEYS, browserStore, loadPrefs, savePrefs, type KeyValueStore } from '../src/i18n/prefs.ts';
+import { DEFAULT_PREFS, PREF_KEYS, applyDocumentLang, browserStore, loadPrefs, savePrefs, type KeyValueStore } from '../src/i18n/prefs.ts';
 import { parseTokenAmount } from '../src/app/swap.ts';
 
 const WEB = join(import.meta.dirname, '..');
@@ -199,4 +199,28 @@ test('hosted wording: no Sepolia-facing string calls itself a local lab, and the
     assert.match(translate(lang, 'lab.intro'), /Anvil/, `${lang} the Lab says its evidence is from Anvil`);
     assert.match(translate(lang, 'lab.intro'), /Sepolia/, `${lang} the Lab says it is not Sepolia`);
   }
+});
+
+// ---- P7-6c-2 G1: <html lang> matches the language of the content ------------------------------------------------------------------------------
+test('html lang: the static index.html says lang="vi" (the default language), once, so crawlers and screen readers see Vietnamese before JS runs', () => {
+  const html = readFileSync(join(WEB, 'index.html'), 'utf8');
+  assert.equal(DEFAULT_PREFS.lang, 'vi');
+  assert.equal(html.match(/<html\b[^>]*>/g)?.length, 1);
+  assert.match(html, /<html lang="vi">/);
+});
+
+test('html lang: applyDocumentLang follows the chosen language both ways (vi -> en -> vi) and does nothing without a document', () => {
+  const doc = { documentElement: { lang: 'vi' } };
+  applyDocumentLang(doc, 'en');
+  assert.equal(doc.documentElement.lang, 'en');
+  applyDocumentLang(doc, 'vi');
+  assert.equal(doc.documentElement.lang, 'vi');
+  assert.doesNotThrow(() => applyDocumentLang(undefined, 'en'));
+  const hostile = { get documentElement(): { lang: string } { throw new Error('no DOM'); } };
+  assert.doesNotThrow(() => applyDocumentLang(hostile, 'en'));
+});
+
+test('html lang: the prefs provider applies the language to the real document on every change (the same effect that saves the prefs)', () => {
+  const src = readFileSync(join(SRC, 'i18n', 'PrefsContext.tsx'), 'utf8');
+  assert.match(src, /useEffect\(\(\) => \{\s*savePrefs\(browserStore\(\), prefs\);\s*applyDocumentLang\(globalThis\.document, prefs\.lang\);\s*\}, \[prefs\]\);/);
 });
