@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPublicClient, createWalletClient, custom, defineChain, http, type Hex, type PublicClient } from 'viem';
+import { createWalletClient, custom, defineChain, type Hex, type PublicClient } from 'viem';
 import type { TransactionPlan } from '../../../packages/sdk/src/index.ts';
 import { checkDeployment, parseRuntimeConfig, type DeploymentCheck, type RuntimeConfig } from './config/runtime.ts';
 import { NETWORK } from './config/currentNetwork.ts';
+import { createRpcClients } from './lib/rpcClients.ts';
 import { executeOperation, type ActivityEntry, type ExecutorDeps } from './app/executor.ts';
 import { canStart, idle, type TxSnapshot } from './app/txMachine.ts';
 import { CONNECT_TIMEOUT_MS, injectedProvider, walletView, type WalletErrorCode, type WalletView } from './wallet/eip1193.ts';
@@ -31,6 +32,8 @@ export type Operation = (label: string, plans: { approvals: readonly Transaction
 export type Shared = {
   cfg: RuntimeConfig;
   client: PublicClient;
+  /** LP inventory scan only (eth_getLogs over history); the same object as `client` when one RPC serves both */
+  logsClient: PublicClient;
   account: `0x${string}` | undefined;
   ready: boolean; // deployment verified + wallet connected on the right chain
   wallet: WalletView; // display state of the wallet (four states, §3.M)
@@ -92,7 +95,9 @@ export function App() {
         : defineChain({ id: cfg.chainId, name: NETWORK.chainName, nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [cfg.rpcUrl] } } }),
     [cfg],
   );
-  const client = useMemo(() => (chain === undefined || cfg === undefined ? undefined : (createPublicClient({ chain, transport: http(cfg.rpcUrl) }) as PublicClient)), [chain, cfg]);
+  // P7-6c-1: `logsClient` is for the LP inventory scan only; every other read uses `client` (see lib/rpcClients.ts).
+  const clients = useMemo(() => (chain === undefined || cfg === undefined ? undefined : createRpcClients(cfg, chain)), [chain, cfg]);
+  const client = clients?.client;
 
   const recheck = useCallback(async () => {
     if (client === undefined || cfg === undefined) return;
@@ -143,11 +148,12 @@ export function App() {
       </div>
     );
   }
-  if (cfg === undefined || client === undefined) return <div className="shell-msg">{t('config.loading')}</div>;
+  if (cfg === undefined || clients === undefined || client === undefined) return <div className="shell-msg">{t('config.loading')}</div>;
 
   const shared: Shared = {
     cfg,
     client,
+    logsClient: clients.logsClient,
     account: wallet.account,
     ready,
     wallet: walletView(wallet, cfg.chainId),

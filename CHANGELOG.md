@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### P7-6c-1 — bảng LP của bản hosted không còn phụ thuộc lịch sử đã bị prune
+#### Fixed
+- Web: lỗi SDK hiện một lần dạng `CODE: thông điệp`, kèm nguyên nhân ngắn (ví dụ `RPC: pruned history unavailable (4444)`), không còn lặp mã và không in URL/body của request (p7-64).
+- Web: bảng LP (quét `eth_getLogs` từ block deployment) dùng RPC riêng `LIQSENTRY_WEB_LOGS_RPC_URL` của build Pages, mặc định `https://sepolia.gateway.tenderly.co` (công khai, không khóa), vì publicnode trả lỗi 4444 cho block cũ. Mọi đọc khác vẫn dùng `LIQSENTRY_WEB_RPC_URL`. CSP `connect-src` thêm đúng origin đó; build local không đổi (p7-65).
+- Indexer: `smoke-hosted.ts` đòi `connect-src` đúng 4 mục `'self' <API> <RPC> https://sepolia.gateway.tenderly.co` (trước đây 3, nên FAIL với bản build mới); vẫn so khớp chặt (P7-6c-1b, p7-67).
+
 ### P7-6b — dọn phần hosting sau lần chạy thật 06–07/12/2026
 #### Changed
 - `render.yaml`: bỏ `maxShutdownDelaySeconds` (Render free từ chối); đầu file nói rõ Blueprint chưa chạy thật và đường đã kiểm chứng là tạo dịch vụ bằng tay. Test `render-blueprint` khớp (p7-56).

@@ -1,11 +1,40 @@
 import { LiqSentryError } from '../../../../packages/sdk/src/index.ts';
 
-/** SDK error as "CODE: message"; anything else gets `fallback`. */
-export function sdkErrorText(e: unknown, fallback: string): string {
-  return e instanceof LiqSentryError ? `${e.code}: ${e.message}` : fallback;
+const CAUSE_MAX = 120;
+const shortLine = (s: string): string => {
+  const line = (s.split('\n')[0] ?? '').trim();
+  return line.length > CAUSE_MAX ? `${line.slice(0, CAUSE_MAX - 1)}…` : line;
+};
+
+/**
+ * Short form of an error's cause (P7-6c-1): the first JSON-RPC error in the cause chain as "RPC: <message> (<code>)" (viem's
+ * RpcRequestError keeps the node's message in `details`; its own message holds the URL and the request body, never shown);
+ * otherwise the first line of an Error cause. One line, capped. Display only.
+ */
+function causeText(cause: unknown): string | undefined {
+  let c: unknown = cause;
+  for (let depth = 0; depth < 6 && typeof c === 'object' && c !== null; depth++) {
+    const o = c as { code?: unknown; details?: unknown; message?: unknown; cause?: unknown };
+    const msg = typeof o.details === 'string' && o.details !== '' ? o.details : o.message;
+    if (typeof o.code === 'number' && typeof msg === 'string' && msg !== '') return `RPC: ${shortLine(msg)} (${o.code})`;
+    c = o.cause;
+  }
+  if (!(cause instanceof Error)) return undefined;
+  const sm = (cause as { shortMessage?: unknown }).shortMessage; // viem's one-line summary
+  const s = shortLine(typeof sm === 'string' && sm !== '' ? sm : cause.message);
+  return s === '' ? undefined : s;
 }
 
-/** SDK error as "CODE: message"; other Errors show their message; unknown values get `fallback`. */
+/** SDK error as "CODE: message (cause)"; the "[CODE] " the SDK puts in front of its message is not repeated. Anything else gets `fallback`. */
+export function sdkErrorText(e: unknown, fallback: string): string {
+  if (!(e instanceof LiqSentryError)) return fallback;
+  const prefix = `[${e.code}] `;
+  const message = e.message.startsWith(prefix) ? e.message.slice(prefix.length) : e.message;
+  const cause = causeText(e.cause);
+  return cause === undefined ? `${e.code}: ${message}` : `${e.code}: ${message} (${cause})`;
+}
+
+/** SDK error as sdkErrorText; other Errors show their message; unknown values get `fallback`. */
 export function errorText(e: unknown, fallback: string): string {
   return e instanceof Error && !(e instanceof LiqSentryError) ? e.message : sdkErrorText(e, fallback);
 }

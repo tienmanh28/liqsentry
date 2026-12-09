@@ -55,6 +55,7 @@ Một web service Render chạy hai tiến trình trong cùng container (`node s
 | `VITE_LIQSENTRY_NETWORK` | không | `sepolia` |
 | `VITE_LIQSENTRY_API_URL` | không | `https://liqsentry-api.onrender.com` (origin, không path) |
 | `LIQSENTRY_WEB_RPC_URL` | không | `https://<rpc-công-khai-không-khóa>` (origin, không path; khác origin API) |
+| `LIQSENTRY_WEB_LOGS_RPC_URL` | không | Tùy chọn. Bỏ trống = `https://sepolia.gateway.tenderly.co`. Chỉ cho quét logs của bảng LP (mục 7A) |
 | `LIQSENTRY_DEPLOYMENT_BLOCK_HASH` | không | `0x<64 ký tự hex>` (cùng giá trị với Render) |
 | `NODE_VERSION` | không | `24.19.0` (xem mục 7 nếu Pages không nhận) |
 
@@ -170,7 +171,7 @@ Mã thoát: 0 không có FAIL; 1 có FAIL; 2 sai tham số. `WARN` ngay sau khi 
 | Production branch | nhánh bạn chọn (sau khi merge: `main`) |
 | Environment variables | bảng Pages ở mục 2 |
 
-- `npm run build` ở chế độ `sepolia` ghi `dist/deployment.sepolia.json` và `dist/_headers`, rồi **tự kiểm** `connect-src` đúng `'self' <API> <RPC>`; sai thì build fail và không có gì được phát hành. Build mặc định (không đặt `VITE_LIQSENTRY_NETWORK`) vẫn là bản Anvil local, không dùng cho hosting.
+- `npm run build` ở chế độ `sepolia` ghi `dist/deployment.sepolia.json` và `dist/_headers`, rồi **tự kiểm** `connect-src` đúng `'self' <API> <RPC> <RPC logs>` (bỏ `<RPC logs>` nếu trùng `<RPC>`); sai thì build fail và không có gì được phát hành. Build mặc định (không đặt `VITE_LIQSENTRY_NETWORK`) vẫn là bản Anvil local, không dùng cho hosting.
 - Pages hỗ trợ `NODE_VERSION` bằng biến môi trường. Nếu nó không nhận `24.19.0`, dùng phiên bản gần nhất mà nó hỗ trợ, miễn `>=22.18.0` (yêu cầu của `package.json`); báo lại để ghi vào báo cáo.
 - Preview deployment (URL `<hash>.liqsentry.pages.dev`) sẽ **không gọi được API** vì CORS chỉ cho đúng một origin: đúng thiết kế. Đừng dùng URL preview làm địa chỉ chính thức; có thể tắt preview ở cài đặt project.
 - Số lần build miễn phí của Pages: 500/tháng (theo tài liệu đã đọc ở G0).
@@ -179,6 +180,14 @@ Sau khi deploy:
 
 1. **[OWNER BẤM]** đọc URL production thật của project. Nếu **khác** `https://liqsentry.pages.dev` (tên bị trùng, hay có hậu tố): trên Render sửa `LIQSENTRY_API_ORIGIN` thành URL thật rồi khởi động lại dịch vụ. Nếu không, CORS chặn mọi lời gọi của web và trang sẽ báo không kết nối được indexer.
 2. Mở URL, vào trang Hoạt động (`/activity`). Bạn nên thấy huy hiệu trạng thái đồng bộ; nếu máy chủ vừa thức, dòng giải thích khởi động nguội (mục 9).
+
+### 7A. RPC quét logs của bảng LP (P7-6c-1, 09/12/2026)
+
+- **Vì sao:** bảng LP tìm NFT vị thế bằng `eth_getLogs` trên PositionManager từ block 12262775 tới head, mỗi lần 2000 block. publicnode đã prune lịch sử: với block cũ nó trả HTTP 200 kèm lỗi JSON-RPC **4444** `pruned history unavailable`, nên bảng LP báo lỗi.
+- **Đang dùng:** `https://sepolia.gateway.tenderly.co` (công khai, không khóa), chỉ cho lần quét này. Quote, số dư, receipt, ownerOf và đọc vị thế vẫn đi `LIQSENTRY_WEB_RPC_URL`. Số đo (một lần, không phải benchmark): trình duyệt Owner 71 logs / 1141 ms cho trang đầu, CORS ok; script chỉ-đọc tuần tự toàn dải ngày 09/12: 42 request, ~20 s, 0 lỗi, 0×429. drpc, 1rpc, blockpi, zan, omniatech đã bị loại.
+- **Giới hạn tốc độ của Tenderly gateway: chưa biết** (không có SLA). Web không thử lại, không chuyển RPC khác: nếu bị 429 hay lỗi, bảng LP hiện mã lỗi kèm nguyên nhân ngắn. Lần quét đầu tuần tự mất ~15–20 s; lần "Làm mới" sau đó chỉ quét block mới (~2 s). Lần đầu có thể ghi "Quét CHƯA ĐẦY ĐỦ" vì head tăng trong lúc quét; bấm Làm mới.
+- **Đổi URL:** đặt `LIQSENTRY_WEB_LOGS_RPC_URL` ở biến môi trường Pages (origin https, không path, không khóa, khác origin API), rồi build lại. Origin đó tự vào `connect-src`. Đặt bằng giá trị của `LIQSENTRY_WEB_RPC_URL` để quay về một RPC duy nhất.
+- **Smoke mục 8 (P7-6c-1b):** `smoke-hosted.ts` đòi `connect-src` đúng 4 mục, đúng thứ tự: `'self' <API> <RPC> https://sepolia.gateway.tenderly.co` (hằng `SEPOLIA_LOGS_RPC_ORIGIN`; một test giữ nó bằng mặc định của build web). Nếu đổi `LIQSENTRY_WEB_LOGS_RPC_URL` sang origin khác hoặc về bằng RPC chính, dòng `WEB CSP connect-src` sẽ FAIL cho tới khi sửa hằng đó trong smoke.
 
 ## 8. Smoke test đầy đủ
 
@@ -189,7 +198,7 @@ cd services/indexer
 node scripts/smoke-hosted.ts --api https://liqsentry-api.onrender.com --web https://liqsentry.pages.dev
 ```
 
-Thêm phần WEB: `/` trả 200 HTML; CSP có `connect-src` **chính xác** `'self' <API> <RPC trong deployment.sepolia.json>` và các chỉ thị còn lại chặt; `nosniff`, `DENY`, `no-referrer`, `Permissions-Policy`; `deployment.sepolia.json` đúng chain 11155111 với RPC là origin https không khóa;
+Thêm phần WEB: `/` trả 200 HTML; CSP có `connect-src` **chính xác** `'self' <API> <RPC trong deployment.sepolia.json> https://sepolia.gateway.tenderly.co` (RPC quét logs, mục 7A) và các chỉ thị còn lại chặt; `nosniff`, `DENY`, `no-referrer`, `Permissions-Policy`; `deployment.sepolia.json` đúng chain 11155111 với RPC là origin https không khóa;
 file local `deployment.local.json` **không** bị phát hành như file deployment; liên kết sâu `/activity` trả HTML (SPA fallback); và script đã build chứa chính origin API này (nếu không: web được build cho API khác, build lại với `VITE_LIQSENTRY_API_URL` đúng).
 **[ĐỌC KẾT QUẢ]** dán toàn bộ đầu ra (không có bí mật) để AI cùng đọc. PASS_CANDIDATE chỉ nên được xét khi không có FAIL và các mục "chưa chứng minh" ở mục 11 đã được xử lý hoặc ghi nhận.
 

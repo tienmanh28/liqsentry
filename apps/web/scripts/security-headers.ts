@@ -10,10 +10,12 @@ import { resolveBaseUrl } from '../src/lib/indexer/client.ts';
 export const HEADERS_TEMPLATE = join(import.meta.dirname, '..', 'public', '_headers');
 export const API_TOKEN = '__LIQSENTRY_API_ORIGIN__';
 export const RPC_TOKEN = '__LIQSENTRY_RPC_ORIGIN__';
+/** P7-6c-1: the RPC of the LP inventory scan (eth_getLogs over history), hosted build only; dropped when absent or equal to the RPC origin */
+export const LOGS_RPC_TOKEN = '__LIQSENTRY_LOGS_RPC_ORIGIN__';
 /** the RPC of a local devstack (scripts/devstack.ts starts at this port); a deployed build sets LIQSENTRY_WEB_RPC_URL */
 export const DEFAULT_RPC_URL = 'http://127.0.0.1:8545';
 
-export type BuildOrigins = { readonly api: string; readonly rpc: string };
+export type BuildOrigins = { readonly api: string; readonly rpc: string; readonly logs?: string | undefined };
 export type HeaderRule = { readonly pattern: string; readonly headers: ReadonlyArray<readonly [string, string]> };
 
 /** the origin of an http(s) URL, or an error naming the setting: never a path, query, credentials or anything a CSP could misread */
@@ -38,10 +40,21 @@ export function buildOrigins(env: { VITE_LIQSENTRY_API_URL?: string | undefined;
   return { api, rpc };
 }
 
-/** fills both tokens; refuses a template without them and any token left over */
+/** the logs RPC origin that goes into connect-src: none when it is absent or the RPC origin itself (one source, never twice) */
+export function extraLogsOrigin(o: BuildOrigins): string | undefined {
+  if (o.logs === undefined) return undefined;
+  const logs = originOf(o.logs, 'logs RPC origin');
+  return logs === originOf(o.rpc, 'RPC origin') ? undefined : logs;
+}
+
+/** fills the three tokens (the logs one may be dropped, see extraLogsOrigin); refuses a template without them and any token left over */
 export function renderHeaders(template: string, o: BuildOrigins): string {
-  for (const tok of [API_TOKEN, RPC_TOKEN]) if (!template.includes(tok)) throw new Error(`_headers: ${tok} missing`);
-  const out = template.split(API_TOKEN).join(originOf(o.api, 'API origin')).split(RPC_TOKEN).join(originOf(o.rpc, 'RPC origin'));
+  for (const tok of [API_TOKEN, RPC_TOKEN, LOGS_RPC_TOKEN]) if (!template.includes(tok)) throw new Error(`_headers: ${tok} missing`);
+  const logs = extraLogsOrigin(o);
+  const out = template
+    .split(` ${LOGS_RPC_TOKEN}`).join(logs === undefined ? '' : ` ${logs}`)
+    .split(API_TOKEN).join(originOf(o.api, 'API origin'))
+    .split(RPC_TOKEN).join(originOf(o.rpc, 'RPC origin'));
   if (/__LIQSENTRY_[A-Z_]*__/.test(out)) throw new Error('_headers: unfilled token');
   return out;
 }

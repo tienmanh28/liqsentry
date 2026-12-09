@@ -11,13 +11,14 @@ import { headersFor, parseCsp, parseHeaders, readTemplate, renderHeaders } from 
 /** P7-5: the hosted (Cloudflare Pages) build. The API origin is a BUILD variable and goes into connect-src; a wrong or missing one stops the build. */
 const API = 'https://liqsentry-api.onrender.example';
 const RPC = 'https://rpc.sepolia.example';
+const TENDERLY = 'https://sepolia.gateway.tenderly.co'; // P7-6c-1: the default LP-scan (eth_getLogs) RPC of a hosted build
 const HASH = `0x${'ab'.repeat(32)}`;
 const good = { VITE_LIQSENTRY_API_URL: API, LIQSENTRY_WEB_RPC_URL: RPC, LIQSENTRY_DEPLOYMENT_BLOCK_HASH: HASH };
 const connectSrc = (headersText: string): string[] => parseCsp(headersFor(parseHeaders(headersText), '/')['Content-Security-Policy'] ?? '').get('connect-src') ?? [];
 
 test('hostedOrigins: exactly the two https origins, from the environment; a trailing slash is dropped', () => {
-  assert.deepEqual(hostedOrigins(good), { api: API, rpc: RPC });
-  assert.deepEqual(hostedOrigins({ ...good, VITE_LIQSENTRY_API_URL: `${API}/`, LIQSENTRY_WEB_RPC_URL: `${RPC}:8443/` }), { api: API, rpc: `${RPC}:8443` });
+  assert.deepEqual(hostedOrigins(good), { api: API, rpc: RPC, logs: TENDERLY });
+  assert.deepEqual(hostedOrigins({ ...good, VITE_LIQSENTRY_API_URL: `${API}/`, LIQSENTRY_WEB_RPC_URL: `${RPC}:8443/` }), { api: API, rpc: `${RPC}:8443`, logs: TENDERLY });
 });
 
 test('hostedOrigins: a missing or empty API origin stops the build; there is no default (the local default would ship a CSP that blocks the real API)', () => {
@@ -113,16 +114,17 @@ function build(env: Record<string, string>): { status: number | null; out: strin
   return { status: r.status, out: `${r.stdout}${r.stderr}`, dir };
 }
 
-test('vite build, VITE_LIQSENTRY_NETWORK=sepolia: dist/_headers has connect-src \'self\' <api> <rpc> only; dist/deployment.sepolia.json is the Sepolia runtime; no local deployment file ships', () => {
+test('vite build, VITE_LIQSENTRY_NETWORK=sepolia: dist/_headers has connect-src \'self\' <api> <rpc> <logs rpc> only; dist/deployment.sepolia.json is the Sepolia runtime; no local deployment file ships', () => {
   const b = build({ VITE_LIQSENTRY_NETWORK: 'sepolia', ...good });
   try {
     assert.equal(b.status, 0, b.out);
     const headers = readFileSync(join(b.dir, '_headers'), 'utf8');
-    assert.deepEqual(connectSrc(headers), ["'self'", API, RPC]);
+    assert.deepEqual(connectSrc(headers), ["'self'", API, RPC, TENDERLY]);
     assert.doesNotMatch(headers, /__LIQSENTRY_|127\.0\.0\.1|localhost/);
     const rt = JSON.parse(readFileSync(join(b.dir, 'deployment.sepolia.json'), 'utf8')) as Record<string, unknown>;
     assert.equal(parseRuntimeConfig(rt, 11155111).deploymentBlock, 12262775n);
     assert.equal(rt['rpcUrl'], RPC);
+    assert.equal(rt['logsRpcUrl'], TENDERLY);
     assert.ok(!existsSync(join(b.dir, 'deployment.local.json')), 'the local (Anvil) runtime file must not ship in a hosted build');
     const html = readFileSync(join(b.dir, 'index.html'), 'utf8');
     assert.equal(html.match(/<title>/g)?.length, 1);
@@ -142,6 +144,7 @@ test('vite build, VITE_LIQSENTRY_NETWORK=sepolia: missing / empty / wrong API or
     ['API origin with a path', { ...good, VITE_LIQSENTRY_API_URL: `${API}/v1` }, /VITE_LIQSENTRY_API_URL/],
     ['RPC missing', { VITE_LIQSENTRY_API_URL: API, LIQSENTRY_DEPLOYMENT_BLOCK_HASH: HASH }, /LIQSENTRY_WEB_RPC_URL is required/],
     ['RPC with a key in the path', { ...good, LIQSENTRY_WEB_RPC_URL: `${RPC}/v2/abcdef` }, /LIQSENTRY_WEB_RPC_URL/],
+    ['logs RPC with a key in the path', { ...good, LIQSENTRY_WEB_LOGS_RPC_URL: 'https://sepolia.gateway.tenderly.co/0123456789abcdef' }, /LIQSENTRY_WEB_LOGS_RPC_URL/],
     ['hash missing', { VITE_LIQSENTRY_API_URL: API, LIQSENTRY_WEB_RPC_URL: RPC }, /LIQSENTRY_DEPLOYMENT_BLOCK_HASH/],
     ['hash malformed', { ...good, LIQSENTRY_DEPLOYMENT_BLOCK_HASH: '0x12' }, /LIQSENTRY_DEPLOYMENT_BLOCK_HASH/],
   ];

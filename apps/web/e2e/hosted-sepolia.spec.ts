@@ -18,6 +18,7 @@ import { StaticHeadersServer } from './static-headers.ts';
 const WEB = join(import.meta.dirname, '..');
 const API = 'https://liqsentry-api.onrender.example';
 const RPC = 'https://rpc.sepolia.example';
+const LOGS = 'https://sepolia.gateway.tenderly.co'; // P7-6c-1: the default LP-scan RPC (the build sets no LIQSENTRY_WEB_LOGS_RPC_URL); every request to it is mocked
 const HASH = `0x${'ab'.repeat(32)}`;
 const HOST_PORT = 5320;
 const OUT = mkdtempSync(join(tmpdir(), 'liqsentry-hosted-e2e-'));
@@ -54,6 +55,10 @@ async function mockRoutes(page: Page, o: { wrongChain?: boolean } = {}): Promise
     seen.rpcCalls.push(1);
     return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32601, message: 'not available in this test' } }) });
   });
+  await page.route(`${LOGS}/**`, async (route: Route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32601, message: 'not available in this test' } }) });
+  });
   await page.route(`${API}/**`, async (route: Route) => {
     const u = new URL(route.request().url());
     seen.apiUrls.push(`${u.pathname}${u.search}`);
@@ -80,13 +85,14 @@ async function watchCsp(page: Page): Promise<Violation[]> {
   return v;
 }
 
-test('the build wrote a CSP with connect-src exactly \'self\' <api> <rpc>, no local file, the Sepolia runtime', () => {
+test('the build wrote a CSP with connect-src exactly \'self\' <api> <rpc> <logs rpc>, no local file, the Sepolia runtime', () => {
   const csp = parseCsp(headersFor(host.rules, '/')['Content-Security-Policy'] ?? '');
-  expect(csp.get('connect-src')).toEqual(["'self'", API, RPC]);
+  expect(csp.get('connect-src')).toEqual(["'self'", API, RPC, LOGS]);
   expect(csp.get('script-src')).toEqual(["'self'"]);
-  const rt = JSON.parse(readFileSync(join(OUT, 'deployment.sepolia.json'), 'utf8')) as { chainId: number; rpcUrl: string };
+  const rt = JSON.parse(readFileSync(join(OUT, 'deployment.sepolia.json'), 'utf8')) as { chainId: number; rpcUrl: string; logsRpcUrl: string };
   expect(rt.chainId).toBe(11155111);
   expect(rt.rpcUrl).toBe(RPC);
+  expect(rt.logsRpcUrl).toBe(LOGS);
   expect(() => readFileSync(join(OUT, 'deployment.local.json'))).toThrow();
 });
 
@@ -112,18 +118,19 @@ test('/activity on the hosted build: reads deployment.sepolia.json (never the lo
   expect(errors).toEqual([]);
 });
 
-test('the strict CSP blocks a third origin and still lets the API and the RPC origin through', async ({ page }) => {
+test('the strict CSP blocks another origin and still lets the API, the RPC and the logs RPC origin through', async ({ page }) => {
   const violations = await watchCsp(page);
   await mockRoutes(page);
   await page.route('https://evil.example/**', (r) => r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: 'x' }));
   await page.goto(`${host.origin}/lab`);
-  const outcome = await page.evaluate(async ({ api, rpc }) => {
+  const outcome = await page.evaluate(async ({ api, rpc, logs }) => {
     const tryFetch = (u: string) => fetch(u, { mode: 'cors' }).then(() => 'ok', () => 'blocked');
-    return { evil: await tryFetch('https://evil.example/x'), api: await tryFetch(`${api}/v1/sync`), rpc: await tryFetch(`${rpc}/`) };
-  }, { api: API, rpc: RPC });
+    return { evil: await tryFetch('https://evil.example/x'), api: await tryFetch(`${api}/v1/sync`), rpc: await tryFetch(`${rpc}/`), logs: await tryFetch(`${logs}/`) };
+  }, { api: API, rpc: RPC, logs: LOGS });
   expect(outcome.evil).toBe('blocked');
   expect(outcome.api).toBe('ok');
   expect(outcome.rpc).toBe('ok');
+  expect(outcome.logs).toBe('ok');
   expect(violations.filter((v) => v.directive === 'connect-src').map((v) => v.blocked)).toEqual(['https://evil.example/x']);
 });
 

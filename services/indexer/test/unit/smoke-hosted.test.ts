@@ -4,14 +4,17 @@ import { once } from 'node:events';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
-import { exitCode, parseArgs, parseOrigin, runSmoke, SmokeUsageError, type Check, type SmokeOptions } from '../../scripts/smoke-hosted.ts';
+import { exitCode, parseArgs, parseOrigin, runSmoke, SEPOLIA_LOGS_RPC_ORIGIN, SmokeUsageError, type Check, type SmokeOptions } from '../../scripts/smoke-hosted.ts';
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SERVICE_ROOT } from '../helpers/db-fixture.ts';
 
 const CHAIN = '11155111';
 const DEP = 'd-0a1b2c3d';
 const RPC = 'https://rpc.sepolia.example';
+/** the logs RPC origin a hosted build puts in connect-src by default (P7-6c-1): written out here, not taken from the script under test */
+const LOGS = 'https://sepolia.gateway.tenderly.co';
 const POOL = `0x${'ab'.repeat(32)}`;
 
 type ApiMode = {
@@ -75,7 +78,7 @@ function apiHandler(req: IncomingMessage, res: ServerResponse): void {
 
 function webHandler(req: IncomingMessage, res: ServerResponse): void {
   const p = new URL(req.url ?? '/', 'http://x').pathname;
-  const csp = `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ${webMode.connect ?? `'self' ${webMode.api} ${RPC}`}; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  const csp = `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ${webMode.connect ?? `'self' ${webMode.api} ${RPC} ${LOGS}`}; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
   res.setHeader('Content-Security-Policy', csp);
   if (!webMode.noNosniff) res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -185,21 +188,47 @@ test('no pool listed yet: a WARN, not a failure, and the pool routes are skipped
   assert.deepEqual(failed(cs), []);
 });
 
-test('web: a CSP whose connect-src names another API, adds a third origin, or a page built for another API fails', async () => {
+test('web: a CSP whose connect-src names another API, adds a fifth origin, or a page built for another API fails', async () => {
   reset();
-  webMode.connect = `'self' https://other-api.example ${RPC}`;
+  webMode.connect = `'self' https://other-api.example ${RPC} ${LOGS}`;
   assert.equal(named(await runSmoke(opts()), 'WEB CSP connect-src')?.status, 'FAIL');
   reset();
-  webMode.connect = `'self' ${apiOrigin} ${RPC} https://extra.example`;
+  webMode.connect = `'self' ${apiOrigin} ${RPC} ${LOGS} https://extra.example`;
   assert.equal(named(await runSmoke(opts()), 'WEB CSP connect-src')?.status, 'FAIL');
   reset();
-  webMode.connect = `'self' ${apiOrigin} ${RPC} *`;
+  webMode.connect = `'self' ${apiOrigin} ${RPC} ${LOGS} *`;
   const star = await runSmoke(opts());
   assert.equal(named(star, 'WEB CSP connect-src')?.status, 'FAIL');
   assert.equal(named(star, 'WEB CSP has no wildcard or unsafe source')?.status, 'FAIL');
   reset();
   webMode.bundleApi = 'https://other-api.example';
   assert.equal(named(await runSmoke(opts()), 'WEB the built script holds this API origin')?.status, 'FAIL');
+});
+
+test('web: connect-src must be exactly the four origins (P7-6c-1b): without the logs RPC, with another one instead, or reordered, it fails', async () => {
+  reset();
+  assert.equal(named(await runSmoke(opts()), 'WEB CSP connect-src')?.status, 'PASS');
+  for (const connect of [
+    `'self' ${apiOrigin} ${RPC}`, // the old three: a build without the logs origin
+    `'self' ${apiOrigin} ${RPC} https://other-logs.example`, // another logs origin
+    `'self' ${apiOrigin} ${LOGS}`, // the logs origin instead of the main RPC
+    `'self' ${apiOrigin} ${LOGS} ${RPC}`, // the same four in another order
+    `'self' ${apiOrigin} ${RPC} ${LOGS} ${LOGS}`, // a duplicate
+  ]) {
+    reset();
+    webMode.connect = connect;
+    const c = named(await runSmoke(opts()), 'WEB CSP connect-src');
+    assert.equal(c?.status, 'FAIL', connect);
+    assert.match(c?.detail ?? '', /got /, connect);
+  }
+});
+
+test('the logs RPC origin the smoke expects is the web build default (apps/web/scripts/hosted-build.ts), read as text', () => {
+  assert.equal(SEPOLIA_LOGS_RPC_ORIGIN, LOGS);
+  const src = readFileSync(join(SERVICE_ROOT, '..', '..', 'apps/web/scripts/hosted-build.ts'), 'utf8');
+  const m = /export const DEFAULT_SEPOLIA_LOGS_RPC_URL = '([^']+)';/.exec(src);
+  assert.ok(m !== null, 'the web build no longer declares DEFAULT_SEPOLIA_LOGS_RPC_URL as one string literal');
+  assert.equal(new URL(m[1] ?? '').origin, SEPOLIA_LOGS_RPC_ORIGIN);
 });
 
 test('web: the local deployment file served from the hosted site, or a missing nosniff, fails', async () => {

@@ -28,6 +28,8 @@ export type RuntimeConfig = {
   readonly version: 1;
   readonly chainId: number;
   readonly rpcUrl: string;
+  /** RPC of the LP inventory scan only (eth_getLogs over history, P7-6c-1); the main rpcUrl when the file has none (local runtime files). */
+  readonly logsRpcUrl: string;
   readonly deployment: Deployment;
   readonly quoter: Address;
   /** First block of this deployment (event index start) and its hash (deployment identity). */
@@ -49,21 +51,21 @@ function addr(v: unknown, what: string): Address {
   return getAddress(v);
 }
 
-function checkRpcUrl(chainId: number, rpcUrl: string): void {
+function checkRpcUrl(chainId: number, rpcUrl: string, field = 'rpcUrl'): void {
   let u: URL;
   try {
     u = new URL(rpcUrl);
   } catch {
-    bad('rpcUrl is not a URL');
+    bad(`${field} is not a URL`);
   }
   if (chainId === LOCAL_CHAIN_ID) {
-    if (u.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(u.hostname)) bad('rpcUrl must be a loopback http URL');
+    if (u.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(u.hostname)) bad(`${field} must be a loopback http URL`);
     return;
   }
   const host = u.hostname;
   const literalOrLocal = /^[0-9.]+$/.test(host) || host.includes(':') || host === 'localhost' || !host.includes('.');
   if (u.protocol !== 'https:' || u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '' || u.pathname !== '/' || literalOrLocal) {
-    bad('rpcUrl must be a public https origin (a host name; no path, query, credentials, IP or localhost)');
+    bad(`${field} must be a public https origin (a host name; no path, query, credentials, IP or localhost)`);
   }
 }
 
@@ -78,6 +80,10 @@ export function parseRuntimeConfig(raw: unknown, expectedChainId?: number): Runt
   const rpcUrl = r['rpcUrl'];
   if (typeof rpcUrl !== 'string') bad('rpcUrl missing');
   checkRpcUrl(chainId, rpcUrl);
+  const logsRaw = r['logsRpcUrl'];
+  if (logsRaw !== undefined && typeof logsRaw !== 'string') bad('logsRpcUrl must be a string');
+  const logsRpcUrl = logsRaw ?? rpcUrl;
+  checkRpcUrl(chainId, logsRpcUrl, 'logsRpcUrl');
   const d = r['deployment'] as Record<string, unknown> | undefined;
   if (d === undefined) bad('deployment missing');
   const deployment = defineDeployment({
@@ -117,6 +123,7 @@ export function parseRuntimeConfig(raw: unknown, expectedChainId?: number): Runt
     version: 1,
     chainId,
     rpcUrl,
+    logsRpcUrl,
     deployment,
     quoter: addr(r['quoter'], 'quoter'),
     deploymentBlock: BigInt(block),

@@ -22,6 +22,7 @@ export function PositionsView({ s }: { s: Shared }) {
   const { cfg } = s;
   const { mode, lang, t } = usePrefs();
   const client = asIndexClient(s.client);
+  const logsClient = asIndexClient(s.logsClient);
   const index = useMemo(() => createIndex(cfg), [cfg]);
   const [view, setView] = useState<PortfolioView | undefined>();
   const [loadErr, setLoadErr] = useState<string | undefined>();
@@ -35,7 +36,7 @@ export function PositionsView({ s }: { s: Shared }) {
     if (s.account === undefined) return setView(undefined);
     try {
       setLoadErr(undefined);
-      const v = await loadPortfolio(client, cfg, index, s.account);
+      const v = await loadPortfolio(client, logsClient, cfg, index, s.account);
       setView(v);
       // One source key per position, so the Risk page can say which position a signal belongs to.
       const now = new Set<string>();
@@ -49,7 +50,7 @@ export function PositionsView({ s }: { s: Shared }) {
     } catch (e) {
       setLoadErr(sdkErrorText(e, t('lp.loadFailed')));
     }
-  }, [client, cfg, index, s.account]);
+  }, [client, logsClient, cfg, index, s.account]);
   useEffect(() => {
     setView(undefined);
     void load();

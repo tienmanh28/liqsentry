@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { API_TOKEN, RPC_TOKEN, buildOrigins, headersFor, originOf, parseCsp, parseHeaders, readTemplate, renderHeaders, withoutSource } from '../scripts/security-headers.ts';
+import { API_TOKEN, LOGS_RPC_TOKEN, RPC_TOKEN, buildOrigins, headersFor, originOf, parseCsp, parseHeaders, readTemplate, renderHeaders, withoutSource } from '../scripts/security-headers.ts';
 import { DEFAULT_API_URL } from '../src/lib/indexer/client.ts';
 
 /** P7-1 gate 1 (FB4-N2): the shipped public/_headers carries a strict CSP and the basic security headers. */
@@ -26,7 +26,7 @@ test('CSP: the required directives with exactly the required sources', () => {
   assert.deepEqual(src('form-action'), ["'none'"]);
   assert.deepEqual(src('frame-ancestors'), ["'none'"]);
   assert.deepEqual(src('img-src'), ["'self'", 'data:']);
-  assert.deepEqual(src('connect-src'), ["'self'", API_TOKEN, RPC_TOKEN]);
+  assert.deepEqual(src('connect-src'), ["'self'", API_TOKEN, RPC_TOKEN, LOGS_RPC_TOKEN]);
 });
 
 test('CSP: nothing that re-opens script or style injection, and no address written into the file', () => {
