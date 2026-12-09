@@ -22,7 +22,7 @@ export function amountText(raw: string, token: Pick<TokenInfo, 'symbol' | 'decim
   const abs = neg ? -v : v;
   const lost = token.decimals > MAX_FRACTION && abs % 10n ** BigInt(token.decimals - MAX_FRACTION) !== 0n;
   const shown = fmt(abs, token.decimals, MAX_FRACTION);
-  if (abs !== 0n && shown === '0') return { text: `${neg ? '>-' : '<'}0.${'0'.repeat(MAX_FRACTION - 1)}1 ${token.symbol}`, exact: false };
+  if (abs !== 0n && shown.startsWith('<')) return { text: `${neg ? '>-' : '<'}0.${'0'.repeat(MAX_FRACTION - 1)}1 ${token.symbol}`, exact: false };
   return { text: `${neg ? '-' : ''}${shown} ${token.symbol}`, exact: !lost };
 }
 

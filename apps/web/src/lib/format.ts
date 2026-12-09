@@ -1,11 +1,20 @@
 import { formatUnits } from 'viem';
 
-/** Exact base-unit -> decimal display (string math via viem), trimmed to `max` fraction digits (rounded DOWN). */
+/**
+ * Exact base-unit -> decimal display (string math via viem), trimmed to `max` fraction digits (rounded DOWN).
+ * A NON-zero value that the cut would show as 0 reads "< 0.000001" (the step of `max` digits; "> -0.000001" if negative), never "0":
+ * a tiny fee or balance must not look empty (P7-6c-3). Exactly zero is "0".
+ */
 export function fmt(value: bigint, decimals: number, max = 6): string {
   const s = formatUnits(value, decimals);
   const [i, f = ''] = s.split('.');
   const frac = f.slice(0, max).replace(/0+$/, '');
-  return frac === '' ? (i ?? '0') : `${i}.${frac}`;
+  const shown = frac === '' ? (i ?? '0') : `${i}.${frac}`;
+  if (value !== 0n && (shown === '0' || shown === '-0')) {
+    const step = max <= 0 ? '1' : `0.${'0'.repeat(max - 1)}1`;
+    return value < 0n ? `> -${step}` : `< ${step}`;
+  }
+  return shown;
 }
 
 /** Like fmt, but rounds UP: use for maxima so a displayed "at most" is never below the real limit. */
