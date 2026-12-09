@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --test 'test/*.test.ts'",
     "devstack": "node scripts/devstack.ts",
+    "og-image": "node scripts/og-image.ts",
     "e2e": "npm run build && playwright test"
   },
   "dependencies": {

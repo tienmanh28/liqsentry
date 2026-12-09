@@ -133,6 +133,7 @@ test('vite build, VITE_LIQSENTRY_NETWORK=sepolia: dist/_headers has connect-src 
     assert.equal(rt['rpcUrl'], RPC);
     assert.equal(rt['logsRpcUrl'], TENDERLY);
     assert.ok(!existsSync(join(b.dir, 'deployment.local.json')), 'the local (Anvil) runtime file must not ship in a hosted build');
+    assert.ok(existsSync(join(b.dir, 'og.png')) && readFileSync(join(b.dir, 'og.png')).equals(readFileSync(join(WEB, 'public', 'og.png'))), 'P7-6c-2: the preview image ships as is at /og.png');
     const html = readFileSync(join(b.dir, 'index.html'), 'utf8');
     assert.equal(html.match(/<title>/g)?.length, 1);
     assert.match(html, /<title>LiqSentry — bản demo Sepolia \(token giả\)<\/title>/, 'the static title of a hosted build is the Sepolia one');
