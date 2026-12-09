@@ -227,9 +227,16 @@ and in the Anvil verification scripts (`script/local/*_verify.py`).
 
 ## License
 
-No license has been chosen for LiqSentry-authored code (decision pending). Dependencies keep their
-own licenses (including BUSL-1.1 for parts of v4-core and GPL for UniversalRouter); see the
-license inventory in the Master Spec before any reuse.
+Code written by the LiqSentry project is under the MIT License: see [`LICENSE`](LICENSE).
+Dependencies keep their own licenses, and not all of them are MIT: parts of Uniswap v4 Core and
+v3 Core are BUSL-1.1; UniversalRouter, v2 Core, v3 Periphery and other parts of v3 Core are GPL;
+solmate is AGPL-3.0-only. [`NOTICE`](NOTICE) lists each dependency, its pinned version, the license read from
+its own license file and where that file is. Check those licenses yourself before any reuse.
+
+## Reporting a vulnerability
+
+See [`SECURITY.md`](SECURITY.md): scope (Sepolia testnet and test tokens only), review status, and
+how to report privately through GitHub.
 
 ## Documentation
 
