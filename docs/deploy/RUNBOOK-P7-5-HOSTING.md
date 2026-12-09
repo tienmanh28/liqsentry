@@ -215,7 +215,8 @@ node scripts/smoke-hosted.ts --api https://liqsentry-api.onrender.com --web http
 
 Thêm phần WEB: `/` trả 200 HTML; CSP có `connect-src` **chính xác** `'self' <API> <RPC trong deployment.sepolia.json> https://sepolia.gateway.tenderly.co` (RPC quét logs, mục 7A) và các chỉ thị còn lại chặt; `nosniff`, `DENY`, `no-referrer`, `Permissions-Policy`; `deployment.sepolia.json` đúng chain 11155111 với RPC là origin https không khóa;
 file local `deployment.local.json` **không** bị phát hành như file deployment; liên kết sâu `/activity` trả HTML (SPA fallback); và script đã build chứa chính origin API này (nếu không: web được build cho API khác, build lại với `VITE_LIQSENTRY_API_URL` đúng).
-Dòng `WEB link preview` (P7-6c-2): trong `<head>` của `/` có `og:title`, `og:description` không rỗng, `og:image` là URL https tuyệt đối và `twitter:card` = `summary_large_image` (mục 7B). Smoke không tải `og:image` và không kiểm cách nền tảng hiển thị.
+Dòng `WEB link preview` (P7-6c-2): trong `<head>` của `/` có `og:title`, `og:description` không rỗng, `og:image` là URL https tuyệt đối và `twitter:card` = `summary_large_image` (mục 7B).
+Dòng `WEB og:image served` (P7-6c-2b): smoke GET chính URL trong `og:image` (không ghi cứng `/og.png`) và cần 200, `Content-Type` bắt đầu bằng `image/png`, `Content-Length` > 0 và < 300 kB (300 × 1024 byte; không có `Content-Length` thì dùng số byte nhận được). Ảnh thiếu thì Pages trả 200 HTML (SPA fallback): dòng này FAIL. `og:image` thiếu hoặc không phải URL https tuyệt đối: FAIL, không tải. Smoke không kiểm cách nền tảng hiển thị thẻ.
 **[ĐỌC KẾT QUẢ]** dán toàn bộ đầu ra (không có bí mật) để AI cùng đọc. PASS_CANDIDATE chỉ nên được xét khi không có FAIL và các mục "chưa chứng minh" ở mục 11 đã được xử lý hoặc ghi nhận.
 
 ## 9. Khởi động nguội, độ trễ đồng bộ, và `LIQSENTRY_TRUSTED_PROXY_HOPS`

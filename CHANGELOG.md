@@ -10,6 +10,7 @@
 - Web: build hosted ghi bộ thẻ xem trước (`description`, `og:*`, `twitter:*`) vào `index.html` tĩnh, tiếng Việt, nói rõ Sepolia testnet + token giả + chưa được audit; `og:url`/`og:image` tuyệt đối trên `LIQSENTRY_WEB_SITE_URL` (mặc định `https://liqsentry.pages.dev`); build dừng nếu thẻ có lời khẳng định bị cấm; build local không có thẻ (p7-70).
 - Web: `public/og.png` (1200x630, 48 kB), sinh bằng `npm run og-image` (Chromium của Playwright, trang tự chứa); chưa phải ảnh chụp màn hình thật, chặng SHOWCASE sẽ thay (p7-71).
 - Indexer: `smoke-hosted.ts` có dòng `WEB link preview` (og:title, og:description, og:image https tuyệt đối, twitter:card) (p7-72).
+- Indexer: `smoke-hosted.ts` có dòng `WEB og:image served`: GET đúng URL của `og:image`, cần 200, `image/png`, 0 < kích thước < 300 kB (p7-73).
 #### Fixed
 - Web: `<html lang="vi">` ở `index.html` tĩnh (trước là `en` dù nội dung mặc định tiếng Việt); đổi ngôn ngữ vẫn cập nhật `lang` lúc chạy (p7-69).
 
