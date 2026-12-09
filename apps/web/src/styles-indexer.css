@@ -1,18 +1,18 @@
-/* /activity and /lab: only theme tokens from styles.css (colours, spacing, type size). No raw colour codes or px here. */
-.banner-ok { background: var(--color-success-bg); border: var(--border-w) solid var(--color-success-border); }
-.banner-info { background: var(--color-info-bg); border: var(--border-w) solid var(--color-info-border); }
+/* /activity and /lab: only tokens from styles/tokens.css (colours, spacing, type). No raw colour codes, px or font values here. */
+.banner-ok { background: var(--color-success-bg); border: var(--border-width) solid var(--color-success-border); }
+.banner-info { background: var(--color-info-bg); border: var(--border-width) solid var(--color-info-border); }
 
-.sync-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); }
-.sync-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--text-sm); color: var(--color-text-muted); }
-.sync-flag { margin: var(--space-2) 0 0; font-weight: 600; }
-.sync-expert { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: var(--space-3) 0 0; font-size: var(--text-sm); }
+.sync-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--indexer-space-2); margin: 0 0 var(--indexer-space-2); }
+.sync-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--indexer-space-1) var(--indexer-space-4); font-size: var(--font-size-small); color: var(--color-text-muted); }
+.sync-flag { margin: var(--indexer-space-2) 0 0; font-weight: var(--font-weight-semibold); }
+.sync-expert { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: var(--indexer-space-1) var(--indexer-space-3); margin: var(--indexer-space-3) 0 0; font-size: var(--font-size-small); }
 .sync-expert dt { color: var(--color-text-muted); }
 .sync-expert dd { margin: 0; overflow-wrap: anywhere; }
 .sync-method { display: contents; }
 
-ul.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-.scenario h3 { font-size: 1rem; margin: 0; overflow-wrap: anywhere; }
-.scenario h4 { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-sm); color: var(--color-text-muted); }
+ul.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--indexer-space-2); }
+.scenario h3 { font-size: var(--font-size-subheading); margin: 0; overflow-wrap: anywhere; }
+.scenario h4 { margin: var(--indexer-space-3) 0 var(--indexer-space-1); font-size: var(--font-size-small); color: var(--color-text-muted); }
 .scenario .kv dt { color: var(--color-text-muted); }
 .scenario .kv dd { margin: 0; }
 .kv-pair { display: contents; }
