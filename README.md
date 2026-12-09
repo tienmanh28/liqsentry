@@ -6,6 +6,10 @@ help traders and liquidity providers (LPs) see and limit the risks that are easy
 operator that can move an LP position's value, a swap or withdrawal that pays the wrong recipient,
 approvals that never expire, a position that silently went out of range.
 
+[![Foundry Lab and v4 integration](https://github.com/tienmanh28/liqsentry/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tienmanh28/liqsentry/actions/workflows/ci.yml)
+[![Indexer (P6)](https://github.com/tienmanh28/liqsentry/actions/workflows/indexer.yml/badge.svg?branch=main)](https://github.com/tienmanh28/liqsentry/actions/workflows/indexer.yml)
+[![Indexer Anvil + Security Lab (P6)](https://github.com/tienmanh28/liqsentry/actions/workflows/indexer-anvil.yml/badge.svg?branch=main)](https://github.com/tienmanh28/liqsentry/actions/workflows/indexer-anvil.yml)
+
 **Current state: an integration and verification lab, not a product.** The repository proves how
 the official v4 stack behaves (on a local EVM and on a local Anvil node) with tests, invariants and
 mined transaction receipts. On top of it sit a TypeScript/viem SDK (transaction builders, position
@@ -190,9 +194,8 @@ reset transactions stay "Chờ xử lý" (pending) on a nonce mismatch. Check wi
 `.github/workflows/ci.yml` runs `bootstrap.sh` then `verify.sh` on `ubuntu-24.04` with
 SHA-pinned actions and read-only permissions. `verify.sh` includes WP-1..WP-3 (staged build, SDK
 unit and Anvil suites, web app typecheck, unit tests and Playwright browser E2E), so every `ci.yml`
-run covers them. Hosted runs: Phase 2 on `main` and Phase 3 on PR #2 passed; for example run
-48267160751 on `main` (commit `7b7976a`, 2026-12-09) passed with SDK 132 unit + 4 Anvil tests, web
-281 unit tests and 141 Playwright tests. Local runs are recorded in the Master Spec.
+run covers them. Hosted runs: Phase 2 on `main` and Phase 3 on PR #2 passed; the result and test
+counts of each run are in the repository's Actions tab. Local runs are recorded in the Master Spec.
 
 ## Known security limitations (not fixed by this repo)
 
