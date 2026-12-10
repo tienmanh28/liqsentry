@@ -2,8 +2,8 @@
 export const LAB_STRINGS = {
   'lab.title': { vi: 'Lab bằng chứng TradeGuard (11 kịch bản)', en: 'TradeGuard evidence lab (11 scenarios)' },
   'lab.intro': {
-    vi: 'Ghi sẵn từ MỘT lần chạy trên Anvil, không phải Sepolia; không gọi API. Tên kịch bản giữ tiếng Anh.',
-    en: 'Pre-recorded from ONE run on Anvil, not Sepolia; no API is called. Scenario names stay in English.',
+    vi: 'Bằng chứng từ MỘT lần chạy Anvil local, KHÔNG phải Sepolia, kể cả khi bạn xem bản Sepolia. Không gọi API, không chạy lại kịch bản.',
+    en: 'Evidence from ONE run on local Anvil, NOT Sepolia, even when you are viewing the Sepolia site. No API is called; the scenarios are not rerun.',
   },
   'lab.loading': { vi: 'Đang tải bằng chứng…', en: 'Loading the evidence…' },
   'lab.error': { vi: 'Không đọc được bằng chứng Lab ({error}). Không hiển thị kết quả nào.', en: 'The Lab evidence could not be read ({error}). No result is shown.' },
