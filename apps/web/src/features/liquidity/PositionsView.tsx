@@ -117,6 +117,11 @@ export function PositionsView({ s }: { s: Shared }) {
                 {t('lp.coverage', { from: view.coverage.from, to: view.coverage.to ?? '—', block: view.blockNumber })}{' '}
                 {view.coverage.complete ? t('lp.coverage.complete') : t('lp.coverage.incomplete')}
               </p>
+              {view.skipped.length > 0 && (
+                <p className="fine" data-testid="lp-skipped" data-count={view.skipped.length} title={view.skipped.map((x) => `#${x.tokenId}: ${x.reason}`).join('\n')}>
+                  {t('lp.skipped', { n: view.skipped.length })}
+                </p>
+              )}
               {view.cards.length === 0 && (
                 <div className="empty" data-testid="no-positions">
                   <p>
