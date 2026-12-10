@@ -10,7 +10,8 @@ import { translateParseError } from '../../i18n/strings.ts';
 import { Badge, Card, Row, TxStatus, fmt, fmtCeil, short } from '../../components/ui.tsx';
 import { Term } from '../../components/Term.tsx';
 import { SlippageField } from '../../components/SlippageField.tsx';
-import { SLIPPAGE_DEFAULT, parseSwapSlippage } from '../../lib/slippage.ts';
+import { parseSwapSlippage } from '../../lib/slippage.ts';
+import { flipped, type SwapFormStore, type SwapMode } from './swapForm.ts';
 import { useSwapQuote } from './useSwapQuote.ts';
 import { RawDetails } from './RawDetails.tsx';
 import { PoolInfo } from './PoolInfo.tsx';
@@ -25,17 +26,19 @@ import { PlanRiskBanner, useRiskConfirm } from '../../components/PlanRiskBanner.
  * and the amount of detail. The quote, the limits and the transaction plan come from the same
  * code path in both modes, and every warning/error below is rendered in both modes.
  */
-export function SwapView({ s }: { s: Shared }) {
+export function SwapView({ s, store }: { s: Shared; store: SwapFormStore }) {
   const { cfg, client } = s;
   const { mode: view, lang, t } = usePrefs();
   const easy = view === 'easy';
-  const [poolIdx, setPoolIdx] = useState(0);
+  // P7-6c-15 G3: the form state is kept in App so a tab change does not lose it (see swapForm.ts)
+  const { form, update } = store;
+  const { poolIdx, inIsCurrency0, mode, amountText, slipText } = form;
+  const setPoolIdx = (poolIdx: number) => update((f) => ({ ...f, poolIdx }));
+  const setMode = (mode: SwapMode) => update((f) => ({ ...f, mode }));
+  const setAmountText = (amountText: string) => update((f) => ({ ...f, amountText }));
+  const setSlipText = (slipText: string) => update((f) => ({ ...f, slipText }));
   // parseRuntimeConfig guarantees at least one pool.
   const pool = (cfg.pools[poolIdx] ?? cfg.pools[0]) as PoolConfig;
-  const [inIsCurrency0, setInIsCurrency0] = useState(true);
-  const [mode, setMode] = useState<'EXACT_INPUT' | 'EXACT_OUTPUT'>('EXACT_INPUT');
-  const [amountText, setAmountText] = useState('');
-  const [slipText, setSlipText] = useState(SLIPPAGE_DEFAULT);
   const [error, setError] = useState<string | undefined>();
 
   const tokenIn: Address = inIsCurrency0 ? pool.key.currency0 : pool.key.currency1;
@@ -134,7 +137,7 @@ export function SwapView({ s }: { s: Shared }) {
                 {t('swap.balance', { value: balances === undefined ? '—' : fmt(balances.in, tin.decimals) })}
               </span>
             </div>
-            <button className="btn-ghost flip" onClick={() => setInIsCurrency0((v) => !v)} aria-label={t('swap.flip')} data-testid="flip">
+            <button className="btn-ghost flip" onClick={() => update(flipped)} aria-label={t('swap.flip')} data-testid="flip">
               ⇅
             </button>
             <div className="token-box">
