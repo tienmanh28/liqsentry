@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### P7-D2-A — bớt chữ trên màn hình web (self-review; chưa Owner PASS)
+#### Changed
+- Web (p7-129): xóa 5 key i18n không dùng (`lp.slip.send`, `idx.col.kind`, `prefs.modeHint.easy`, `prefs.modeHint.expert`, `swap.opLabel`) và `risk.easyIntro` (lặp ý `risk.intro`) cùng chỗ gọi; trang Thanh khoản khi chưa nối ví chỉ hiện `lp.noWallet`; nhãn cột Gas ở Lịch sử (Chuyên sâu) có chú giải `gas`. Việc bỏ dòng slippage khỏi tóm tắt Swap ở chế độ Dễ hiểu đã được hoàn lại ở G3 (p7-131) vì `apps/web/e2e/ux-swap-slippage.spec.ts:65` yêu cầu báo giá hiện % slippage ở cả hai chế độ; test không sửa.
+- Web (p7-130): rút gọn 29 chuỗi dài (VI và EN), giữ nguyên placeholder, mọi cụm test khóa và mọi cảnh báo/miễn trừ (giới hạn hook TRƯỚC swap, sandwich cùng chiều, mô phỏng không bảo đảm, không hoàn tác được, không phải khoản lỗ, không phải bằng chứng tấn công, không có điểm tổng hợp). STRINGS: 5934 → 5139 từ VI, 4882 → 4290 từ EN, câu VI >15 từ 104 → 74. Không đổi CSS, bố cục, calldata hay logic chế độ.
+
 ### P7-6c-16 — fixture web khớp hợp đồng API sau LIM-16 (self-review; chưa Owner PASS)
 #### Fixed
 - Test (p7-127): fixture `metaFixture` (`meta.worker`) và `syncFixture` trong `apps/web/test/fixtures/api.ts` có thêm `lagUnknownReason: null`, như API thật luôn gửi (chuỗi lý do khi lag không xác định, `null` khi biết lag). Sửa lỗi CI của `services/indexer/test/db/web-contract.pg.ts` (khóa lệch ở `health`, `sync`, `notFound`). Test so hợp đồng vẫn so khóa chặt; schema web vẫn nhận API cũ thiếu trường này (`apps/web/test/sync-lag-unknown.test.ts` nay xóa khóa một cách tường minh). Không đổi hành vi API hay web.
