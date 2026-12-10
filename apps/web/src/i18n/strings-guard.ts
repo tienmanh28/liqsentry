@@ -75,12 +75,12 @@ export const GUARD_STRINGS = {
     en: 'Enter an amount to see whether the hook lets this exact swap through.',
   },
   'guard.limits.easy': {
-    vi: 'Giới hạn: hook chỉ kiểm tra TRƯỚC swap. Giá sau swap có thể vượt qua giá oracle; nhiều swap trong một giao dịch được kiểm riêng từng swap; người khác có thể chen swap cùng chiều trước và sau bạn (sandwich cùng chiều) mà hook không chặn. Mô phỏng không bảo đảm giao dịch thật cho cùng kết quả.',
-    en: 'Limits: the hook checks BEFORE a swap only. The price after the swap can overshoot the oracle price; several swaps in one transaction are checked one by one; someone can place same-direction swaps before and after yours (a same-direction sandwich) and the hook does not stop that. A simulation does not guarantee the real transaction has the same result.',
+    vi: 'Hook chỉ kiểm TRƯỚC swap, không chặn sandwich cùng chiều. Mô phỏng không bảo đảm kết quả thật.',
+    en: 'The hook checks only BEFORE a swap and does not stop a same-direction sandwich. A simulation is no guarantee of the real result.',
   },
   'guard.limits': {
-    vi: 'Giới hạn: hook chỉ kiểm tra TRƯỚC swap. Giá sau swap có thể vượt qua giá oracle (overshoot); nhiều swap trong một giao dịch được kiểm riêng từng swap; sandwich cùng chiều vẫn có thể xảy ra (TH-049, TH-024). Mô phỏng không bảo đảm giao dịch thật cho cùng kết quả.',
-    en: 'Limits: the hook checks BEFORE a swap only. The price after the swap can overshoot the oracle price; several swaps in one transaction are checked one by one; a same-direction sandwich can still happen (TH-049, TH-024). A simulation does not guarantee the real transaction has the same result.',
+    vi: 'Chỉ kiểm TRƯỚC swap, từng swap. Không chặn: vượt oracle, sandwich cùng chiều (TH-049, TH-024). Mô phỏng không bảo đảm.',
+    en: 'Checks BEFORE a swap only, each swap on its own. Not stopped: the price overshooting the oracle, a same-direction sandwich (TH-049, TH-024). A simulation is no guarantee.',
   },
 } as const;
 

@@ -35,7 +35,11 @@ export function ActivityTable({ activity, chainId }: { activity: readonly Activi
                 <th>{col.op}</th>
                 <th>{col.status}</th>
                 <th>{col.block}</th>
-                {!easy && <th>{col.gas}</th>}
+                {!easy && (
+                  <th>
+                    <Term k="gas">{col.gas}</Term>
+                  </th>
+                )}
                 <th>{col.hash}</th>
               </tr>
             </thead>

@@ -77,8 +77,8 @@ export const STRINGS = {
   'deploy.verifying': { vi: 'Đang xác minh deployment…', en: 'Verifying deployment…' },
   'deploy.verified': { vi: 'Đã xác minh deployment · chain {chain} · block {block}', en: 'Deployment verified · chain {chain} · block {block}' },
   'deploy.blocked': {
-    vi: 'Giao dịch bị chặn: không xác minh được deployment đã cấu hình trên RPC này ({reason}). Nếu đang chạy local và Anvil vừa khởi động lại, chạy lại devstack rồi tải lại trang; với bản Sepolia, RPC công khai có thể đang lỗi: thử tải lại sau ít phút.',
-    en: 'Transactions are blocked: the configured deployment could not be verified on this RPC ({reason}). On a local run, if Anvil was restarted, run the devstack again and reload; on the Sepolia site the public RPC may be failing: reload in a few minutes.',
+    vi: 'Chặn giao dịch: deployment chưa xác minh ({reason}). Chạy lại devstack (local) hoặc đợi (Sepolia), rồi tải lại.',
+    en: 'Transactions blocked: deployment not verified ({reason}). Rerun the devstack (local) or wait (Sepolia), then reload.',
   },
 
   // ---- display preferences
@@ -87,8 +87,6 @@ export const STRINGS = {
   'prefs.expert': { vi: 'Chuyên sâu', en: 'Expert' },
   'prefs.switchLang': { vi: 'Switch to English', en: 'Chuyển sang tiếng Việt' },
   'prefs.langButton': { vi: 'EN', en: 'VI' },
-  'prefs.modeHint.easy': { vi: 'Có giải thích cho người mới. Chế độ chỉ đổi cách hiển thị, không đổi giao dịch.', en: 'Explanations for newcomers. The mode changes the display only, never the transaction.' },
-  'prefs.modeHint.expert': { vi: 'Bố cục gọn, có số liệu thô. Chế độ chỉ đổi cách hiển thị, không đổi giao dịch.', en: 'Compact layout with raw numbers. The mode changes the display only, never the transaction.' },
 
   // ---- wallet (four states, Master Spec §3.M)
   'wallet.none': { vi: 'Không phát hiện ví trong trình duyệt', en: 'No browser wallet detected' },
@@ -150,8 +148,8 @@ export const STRINGS = {
   'swap.stale': { vi: 'Báo giá đã cũ', en: 'Quote is outdated' },
   'swap.fresh': { vi: 'mới', en: 'fresh' },
   'swap.quoteNote': {
-    vi: 'Báo giá từ V4Quoter chính thức (eth_call) tại block {block}. Giá có thể đổi trước khi giao dịch được khớp; mức tối thiểu/tối đa ở trên do hợp đồng kiểm tra.',
-    en: 'Quote from the official V4Quoter (eth_call) for block {block}. Prices can move before your transaction is mined; the minimum/maximum above is enforced by the contract.',
+    vi: 'Giá V4Quoter tại block {block} có thể đổi; hợp đồng kiểm mức tối thiểu/tối đa.',
+    en: 'The V4Quoter price at block {block} can move; the contract enforces the minimum/maximum.',
   },
   'swap.summary.in': {
     vi: 'Bạn bán đúng {amountIn} {tokenIn}, nhận tối thiểu {minOut} {tokenOut}; giao dịch hết hạn sau {minutes} phút kể từ lúc bấm swap.',
@@ -168,8 +166,8 @@ export const STRINGS = {
   'swap.step1.unknown': { vi: 'có thể cần 0–2 giao dịch (kết nối ví để biết chính xác)', en: 'may need 0–2 transactions (connect a wallet to know exactly)' },
   'swap.step2': { vi: 'Xác nhận swap', en: 'Confirm the swap' },
   'swap.steps.why': {
-    vi: 'Vì sao có 2 bước? Uniswap dùng Permit2: trước tiên bạn cho Permit2 dùng đúng số {token} cần, rồi Permit2 cấp cho router hạn mức đó trong 10 phút. Sau đó bạn mới ký giao dịch swap; nếu quyền đã đủ, bước 1 được bỏ qua.',
-    en: 'Why two steps? Uniswap uses Permit2: first you let Permit2 use exactly the {token} needed, then Permit2 grants the router that allowance for 10 minutes. Only then do you sign the swap; if permissions already suffice, step 1 is skipped.',
+    vi: 'Cho Permit2 dùng đúng lượng {token}; Permit2 cấp router hạn 10 phút. Đủ quyền thì bỏ bước 1.',
+    en: 'You let Permit2 use exactly the {token} needed; Permit2 grants the router 10 minutes. With enough permission, step 1 is skipped.',
   },
   'swap.raw.title': { vi: 'Số liệu thô', en: 'Raw details' },
   'swap.raw.specified': { vi: 'Số lượng cố định (specified, base units)', en: 'specified (base units)' },
@@ -182,8 +180,8 @@ export const STRINGS = {
   'swap.raw.hash': { vi: 'keccak256(calldata)', en: 'keccak256(calldata)' },
   'swap.raw.approvals': { vi: 'Số approval cần gửi', en: 'approvals to send' },
   'swap.raw.note': {
-    vi: 'Bản xem trước dựng bằng đúng hàm dựng giao dịch; khi bấm swap, giao dịch được dựng lại theo block mới nhất (deadline có thể khác nếu đã có block mới).',
-    en: 'Preview built with the same transaction builder; on swap the plan is rebuilt at the latest block (the deadline differs if new blocks were mined).',
+    vi: 'Cùng hàm dựng giao dịch; bấm swap sẽ dựng lại, deadline có thể khác.',
+    en: 'Same transaction builder; pressing swap rebuilds it, so the deadline can differ.',
   },
   'swap.raw.unavailable': { vi: 'Chưa dựng được bản xem trước: {reason}', en: 'Preview unavailable: {reason}' },
   'swap.raw.needWallet': { vi: 'kết nối ví để dựng bản xem trước', en: 'connect a wallet to build the preview' },
@@ -196,10 +194,9 @@ export const STRINGS = {
   'swap.btn.needQuote': { vi: 'Lấy báo giá trước khi swap', en: 'Review & swap' },
   'swap.btn.go': { vi: 'Xem lại & swap', en: 'Review & swap' },
   'swap.footer': {
-    vi: 'Swap chỉ trả token cho chính bạn (người nhận = tài khoản đang kết nối). Approval chỉ đúng số lượng cần, hạn Permit2 10 phút. Mô phỏng thành công không bảo đảm giao dịch sẽ thành công.',
-    en: 'Swaps pay you only (recipient = connected account). Approvals are exact amounts with a 10-minute Permit2 expiry. A passing simulation is not a guarantee of success.',
+    vi: 'Token chỉ về ví bạn; duyệt đúng số, hạn 10 phút. Mô phỏng thành công không bảo đảm.',
+    en: 'Swaps pay only you; approvals are exact, with a 10-minute Permit2 expiry. A passing simulation is not a guarantee of success.',
   },
-  'swap.opLabel': { vi: 'Swap {from} → {to}', en: 'Swap {from} → {to}' },
 
   // ---- side column
   'pool.title': { vi: 'Thông tin pool', en: 'Pool' },

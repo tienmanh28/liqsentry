@@ -83,11 +83,6 @@ export function PositionsView({ s }: { s: Shared }) {
           <p className="muted" data-testid="lp-no-wallet">
             {t('lp.noWallet')}
           </p>
-          {mode === 'easy' && (
-            <p className="fine">
-              <Term k="lp-nft" /> — {t('lp.empty.easy')}
-            </p>
-          )}
           {slipField}
           {exitNote}
         </Card>

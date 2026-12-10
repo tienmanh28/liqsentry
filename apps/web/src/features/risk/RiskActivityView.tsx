@@ -21,7 +21,6 @@ export function RiskActivityView({ s, activity, sessionFlags }: { s: Shared; act
         <p className="fine" data-testid="risk-intro">
           <Term k="risk-signal" /> — {t('risk.intro')}
         </p>
-        {mode === 'easy' && <p className="fine">{t('risk.easyIntro')}</p>}
         {signals.length === 0 && (
           <div className="empty" data-testid="no-flags">
             <p>

@@ -7,8 +7,8 @@ export const PLAN_RISK_STRINGS = {
   'plan.risk.title.MEDIUM': { vi: 'Cần lưu ý trước khi gửi', en: 'Please note before sending' },
   'plan.risk.title.LOW': { vi: 'Lưu ý về giao dịch', en: 'Notes on this transaction' },
   'plan.risk.body.HIGH': {
-    vi: 'Bộ kiểm tra của ứng dụng xếp giao dịch này vào mức rủi ro CAO vì các lý do dưới đây. Nút gửi bị khóa cho tới khi bạn đánh dấu ô xác nhận.',
-    en: 'The app’s checks rate this transaction HIGH risk for the reasons below. The send button stays locked until you tick the confirmation box.',
+    vi: 'Ứng dụng đánh giá rủi ro CAO (lý do bên dưới). Nút gửi khóa tới khi tích ô xác nhận.',
+    en: 'The app’s checks rate this HIGH risk (reasons below). Sending stays locked until you tick the confirmation box.',
   },
   'plan.risk.ack': {
     vi: 'Tôi đã đọc các cảnh báo trên và vẫn muốn gửi giao dịch này.',
