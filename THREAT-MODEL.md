@@ -203,3 +203,83 @@ file found no test, script or line that shows the mitigation works.
 | F1 (P7-6a) | Parallel `crossCheck` held every receipts response; out of memory on the 96 MB hosted heap. | Worker crash. | Fixed in p7-52 with a 96 MB heap test (`docs/deploy/INCIDENT-2026-12-06-hosted-worker.md:40`). | Found by a review in another session of the **same model family**; condition (a) stays open. |
 | TH-046 | Lab, fixtures and evidence labels mixed between environments. | Anvil numbers presented as Sepolia facts. | Claimed, not verified. | **Not analysed** in this file. |
 | — | Owner key handling for deploy and re-pin. | Loss of the deployer account. | Keystore path only; `repin.sh --execute --account` has never run for real (`docs/deploy/RUNBOOK-R2-L3.md:101`). | Claimed, not verified. |
+
+## 6. Accepted limitations
+
+Each item below is a known weakness that is **not fixed**, with who accepted it and why. "Accepted" means the Owner decided
+to ship the Sepolia demo with it; it does not mean the risk is small.
+
+| ID | Limitation | Why it was accepted | Source |
+|---|---|---|---|
+| A-07 | An LP holding 100% of a pool's liquidity can push the price 216 bps from the oracle (> M = 200 bps) and block one swap direction for everyone else; the 0.1% fee goes back to that LP, so the measured cost is 0 (141.77 USDC for an attacker who is not an LP, ADV-P4-02b). | Only the attacker's own pool is frozen, and only one direction: the improving direction always passes, so anyone can pull the price back with the re-pin tool. Recorded as accepted for the Sepolia demo per the Owner's P7-3b Part B instruction; the Owner's brief for this file dates the acceptance 03/12/2026. **Discrepancy:** Master Spec §11.1 still says "CHỜ OWNER" (pending the Owner, line 4321). This file does not edit the Spec; the Owner confirms it there. | `docs/deploy/RUNBOOK-R2-L3.md:102-104`; `LIQSENTRY_MASTER_SPEC.md:4321` |
+| TH-021, TH-049, LIM-05 | The hook checks only `beforeSwap`: it never sees the post-swap price, so one large improving swap can overshoot past the oracle, and one transaction with several swaps can trade a worsening amount beyond M (R2-L1) or dodge the 30 bps tier (R2-L2). | Option A (before-only) is the accepted design (ADR-0002, ACCEPTED 18/11/2026). The root fix, an `afterSwap` post-check, would change hook permissions and the deployed address; it is deferred and stays a candidate only. TH-049 must be reconfirmed at the P7 gate before any public claim. | `src/tradeguard/LiqSentryHook.sol:43-46`; `LIQSENTRY_MASTER_SPEC.md:2909`, `:3201` |
+| LIM-10 (A-02, R2-L3) | A hooked pool can be initialised or moved before an LP adds liquidity; moving a pool that already holds someone else's liquidity still works, at a cost that grows with that liquidity. | The Owner chose an operational answer (option (ii), 02/12/2026): init+mint in one transaction, a re-pin runbook, UI warnings. Prevention would need an access-controlled initialise, which the hook does not have by design. The re-pin tool is not atomic (two transactions). | `LIQSENTRY_MASTER_SPEC.md:2787`, `:4805`; `docs/deploy/RUNBOOK-R2-L3.md:95-99` |
+| LIM-11 (I-02) | The hook does not check `updatedAt` itself; it trusts the adapter's freshness check. | One adapter is deployed and it carries the freshness suite (pp7-05). A second adapter would have to pass the same suite. | `LIQSENTRY_MASTER_SPEC.md:2788`; test `test_I02_hookObeysAdapter_staleUpdatedAtIsNotRechecked` |
+| LIM-12 | UniversalRouter's Permit2 address is `internal immutable` and cannot be read; a fake quoter that returns the right `poolManager()` passes the default check. | No on-chain getter exists; the binding is checked through `PositionManager.permit2()` instead. Closing the gap needs bytecode verification, which is out of scope (AS-3, AS-5). | `LIQSENTRY_MASTER_SPEC.md:2789`; `packages/sdk/src/config.ts:72` |
+| LIM-13 | The database owner or a superuser bypasses every trigger and guard, `audit_log` included (`session_replication_role = replica`, dropping or disabling a trigger, editing audit rows). | Postgres gives the owner this power; no trigger can stop it. The guards target the `indexer_writer` and `api_reader` roles and mistakes. Mitigation is operational: keep owner credentials out of the worker and the API, and use the owner role only to migrate and to run `audit-check` / `neon-smoke`. | `LIQSENTRY_MASTER_SPEC.md:2790`; `services/indexer/README.md:259-261`; test `B1-05 known limit (documented, not a guard): ...` in `services/indexer/test/db/guards-fb1.pg.ts` |
+| LIM-14, FB4-N2 | Prototype pollution of the SDK (an attacker sets properties on `Object.prototype` that the SDK then reads). FB4-D1 (double HIGH confirmation, tick cleared every block on a real chain) deferred too. | The attacker must already run JavaScript in the page, and at that point the attacker can rewrite calldata directly. The real mitigation is the Content-Security-Policy (P7); pp7-09 only closes the inherited-allowlist case. | `LIQSENTRY_MASTER_SPEC.md:2791`, `:4886`; `packages/sdk/src/pool.ts:61-64`; `docs/deploy/RUNBOOK-P7-5-HOSTING.md:175` |
+| TH-024 | Same-direction sandwich through the fee tier: attacker (not an LP) profit +18.484787 MockUSDC in fixture ADV-P4-02c, up to 37.67 at M = 200. | Owner kept M = 200 bps (18/11/2026); the cost of a smaller M (false blocks) is not measured. Still **OPEN**, condition (c) of §11.30. | `LIQSENTRY_MASTER_SPEC.md:2902`, `:4806` |
+
+## 7. Findings from real operations
+
+These came from running the Sepolia deployment and the free hosting, not from design review. Each is written as the lesson,
+then the fact behind it.
+
+1. **Public RPC providers are not interchangeable; check every method you depend on, from the host you will run on.**
+   The worker was stuck `DEGRADED` with `receipts_missing` on Render: its RPC did not return `eth_getBlockReceipts` data
+   that the cross-check needs. A different provider (Tenderly gateway) fixed it. Separately, the LP table's `eth_getLogs`
+   scan hit pruned history: the provider answered **HTTP 200 with JSON-RPC error 4444** ("pruned history unavailable"), so a
+   status-code check alone would not have seen the failure. The project assumed all public RPCs behaved alike and had only
+   tested locally. Residual: one verified provider for the worker, rate limit unknown, no failover.
+   (`docs/deploy/INCIDENT-2026-12-06-hosted-worker.md:22-27`, `:44`; `docs/deploy/RUNBOOK-P7-5-HOSTING.md:187-189`, `:284`.)
+2. **One unsupported item must not take down a whole view.** A wallet that holds a position in a native-ETH pool
+   (`currency0 = 0x0`, example token 42956) makes the SDK refuse that pool, and the whole LP table shows an error for that
+   wallet, including its supported positions. The SDK refusal is intended (`packages/sdk/src/config.ts:26`; `README.md:215-216`);
+   the missing per-row isolation is the bug. Status: found in P7-6c-1, still open, decision with the Owner (TM-NEW-01).
+   Source: Owner log outside the repo (P7-6c-1 G3); no repo file records it yet.
+3. **Free hosting sleeps, so "the data you see" may be old; say so on screen.** Render free sleeps after 15 minutes without
+   traffic and the worker runs only while the service is awake; Neon free sleeps after 5 minutes. Wake-up was measured twice
+   (39.7 s and 28.6 s); catch-up ran at ~3.8 and ~8 blocks/s, one measurement each, not a benchmark. During catch-up `/v1/sync`
+   reports `CATCHING_UP` / `STALE` and the UI explains the cold start. (`docs/deploy/RUNBOOK-P7-5-HOSTING.md:224-229`, `:86`.)
+4. **A reassuring number that is false is worse than no number.** `/v1/sync` can report `lag 0` while the status is
+   `DEGRADED`, because `observed_head` freezes at the failure. Not fixed; the runbook says not to trust `lagBlocks` in that
+   state (TM-NEW-02). (`docs/deploy/INCIDENT-2026-12-06-hosted-worker.md:48`; `docs/deploy/RUNBOOK-P7-5-HOSTING.md:308`.)
+5. **Self-review misses things; a second session found a High.** The coding session missed F1 (parallel `crossCheck` could
+   run out of the 96 MB hosted heap); a review in another session found it. That review was the **same model family**, so it is
+   not the independent review that condition (a) asks for. (`docs/deploy/INCIDENT-2026-12-06-hosted-worker.md:40`, `:46`.)
+
+## 8. Out of scope / not analysed
+
+- **Upstream contracts** (Uniswap v4 PoolManager, PositionManager, UniversalRouter, StateView, Quoter, Permit2; the Chainlink
+  feed): their internal correctness is not analysed here; only how LiqSentry uses them (`SECURITY.md:24-27`). Behaviours of the
+  official contracts that the project reproduces but does not patch are listed in `README.md:200-212`.
+- **Wallet software, browser and extensions, the user's machine.** Not analysed. The wallet's own display is the last check
+  before signing (TH-001 row).
+- **Signature paths** (typed permits, signed routes, TH-004): excluded from the baseline flow; not analysed.
+- **TH-046** (Lab and evidence labels across environments) and **TH-048** (upstream protocol fee): no project evidence found;
+  not analysed.
+- **Mainnet and any network other than Sepolia and local Anvil**: nothing is deployed there (`SECURITY.md:29`); testnet
+  results say nothing about mainnet behaviour or economics (LIM-08).
+- **Economic attacks beyond the measured fixtures**: TH-024 and A-02 numbers come from single fixtures; no general profit
+  bound, no MEV simulation (`docs/deploy/RUNBOOK-R2-L3.md:97`).
+- **Hosting accounts and CI secrets** (Cloudflare Pages, Render, Neon, GitHub): account takeover is not analysed beyond
+  TH-045; key handling for the Owner's deploy account is in `docs/deploy/RUNBOOK-R2-L3.md:101` and was not exercised here.
+- **Deployed bytecode equals source** (AS-5): claimed, not verified in this task.
+- **Legal and licensing**: see `NOTICE`; not a security topic here.
+
+## 9. What a mainnet deployment would need
+
+None of the items below exists today. They are listed so that nobody reads the Sepolia demo as a mainnet candidate.
+
+| Need | Why (current state) | Source |
+|---|---|---|
+| Independent review by a **different model family** | Condition (a) of Master Spec §11.30 is **OPEN**: every review so far was self-review or the same model family. Condition (e) (independent review of the SDK allowlist change) is also open. | `LIQSENTRY_MASTER_SPEC.md:4804`, `:4808`; `SECURITY.md:34-36` |
+| A professional security audit | The project is not audited (LIM-01). Tests show the cases they cover, not the absence of bugs. | `SECURITY.md:33`, `:37-38`; `LIQSENTRY_MASTER_SPEC.md:2778` |
+| Close or re-decide TH-024 and reconfirm TH-049 | TH-024 is OPEN (condition (c)); TH-049 must be reconfirmed before any public claim; `afterSwap` is only a candidate. | `LIQSENTRY_MASTER_SPEC.md:2902`, `:2909`, `:4806` |
+| RPC with an SLA, plus failover | One public provider with an unknown rate limit and no fallback; all indexer cross-checks ask the same RPC. | `docs/deploy/RUNBOOK-P7-5-HOSTING.md:189`, `:284`; AS-4 |
+| A second price source or a deviation check between sources | A fresh but wrong Chainlink price passes every check (TH-019, LIM-04). **Not designed in this repo.** | `src/tradeguard/oracle/ChainlinkOracleAdapter.sol:22-23`; `LIQSENTRY_MASTER_SPEC.md:2781` |
+| Monitoring and alerting | The DB audit trail only matters if someone runs `audit-check`; nothing runs it automatically. No alert exists for `DEGRADED`, stale oracle or a stuck pool. **Not designed in this repo.** | `services/indexer/README.md:242-243` |
+| Fee-on-transfer and rebasing token handling | Not covered by the SDK or tests. | `README.md:215` |
+| Native-ETH pools | Refused by the SDK; a native-ETH position also breaks the LP table today (TM-NEW-01). | `README.md:215-216`; `packages/sdk/src/config.ts:26` |
+| Verified bytecode and salt mined after source freeze | Condition (d); AS-5 is claimed, not verified here. | `LIQSENTRY_MASTER_SPEC.md:4807` |
+| Paid hosting without sleep, or a documented stale-data policy | Free tiers sleep (section 7, item 3). | `docs/deploy/RUNBOOK-P7-5-HOSTING.md:224` |
