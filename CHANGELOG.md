@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### P7-6c-11 — THREAT-MODEL.md: truy test đã có cho các threat Open
+#### Changed
+- `THREAT-MODEL.md`: 10 trong 11 mã Open có dòng ở mục 5 dẫn tới test đã có (TH-008/023/030 có bằng chứng; TH-011/027/029/033/039/042/046 phủ một phần, phần hở ghi rõ); TH-005 vẫn Open; không viết test mới.
+
 ### P7-6c-10 — THREAT-MODEL.md: lý do cho 13 threat chưa phân tích
 #### Changed
 - `THREAT-MODEL.md` mục 8: bảng lý do cho 13 TH chưa phân tích (005/008/009/011/023/027/029/030/033/039/042/046/048), mỗi mã một loại lý do (11 "Open", 2 "Upstream"); dòng TH-046 và TH-048 ở mục 5 trỏ về bảng này.
