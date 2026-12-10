@@ -18,7 +18,13 @@ const view = (over: Parameters<typeof metaFixture>[0]) => describeSync(parseMeta
 test('LIM-16 web schema: meta.worker and /v1/sync accept lagUnknownReason (a text or null) and still accept an API without it', () => {
   assert.equal(parseMeta(metaFixture({ syncStatus: 'DEGRADED', worker: { lagBlocks: null, lagUnknownReason: 'worker_degraded' } })).worker.lagUnknownReason, 'worker_degraded');
   assert.equal(parseMeta(metaFixture({ worker: { lagBlocks: '0', lagUnknownReason: null } })).worker.lagUnknownReason, null);
-  assert.equal(parseMeta(metaFixture({})).worker.lagUnknownReason, undefined, 'older API: field absent');
+  assert.equal(parseMeta(metaFixture({})).worker.lagUnknownReason, null, 'the fixture has the field, as the real API always sends it (null when lag is known)');
+  const older = metaFixture({});
+  delete (older['worker'] as Record<string, unknown>)['lagUnknownReason'];
+  assert.equal(parseMeta(older).worker.lagUnknownReason, undefined, 'older API: field absent');
+  const olderSync = syncFixture();
+  delete olderSync['lagUnknownReason'];
+  assert.equal(parseEnvelope('sync', single(olderSync)).data.lagUnknownReason, undefined, 'older API: /v1/sync without the field');
   const s = parseEnvelope('sync', single(syncFixture({ status: 'DEGRADED', lagBlocks: null, lagUnknownReason: 'worker_degraded', target: null })));
   assert.deepEqual([s.data.lagBlocks, s.data.lagUnknownReason], [null, 'worker_degraded']);
   assert.throws(() => parseMeta(metaFixture({ worker: { lagUnknownReason: 7 } })), SchemaError, 'a number there is not a reason');

@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### P7-6c-16 — fixture web khớp hợp đồng API sau LIM-16 (self-review; chưa Owner PASS)
+#### Fixed
+- Test (p7-127): fixture `metaFixture` (`meta.worker`) và `syncFixture` trong `apps/web/test/fixtures/api.ts` có thêm `lagUnknownReason: null`, như API thật luôn gửi (chuỗi lý do khi lag không xác định, `null` khi biết lag). Sửa lỗi CI của `services/indexer/test/db/web-contract.pg.ts` (khóa lệch ở `health`, `sync`, `notFound`). Test so hợp đồng vẫn so khóa chặt; schema web vẫn nhận API cũ thiếu trường này (`apps/web/test/sync-lag-unknown.test.ts` nay xóa khóa một cách tường minh). Không đổi hành vi API hay web.
+
 ### P7-6c-15 — LIM-15, LIM-16, form Swap, thử lại lỗi RPC tạm thời (self-review; chưa Owner PASS)
 #### Fixed
 - LIM-15 (p7-122, `5b78c4b`): `readPositions` của SDK bỏ qua vị thế thuộc pool mà SDK từ chối (ví dụ pool native ETH) và trả chúng trong `skipped`; lỗi khác vẫn làm hỏng lượt quét. Bảng LP hiện một dòng "Bỏ qua N vị thế…" thay vì lỗi cả bảng; thao tác trực tiếp trên pool đó vẫn bị chặn. Test `packages/sdk/test/position-scan.test.ts`, `apps/web/test/lp-skip-unsupported.test.ts` (đỏ trước, xanh sau); mutant 7/7 bị bắt.
