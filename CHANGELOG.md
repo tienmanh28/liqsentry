@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### P7-6c-10 — THREAT-MODEL.md: lý do cho 13 threat chưa phân tích
+#### Changed
+- `THREAT-MODEL.md` mục 8: bảng lý do cho 13 TH chưa phân tích (005/008/009/011/023/027/029/030/033/039/042/046/048), mỗi mã một loại lý do (11 "Open", 2 "Upstream"); dòng TH-046 và TH-048 ở mục 5 trỏ về bảng này.
+
 ### P7-6c-9 — THREAT-MODEL.md
 #### Added
 - `THREAT-MODEL.md` (tiếng Anh, cho người review kỹ thuật; self-review, không phải review độc lập): phạm vi, tài sản, tác nhân và ranh giới tin cậy, 7 giả định kèm hệ quả nếu sai, 46 dòng mối đe dọa theo 5 thành phần (dùng lại ID TH/LIM/A/R2 của Master Spec; 4 mục mới TM-NEW-01..04 có lý do), giới hạn đã chấp nhận, bài học vận hành thật, ngoài phạm vi, điều cần có trước mainnet. Mỗi biện pháp trích `file:dòng` hoặc tên test, nếu không thì ghi "claimed, not verified". Ghi rõ lệch trạng thái A-07 (Master Spec vẫn "CHỜ OWNER"); Master Spec không bị sửa.

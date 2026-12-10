@@ -151,7 +151,7 @@ file found no test, script or line that shows the mitigation works.
 | TH-025 | The pool is pushed outside the price domain the math accepts; init front-run at a bad price. | Swap DoS; the hook's single PoolKey stuck at the attacker's price with L = 0. | Saturating path: improving 10 bps, worsening `WorseningSwapBlocked`, uncertain edge `PriceDomainUnsupported` (`src/tradeguard/LiqSentryHook.sol:160-163`; `test/tradeguard/TradeGuardSaturation.t.sol`). Front-run of `initialize` makes the LP's init+mint revert (tests `test_frontRunInit_*`, `test_noFrontRun_atomicInitMint_succeeds_bothOrders`, `test/tradeguard/TradeGuardInitFrontRun.t.sol`). Recovery runbook `docs/deploy/RUNBOOK-R2-L3.md`. | Recovery is operational, not prevention: anyone can init or move an empty pool for ~36k gas and 0 tokens (A-02, `docs/deploy/RUNBOOK-R2-L3.md:95-97`). The re-pin tool is not atomic as Master Spec §8.2.2 describes (`docs/deploy/RUNBOOK-R2-L3.md:98-99`). |
 | A-07 | An LP holding 100% of the liquidity pushes the pool 216 bps from the oracle (> M) and blocks one direction for everyone else; the 0.1% fee goes back to that LP. | Swap DoS on one direction; measured cost 0 for that LP vs 141.77 USDC for a non-LP (ADV-P4-02b). | Improving direction always passes, so anyone can pull the price back (`docs/deploy/RUNBOOK-R2-L3.md:102-104`). Test `test_ADV_P4_02b_pushBeyondM_blocksOtherTradersDirection_withCost` (`test/tradeguard/TradeGuardAdversarial.t.sol`). | Accepted limitation (section 6). |
 | TH-031 | Oracle unavailable and LP actions gated by it. | LPs cannot exit. | The hook does not gate init, add, remove or donate (`src/tradeguard/LiqSentryHook.sol:47`). Test `test_staleOracle_blocksSwap_butDecreaseCollectBurnSucceed_bothOrders` (`test/tradeguard/TradeGuardLifecycle.t.sol`). | Low on-chain. The web app's LP flow is a separate path (section 5.3). |
-| TH-048 | PoolManager protocol fee changed by the upstream owner. | Fee split differs from what the UI shows. | No project mitigation found. | **Not analysed** beyond the Master Spec row (status INFERRED). |
+| TH-048 | PoolManager protocol fee changed by the upstream owner. | Fee split differs from what the UI shows. | No project mitigation found. | **Not analysed** beyond the Master Spec row (status INFERRED); reason in section 8. |
 
 ### 5.2 SDK (`packages/sdk`)
 
@@ -201,7 +201,7 @@ file found no test, script or line that shows the mitigation works.
 | TM-NEW-03 | A public RPC provider omits data (`eth_getBlockReceipts` missing) or has pruned history (code 4444 with HTTP 200). New: the Master Spec register (TH-036) covers a wrong or slow RPC, not a provider whose answers differ by method and age. | Worker stuck `DEGRADED`; LP table errors. | Worker cross-check stops rather than writes (TH-036); worker and LP-logs scan moved to Tenderly gateway (`docs/deploy/INCIDENT-2026-12-06-hosted-worker.md:26`; `docs/deploy/RUNBOOK-P7-5-HOSTING.md:187-188`). | Tenderly's rate limit is **unknown**, no SLA, no retry or fallback in the web (`docs/deploy/RUNBOOK-P7-5-HOSTING.md:189`). One provider. |
 | TM-NEW-04 | Free hosting sleeps (Render after 15 min, Neon after 5 min). New: hosting choices were made after the register was written. | Stale data and slow first load; the worker only runs while the service is awake. | Sync badge and cold-start explanation in the UI; status `CATCHING_UP` / `STALE` while catching up (`docs/deploy/RUNBOOK-P7-5-HOSTING.md:224-229`). | Wake-up measured twice (39.7 s and 28.6 s); catch-up ~3.8 and ~8 blocks/s, one measurement each; not a benchmark. |
 | F1 (P7-6a) | Parallel `crossCheck` held every receipts response; out of memory on the 96 MB hosted heap. | Worker crash. | Fixed in p7-52 with a 96 MB heap test (`docs/deploy/INCIDENT-2026-12-06-hosted-worker.md:40`). | Found by a review in another session of the **same model family**; condition (a) stays open. |
-| TH-046 | Lab, fixtures and evidence labels mixed between environments. | Anvil numbers presented as Sepolia facts. | Claimed, not verified. | **Not analysed** in this file. |
+| TH-046 | Lab, fixtures and evidence labels mixed between environments. | Anvil numbers presented as Sepolia facts. | Claimed, not verified. | **Not analysed** in this file; reason in section 8. |
 | — | Owner key handling for deploy and re-pin. | Loss of the deployer account. | Keystore path only; `repin.sh --execute --account` has never run for real (`docs/deploy/RUNBOOK-R2-L3.md:101`). | Claimed, not verified. |
 
 ## 6. Accepted limitations
@@ -256,8 +256,8 @@ then the fact behind it.
 - **Wallet software, browser and extensions, the user's machine.** Not analysed. The wallet's own display is the last check
   before signing (TH-001 row).
 - **Signature paths** (typed permits, signed routes, TH-004): excluded from the baseline flow; not analysed.
-- **TH-046** (Lab and evidence labels across environments) and **TH-048** (upstream protocol fee): no project evidence found;
-  not analysed.
+- **TH-046** (Lab and evidence labels across environments) and **TH-048** (upstream protocol fee): not analysed; the
+  reason for each is in the table at the end of this section.
 - **Mainnet and any network other than Sepolia and local Anvil**: nothing is deployed there (`SECURITY.md:29`); testnet
   results say nothing about mainnet behaviour or economics (LIM-08).
 - **Economic attacks beyond the measured fixtures**: TH-024 and A-02 numbers come from single fixtures; no general profit
@@ -271,6 +271,27 @@ then the fact behind it.
   encoding, tick-range math, position accounting, LP settlement and exit, event attribution, analytics methodology,
   approval races). Their rows and status are in the Master Spec register (§7.5); this file did not collect evidence for them,
   so they are **not analysed here**, not dismissed.
+
+Why each of these 13 threats is not analysed. Each reason is one of: upstream (Uniswap or Chainlink infrastructure the
+project does not control); mainnet only (only arises with real assets); covered by another row (named); missing tool or
+data (named); open (not done yet and should be done). No reason below is "low risk". Eleven are open: the code that
+handles them is the project's own, and this file simply did not collect evidence for it.
+
+| ID | Reason type | Reason |
+|---|---|---|
+| TH-005 | Open | The SDK `Deployment` type holds no token addresses or decimals (`packages/sdk/src/config.ts:8-15`), so whether a substituted token or wrong decimals in the manifest is caught was not checked; fee-on-transfer and rebasing tokens, the other half of the row, are listed in section 9. |
+| TH-008 | Open | The SDK plan settles the exact `amountIn` so a partial fill should revert (`packages/sdk/src/swap.ts:115-118`), but the fixture that forces a partial fill (Master Spec ADV-013) has not been run or collected here. |
+| TH-009 | Upstream | The check that rejects a short exact-output fill is the official UniversalRouter's own (`V4ExactOutputUnfilled`, marked UPSTREAM_TRUST at `LIQSENTRY_MASTER_SPEC.md:3690`); the project's side, never presenting a Quoter estimate as the filled amount, was not checked. |
+| TH-011 | Open | Amount parsing, units and casts in the SDK and web forms (Master Spec status UNVERIFIED) were not checked against independent vectors in this file. |
+| TH-023 | Open | The fee rule is project code (the LP fee is returned with `OVERRIDE_FEE_FLAG`, `src/tradeguard/LiqSentryHook.sol:169`) and the P4 reference has a 50.5 bps boundary vector (`test/tradeguard/reference/tradeguard_reference.py:219`), but this file did not trace that vector to a passing Foundry test; the TH-024 row covers who can exploit the tier, not whether the boundary is computed right. |
+| TH-027 | Open | Tick snapping, order and spacing in the SDK liquidity builder were not checked here. |
+| TH-029 | Open | Fee and position amounts shown by the SDK and the LP table (`packages/sdk/src/read.ts`, `apps/web/src/features/liquidity/PositionItem.tsx`) were not checked against the per-position fee growth method the row asks for. |
+| TH-030 | Open | The SDK uses SETTLE_PAIR on mint and CLOSE_CURRENCY on increase (`packages/sdk/src/liquidity.ts:229`, `:270`); the net-credit increase, empty collect and burn cases were not checked here. TH-031 covers only that the hook does not block exit. |
+| TH-033 | Open | The indexer API keeps separate roles (`services/indexer/src/api/routes/misc.ts:9`), but same-block NFT transfers and smart-wallet senders were not checked here. |
+| TH-039 | Open | Metrics shown by the web app and the indexer (volume, fees, prices) were not reviewed for method or units; TH-020 covers MockUSDC not being USD for the guard only. |
+| TH-042 | Open | The A2-02 / R-05 row (input snapshot) and the TH-010 row (simulation before every send) cover part of it; a late quote overwriting a newer one in the web UI, and a quote reused after an approval is mined, were not checked. |
+| TH-046 | Open | The web app has a Lab route (`apps/web/src/features/lab/LabView.tsx`, test `apps/web/test/lab-snapshot.test.ts`); whether it has no sign or send path and labels each result with its environment was not checked. |
+| TH-048 | Upstream | The protocol fee is set by the PoolManager owner (Uniswap), not by the project; the SDK reads `protocolFee` (`packages/sdk/src/read.ts:62`), but whether the UI shows total fee and LP fee separately was not checked. |
 
 ## 9. What a mainnet deployment would need
 
