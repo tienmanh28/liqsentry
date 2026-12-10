@@ -59,7 +59,7 @@ const TEXT = {
   },
   'idx.sync.label': { vi: 'Trạng thái đồng bộ của indexer', en: 'Indexer sync status' },
   'idx.sync.lag': { vi: 'Chậm {n} khối', en: '{n} blocks behind' },
-  'idx.sync.lagUnknown': { vi: 'Độ trễ: không có dữ liệu', en: 'Lag: unavailable' },
+  'idx.sync.lagUnknown': { vi: 'Độ trễ: chưa xác định', en: 'Lag: unknown' },
   'idx.sync.age': { vi: 'Cập nhật cách đây {s} giây', en: 'Updated {s} s ago' },
   'idx.sync.ageUnknown': { vi: 'Lần cập nhật: không có dữ liệu', en: 'Last update: unavailable' },
   'idx.sync.asOf': { vi: 'Dữ liệu tính đến khối {n}', en: 'Data as of block {n}' },

@@ -62,7 +62,7 @@ export async function syncRoute(c: Ctx): Promise<Reply> {
   return {
     data: {
       status: s.cls.syncStatus, workerStatus: r.status, observedHead: r.observedHead === null ? null : { number: r.observedHead, hash: r.observedHeadHash },
-      target: s.cls.target, indexedThrough: s.asOf === null ? null : { number: s.asOf.height.toString(), hash: s.asOf.hash }, lagBlocks: s.cls.lagBlocks,
+      target: s.cls.target, indexedThrough: s.asOf === null ? null : { number: s.asOf.height.toString(), hash: s.asOf.hash }, lagBlocks: s.cls.lagBlocks, lagUnknownReason: s.cls.lagUnknownReason,
       confirmations: cfg.confirmations.toString(), window: cfg.windowW, datasetRevision: r.datasetRevision, lastErrorClass: r.lastErrorClass,
     },
   };

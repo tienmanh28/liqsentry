@@ -4,7 +4,7 @@
  *  - "in sync" only when the worker says READY AND lag is known and 0 AND the heartbeat is fresh; unknown lag is "unavailable", never 0;
  *  - a heartbeat older than STALE_AFTER_S is "not in sync" whatever the worker last said;
  *  - node_behind (WAITING_FOR_NODE) is "waiting for the node" (info), not a data error; node_flapping (NODE_UNSTABLE) is a warning;
- *  - DEGRADED: data is shown with an "may be outdated" flag; RESYNC_REQUIRED / BLOCKED_CONFIG / NOT_STARTED: no data is shown.
+ *  - DEGRADED: data is shown with an "may be outdated" flag and the lag is unknown (LIM-16), like NODE_UNSTABLE; RESYNC_REQUIRED / BLOCKED_CONFIG / NOT_STARTED: no data is shown.
  */
 import type { Failure } from './client.ts';
 import type { Meta } from './schema.ts';
@@ -46,8 +46,9 @@ export function describeSync(meta: Meta | null, o: { elapsedS: number; staleAfte
   if (w.stale || meta.syncStatus === 'STALE' || age > (o.staleAfterS ?? STALE_AFTER_S)) return shown('stale', 'warn', null, 'may_be_outdated');
   switch (meta.syncStatus) {
     case 'WAITING_FOR_NODE': return shown('waiting_for_node', 'info', null, 'none');
-    case 'NODE_UNSTABLE': return shown('node_unstable', 'warn', w.lagBlocks, 'none');
-    case 'DEGRADED': return shown('degraded', 'warn', w.lagBlocks, 'may_be_outdated');
+    // LIM-16: the worker's head is not trustworthy in these states, so the lag is unknown whatever number an older API still sends
+    case 'NODE_UNSTABLE': return shown('node_unstable', 'warn', null, 'none');
+    case 'DEGRADED': return shown('degraded', 'warn', null, 'may_be_outdated');
     case 'CATCHING_UP': return shown('catching_up', 'info', w.lagBlocks, 'none');
     case 'READY': return w.lagBlocks === '0' && showData ? shown('synced', 'ok', '0', 'none', true) : shown('unknown', 'warn', w.lagBlocks, 'may_be_outdated');
     default: return NONE;

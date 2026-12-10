@@ -16,12 +16,13 @@ import {
   planPermit2Approvals,
   readPermit2State,
   readPoolState,
-  readPosition,
   readPositionContext,
+  readPositions,
   type IndexClient,
   type PoolKey,
   type PositionRisk,
   type PositionView,
+  type SkippedPosition,
   type TransactionPlan,
 } from '../../../../packages/sdk/src/index.ts';
 import type { PoolConfig, RuntimeConfig } from '../config/runtime.ts';
@@ -34,6 +35,8 @@ export type PortfolioView = {
   readonly cards: readonly PositionCard[];
   readonly coverage: { readonly from: bigint; readonly to: bigint | null; readonly complete: boolean };
   readonly stale: readonly bigint[];
+  /** LP NFTs of this owner left out because their pool is not supported (LIM-15); the rest of the list is still shown. */
+  readonly skipped: readonly SkippedPosition[];
   readonly blockNumber: bigint;
 };
 
@@ -50,9 +53,9 @@ export async function loadPortfolio(client: IndexClient, logsClient: IndexClient
   await index.sync(logsClient);
   const head = await client.getBlockNumber({ cacheTime: 0 });
   const owned = await getPositionsByOwner(client, cfg.deployment, index, owner, { blockNumber: head });
+  const scan = await readPositions(client, cfg.deployment, owned.tokenIds, { blockNumber: head, allowedHookedPools: cfg.allowedHookedPools });
   const cards: PositionCard[] = [];
-  for (const id of owned.tokenIds) {
-    const position = await readPosition(client, cfg.deployment, id, { blockNumber: head, allowedHookedPools: cfg.allowedHookedPools });
+  for (const position of scan.positions) {
     const risk = await assessPositionRisk({ client, deployment: cfg.deployment, position, index, currentBlock: head });
     cards.push({ position, risk });
   }
@@ -61,6 +64,7 @@ export async function loadPortfolio(client: IndexClient, logsClient: IndexClient
     cards,
     coverage: { from: owned.coverage.fromBlock, to: owned.coverage.toBlock, complete: owned.complete },
     stale: owned.stale,
+    skipped: scan.skipped,
     blockNumber: head,
   };
 }

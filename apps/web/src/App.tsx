@@ -10,6 +10,7 @@ import { CONNECT_TIMEOUT_MS, injectedProvider, walletView, type WalletErrorCode,
 import { useWallet } from './wallet/useWallet.ts';
 import { short } from './components/ui.tsx';
 import { SwapView } from './features/swap/SwapView.tsx';
+import { useSwapFormStore } from './features/swap/swapForm.ts';
 import { RoutePage, makeRouteViews } from './app/lazyRoutes.tsx';
 import { pathOfTab, tabFromPath, type Tab } from './app/route.ts';
 import type { RiskFlag } from '../../../packages/sdk/src/index.ts';
@@ -54,6 +55,8 @@ export function App() {
   }, [t]);
   const provider = useMemo(() => injectedProvider(), []);
   const { wallet, connect, cancelConnect, disconnect, switchChain } = useWallet(provider);
+  // P7-6c-15 G3: the Swap form outlives the Swap tab (a tab change unmounts SwapView)
+  const swapForm = useSwapFormStore();
   const [cfg, setCfg] = useState<RuntimeConfig | undefined>();
   const [cfgError, setCfgError] = useState<string | undefined>();
   const [check, setCheck] = useState<DeploymentCheck | undefined>();
@@ -259,7 +262,7 @@ export function App() {
             </button>
           </div>
         )}
-        {tab === 'swap' && <SwapView s={shared} />}
+        {tab === 'swap' && <SwapView s={shared} store={swapForm} />}
         {tab !== 'swap' && (
           <RoutePage key={`${tab}-${chunkAttempt}`} onRetry={retryChunk}>
             {tab === 'positions' && <PositionsView s={shared} />}

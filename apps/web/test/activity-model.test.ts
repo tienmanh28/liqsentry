@@ -60,7 +60,7 @@ test('syncPresentation: one text per state, tone badge, lag shown only when know
   const behind = syncPresentation(view({ syncStatus: 'WAITING_FOR_NODE', worker: { lagBlocks: null } }));
   assert.deepEqual([behind.textKey, behind.tone, behind.lag, behind.hideData], ['idx.sync.waiting_for_node', 'info', null, false]);
   const flap = syncPresentation(view({ syncStatus: 'NODE_UNSTABLE', worker: { lagBlocks: '3' } }));
-  assert.deepEqual([flap.textKey, flap.tone, flap.lag], ['idx.sync.node_unstable', 'warn', '3']);
+  assert.deepEqual([flap.textKey, flap.tone, flap.lag], ['idx.sync.node_unstable', 'warn', null]); // LIM-16: the head is not trusted, lag unknown
   const deg = syncPresentation(view({ syncStatus: 'DEGRADED', worker: { lagBlocks: '9' } }));
   assert.deepEqual([deg.textKey, deg.tone, deg.flagOutdated, deg.hideData], ['idx.sync.degraded', 'warn', true, false]);
   const old = syncPresentation(view({ worker: { ageSeconds: 59 } }, 5));

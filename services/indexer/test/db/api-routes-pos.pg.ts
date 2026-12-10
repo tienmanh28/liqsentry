@@ -109,12 +109,16 @@ test('/health and /sync need no scope; /sync shows the worker state and never fa
   assert.deepEqual([h.status, h.body.data.status, h.body.data.database, h.body.data.worker], [200, 'ok', 'up', 'READY']);
   const s = await get('/v1/sync');
   assert.deepEqual(s.body.data, {
-    status: 'READY', workerStatus: 'SYNCING', observedHead: { number: '6', hash: h32(6) }, target: '6', indexedThrough: { number: '6', hash: h32(6) }, lagBlocks: '0',
+    status: 'READY', workerStatus: 'SYNCING', observedHead: { number: '6', hash: h32(6) }, target: '6', indexedThrough: { number: '6', hash: h32(6) }, lagBlocks: '0', lagUnknownReason: null,
     confirmations: '0', window: 64, datasetRevision: '3', lastErrorClass: null,
   });
   await setSync(t.owner, t.w.ns, { status: 'DEGRADED', height: 6, rev: 3, err: 'node_behind', observed: 2 });
   const b = (await get('/v1/sync')).body.data;
   assert.deepEqual([b.status, b.lagBlocks, b.target, b.observedHead.number, b.lastErrorClass], ['WAITING_FOR_NODE', null, null, '2', 'node_behind']);
+  // LIM-16: the incident row: DEGRADED with observed_head frozen at the checkpoint is lag UNKNOWN, not 0
+  await setSync(t.owner, t.w.ns, { status: 'DEGRADED', height: 6, rev: 3, err: 'rpc_unavailable', observed: 6 });
+  const dg = await get('/v1/sync');
+  assert.deepEqual([dg.body.data.status, dg.body.data.lagBlocks, dg.body.data.lagUnknownReason, dg.body.meta.worker.lagBlocks, dg.body.meta.worker.lagUnknownReason], ['DEGRADED', null, 'worker_degraded', null, 'worker_degraded']);
   await setSync(t.owner, t.w.ns, { status: 'RESYNC_REQUIRED', height: 6, rev: 3, err: 'reorg_too_deep' });
   assert.deepEqual([(await get('/v1/sync')).status, (await get('/v1/sync')).body.data.status], [200, 'RESYNC_REQUIRED']);
   assert.equal((await get('/v1/health')).body.data.worker, 'RESYNC_REQUIRED');

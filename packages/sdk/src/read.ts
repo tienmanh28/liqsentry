@@ -1,7 +1,7 @@
 import { getAddress, numberToHex, type Address, type Hex } from 'viem';
 import { positionManagerAbi, stateViewAbi } from './abis.ts';
 import { assertChain, type Deployment, type ReadClient } from './config.ts';
-import { classifyRevert, decodeRevert, extractRevertData, LiqSentryError } from './errors.ts';
+import { classifyRevert, decodeRevert, extractRevertData, LiqSentryError, type LiqSentryErrorCode } from './errors.ts';
 import { decodePositionInfo } from './liquidity.ts';
 import { amountsForLiquidity } from './math.ts';
 import { hookedPoolOptions, poolId as computePoolId, validatePoolKey, type PoolKey } from './pool.ts';
@@ -183,6 +183,9 @@ export type PositionView = {
   readonly subscriber: Address;
 };
 
+/** Errors thrown by readPosition's pool-key check: the position's pool is outside the SDK's scope (LIM-15). */
+const unsupportedPoolErrors = new WeakSet<LiqSentryError>();
+
 const Q128 = 1n << 128n;
 const MOD = 1n << 256n;
 
@@ -210,13 +213,20 @@ export async function readPosition(
       client.readContract({ ...posm, functionName: 'getPositionLiquidity', args: [tokenId] }),
     ]);
     const [k, info] = poolAndInfo;
-    const poolKey = validatePoolKey({
-      currency0: getAddress(k.currency0),
-      currency1: getAddress(k.currency1),
-      fee: k.fee,
-      tickSpacing: k.tickSpacing,
-      hooks: getAddress(k.hooks),
-    }, hooked);
+    let poolKey: PoolKey;
+    try {
+      poolKey = validatePoolKey({
+        currency0: getAddress(k.currency0),
+        currency1: getAddress(k.currency1),
+        fee: k.fee,
+        tickSpacing: k.tickSpacing,
+        hooks: getAddress(k.hooks),
+      }, hooked);
+    } catch (e) {
+      // Same error object as before (callers see no change); only remembered so readPositions can skip it (LIM-15).
+      if (e instanceof LiqSentryError) unsupportedPoolErrors.add(e);
+      throw e;
+    }
     const { tickLower, tickUpper, hasSubscriber } = decodePositionInfo(info);
     const pool = await readPoolState(client, d, poolKey, { blockNumber, ...hooked });
     const salt = numberToHex(tokenId, { size: 32 });
@@ -256,4 +266,36 @@ export async function readPosition(
     if (cause instanceof LiqSentryError) throw cause;
     return rpcFailure(`cannot read LP NFT #${tokenId}`, cause);
   }
+}
+
+/** A position left out of a scan because its pool is outside the SDK's scope (LIM-15). */
+export type SkippedPosition = { readonly tokenId: bigint; readonly code: LiqSentryErrorCode; readonly reason: string };
+export type PositionScan = { readonly positions: readonly PositionView[]; readonly skipped: readonly SkippedPosition[] };
+
+/**
+ * Reads a list of LP NFTs (e.g. a wallet's inventory) at one block. A position whose pool the SDK does not support
+ * (validatePoolKey rejects it: native ETH currency0 = address(0), a hooked pool not in `allowedHookedPools`, ...)
+ * is skipped and reported in `skipped` with its code and reason instead of failing the whole list (LIM-15, Owner
+ * approved 10/12/2026). Only that class is skipped: any other error (RPC, missing data) still throws, and acting on
+ * the unsupported pool directly (readPosition, readPoolState, the builders) is still rejected as before.
+ */
+export async function readPositions(
+  client: ReadClient,
+  d: Deployment,
+  tokenIds: readonly bigint[],
+  options: { blockNumber?: bigint; allowedHookedPools?: readonly PoolKey[] } = {},
+): Promise<PositionScan> {
+  const at = { ...hookedPoolOptions(options), blockNumber: await pinBlock(client, options.blockNumber) }; // one block for the whole list
+  const positions: PositionView[] = [];
+  const skipped: SkippedPosition[] = [];
+  for (const tokenId of tokenIds) {
+    try {
+      positions.push(await readPosition(client, d, tokenId, at));
+    } catch (e) {
+      if (!(e instanceof LiqSentryError) || !unsupportedPoolErrors.has(e)) throw e;
+      const prefix = `[${e.code}] `;
+      skipped.push({ tokenId, code: e.code, reason: e.message.startsWith(prefix) ? e.message.slice(prefix.length) : e.message });
+    }
+  }
+  return { positions, skipped };
 }

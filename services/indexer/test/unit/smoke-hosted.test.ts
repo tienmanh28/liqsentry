@@ -78,7 +78,7 @@ function apiHandler(req: IncomingMessage, res: ServerResponse): void {
   const p = u.pathname;
   if (p === '/v1/health') return reply(res, 200, { data: { status: 'ok', database: 'up', worker: apiMode.syncStatus }, meta: { apiVersion: '1', syncStatus: apiMode.syncStatus } });
   if (p === '/v1/sync') {
-    return reply(res, 200, { data: { status: apiMode.syncStatus, workerStatus: 'LIVE', observedHead: { number: '100', hash: '0x1' }, target: '99', indexedThrough: { number: '99', hash: '0x2' }, lagBlocks: '1', confirmations: '2', window: 64, datasetRevision: '7', lastErrorClass: null }, meta: meta() });
+    return reply(res, 200, { data: { status: apiMode.syncStatus, workerStatus: 'LIVE', observedHead: { number: '100', hash: '0x1' }, target: '99', indexedThrough: { number: '99', hash: '0x2' }, ...(apiMode.syncStatus === 'DEGRADED' ? { lagBlocks: null, lagUnknownReason: 'worker_degraded' } : { lagBlocks: '1', lagUnknownReason: null }), confirmations: '2', window: 64, datasetRevision: '7', lastErrorClass: null }, meta: meta() });
   }
   if (p === '/v1/no-such-route') return err(res, 404, 'NOT_FOUND');
   if (u.searchParams.get('chainId') !== apiMode.chain) return err(res, 400, 'SCOPE_MISMATCH');
@@ -152,6 +152,15 @@ test('a correct deployment: no FAIL, exit 0, every check family ran, and only GE
   assert.ok(cs.some((c) => c.name === 'sync latency' && c.detail.includes('lag 1 blocks')), 'the latency line is printed');
   assert.ok(cs.some((c) => c.name === 'wake-up'));
   assert.ok(hits.every((h) => h.startsWith('GET ')), `GET only: ${hits.join(', ')}`);
+});
+
+test('LIM-16: a DEGRADED API reports lag null + lagUnknownReason; the smoke prints "unknown" and the reason, never "lag 0"', async () => {
+  reset();
+  apiMode.syncStatus = 'DEGRADED';
+  const cs = await runSmoke(opts());
+  const line = named(cs, 'sync latency')?.detail ?? '';
+  assert.match(line, /lag unknown \(worker_degraded\)/);
+  assert.doesNotMatch(line, /lag 0/);
 });
 
 test('CORS: an API that allows every origin ("*") or a second origin fails', async () => {

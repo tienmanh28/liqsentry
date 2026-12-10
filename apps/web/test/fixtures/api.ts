@@ -21,7 +21,7 @@ export function metaFixture(over?: { syncStatus?: string; worker?: Json; [k: str
     apiVersion: '1', chainId: CHAIN_ID, deploymentId: DEPLOYMENT_ID, datasetRevision: '7', namespace: '1',
     asOf: block(120), indexedThrough: block(120), observedHead: block(122, 'c'),
     syncStatus: 'READY',
-    worker: { status: 'LIVE', errorClass: null, updatedAt: '2026-11-26T08:00:00.000Z', ageSeconds: 2, stale: false, lagBlocks: '0', ...(worker ?? {}) },
+    worker: { status: 'LIVE', errorClass: null, updatedAt: '2026-11-26T08:00:00.000Z', ageSeconds: 2, stale: false, lagBlocks: '0', lagUnknownReason: null, ...(worker ?? {}) },
     coverage: 'completeThroughAsOf',
     confirmationPolicy: { depth: '2', meaning: 'indexing-delay' }, consensusFinality: 'unknown', source: 'canonical-indexer',
     generatedAt: '2026-11-26T08:00:02.000Z', methodology: {},
@@ -75,7 +75,7 @@ export const guardFixture = (over?: Json): Json => merge({
 
 export const txFixture = (): Json => ({ txHash: h32('9'), txFrom: addr('3'), txTo: addr('2'), events: [activityItem(0, { tokenId: null })] });
 export const syncFixture = (over?: Json): Json => merge({
-  status: 'READY', workerStatus: 'LIVE', observedHead: { number: '122', hash: h32('c') }, target: '120', indexedThrough: block(120), lagBlocks: '0',
+  status: 'READY', workerStatus: 'LIVE', observedHead: { number: '122', hash: h32('c') }, target: '120', indexedThrough: block(120), lagBlocks: '0', lagUnknownReason: null,
   confirmations: '2', window: 200, datasetRevision: '7', lastErrorClass: null,
 }, over);
 export const healthFixture = (): Json => ({ status: 'ok', database: 'up', worker: 'READY' });

@@ -82,7 +82,7 @@ const place = { block: obj({ number: uintStr, hash: hex32, time: uint }), txHash
 const metaShape = obj({
   apiVersion: lit('1'), chainId: uintStr, deploymentId: rx(/^d-[0-9a-f]{8}$/, 'deployment id (d- + 8 hex)'), datasetRevision: uintStr, namespace: uintStr,
   asOf: nul(metaBlock), indexedThrough: nul(metaBlock), observedHead: nul(metaBlock), syncStatus: oneOf(SYNC_STATUSES),
-  worker: obj({ status: text, errorClass: nul(text), updatedAt: text, ageSeconds: uint, stale: bool, lagBlocks: nul(uintStr) }),
+  worker: obj({ status: text, errorClass: nul(text), updatedAt: text, ageSeconds: uint, stale: bool, lagBlocks: nul(uintStr), lagUnknownReason: opt(nul(text)) }),
   coverage: oneOf(['completeThroughAsOf', 'unavailable'] as const),
   confirmationPolicy: obj({ depth: uintStr, meaning: text }), consensusFinality: lit('unknown'), source: lit('canonical-indexer'),
   generatedAt: text, methodology: record(text),
@@ -122,7 +122,7 @@ const guard = obj({
 });
 const tx = obj({ txHash: hex32, txFrom: nul(addr), txTo: nul(addr), events: arr(activityItem) });
 const syncData = obj({
-  status: oneOf(SYNC_STATUSES), workerStatus: text, observedHead: nul(metaBlock), target: nul(uintStr), indexedThrough: nul(metaBlock), lagBlocks: nul(uintStr),
+  status: oneOf(SYNC_STATUSES), workerStatus: text, observedHead: nul(metaBlock), target: nul(uintStr), indexedThrough: nul(metaBlock), lagBlocks: nul(uintStr), lagUnknownReason: opt(nul(text)),
   confirmations: uintStr, window: uint, datasetRevision: uintStr, lastErrorClass: nul(text),
 });
 const health = obj({ status: lit('ok'), database: lit('up'), worker: oneOf(SYNC_STATUSES) });
