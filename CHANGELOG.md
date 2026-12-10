@@ -5,6 +5,22 @@
 
 ## [Unreleased]
 
+### P7-6c-8 — LICENSE thuần MIT, test từ cấm quét thêm SECURITY.md và NOTICE
+#### Changed
+- `LICENSE` bỏ đoạn thêm sau `---`, chỉ còn văn bản MIT chuẩn (để công cụ nhận diện giấy phép của GitHub đọc đúng); ý "file ghi SPDX khác theo giấy phép ghi ở dòng đó" nay nằm ở đoạn đầu `NOTICE`; `apps/web/test/root-docs-claims.test.ts` quét thêm `SECURITY.md` và `NOTICE`, danh sách từ cấm và ngoại lệ "not audited" giữ nguyên (p7-104).
+
+### P7-6c-7 — SPDX theo giấy phép của phụ thuộc
+#### Changed
+- 41 file .sol trong `script/` và `test/` (import trực tiếp hoặc qua file dự án khác code AGPL-3.0-only của solmate, đa số kèm GPL) đổi dòng SPDX `MIT` -> `AGPL-3.0-only`, không đổi gì khác; 3 file đã deploy lên Sepolia (LiqSentryHook, ChainlinkOracleAdapter, MockUSDC) giữ nguyên để mã nguồn khớp bytecode; `LICENSE` thêm một đoạn nói MIT không áp dụng cho file ghi SPDX khác; `NOTICE` liệt kê 41 file và giải thích vì sao MockUSDC (kế thừa ERC20 AGPL của solmate) vẫn ghi MIT; README mục "License" thành "Licensing" (p7-103).
+
+### P7-6c-6 — LICENSE, NOTICE, SECURITY.md
+#### Added
+- `LICENSE`: MIT cho code do dự án viết, năm 2026, chủ sở hữu "LiqSentry contributors" (quyết định D4 của Owner, p7-99).
+- `NOTICE`: từng dependency với giấy phép đọc từ chính file giấy phép trong repo, commit ghim/phiên bản và đường dẫn file đã đọc: 10 submodule Solidity đã checkout, 12 submodule lồng chưa checkout ("not determined, needs checking"), các dependency npm trực tiếp của apps/web, packages/sdk, services/indexer. Ghi rõ phần không phải MIT/Apache/BSD: BUSL-1.1 (một phần Uniswap v4 Core, Change Date sớm hơn giữa 2027-06-15 và ngày ghi ở ENS rồi sang MIT; v3 Core, 2023-04-01 rồi sang GPL-2.0-or-later), GPL-2.0/3.0 (UniversalRouter, v2 Core, v3 Core, v3 Periphery), AGPL-3.0-only (solmate, gồm hai token test trên Sepolia), UNLICENSED (test contract của v4 Core mà 3 script biên dịch kèm), MPL-2.0 (lightningcss qua vite). Không phải tư vấn pháp lý (p7-100).
+- `SECURITY.md`: phạm vi chỉ Sepolia testnet và token test, bốn địa chỉ hợp đồng dự án đã deploy (lấy từ `apps/web/deployments/sepolia.json`), chưa audit, chỉ self-review và review bằng AI cùng họ mô hình, báo lỗ hổng qua GitHub private vulnerability reporting, không SLA, không bug bounty (p7-101).
+#### Changed
+- README: mục License trỏ tới `LICENSE` và `NOTICE` thay cho câu "No license has been chosen"; thêm mục "Reporting a vulnerability" trỏ tới `SECURITY.md` (p7-102).
+
 ### P7-6c-5 — design tokens gom về một file, giao diện không đổi
 #### Changed
 - Web: mọi màu, phông, cỡ chữ, độ đậm, khoảng cách, kích thước, bo góc, viền, vòng focus, bóng đổ và độ mờ của `apps/web` nay là biến CSS trong một file `apps/web/src/styles/tokens.css` (106 token: màu 27, chữ 29, khoảng cách 35, kích thước 4, bo góc 5, viền/focus 3, bóng 2, độ mờ 1; chưa có chuyển động), nạp đầu tiên trong `main.tsx`; `styles.css` và `styles-indexer.css` chỉ dùng `var()`, giữ nguyên tên class, thứ tự rule và cấu trúc HTML (p7-95, p7-96). Bảng tra: `docs/design/TOKENS.md` (p7-98).

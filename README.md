@@ -225,11 +225,20 @@ expiry by default and allows unlimited approvals or `setApprovalForAll` only wit
 web app (a HIGH-risk plan is not sent until the user confirms that risk, `apps/web/src/app/executor.ts`)
 and in the Anvil verification scripts (`script/local/*_verify.py`).
 
-## License
+## Licensing
 
-No license has been chosen for LiqSentry-authored code (decision pending). Dependencies keep their
-own licenses (including BUSL-1.1 for parts of v4-core and GPL for UniversalRouter); see the
-license inventory in the Master Spec before any reuse.
+Code written by the LiqSentry project is under the MIT License ([`LICENSE`](LICENSE)), except files
+whose SPDX line names another license: 41 test and script files are AGPL-3.0-only because they build on
+AGPL/GPL code. Dependencies keep their own licenses: BUSL-1.1 (Uniswap v4 Core), GPL (Universal Router,
+Uniswap v2 and v3) and AGPL-3.0-only (solmate). This project runs on testnets only and is not used for
+any commercial purpose. [`NOTICE`](NOTICE) lists every dependency, the files under AGPL-3.0-only, and
+why the contracts deployed on Sepolia keep their original SPDX line. Check those licenses yourself
+before any reuse.
+
+## Reporting a vulnerability
+
+See [`SECURITY.md`](SECURITY.md): scope (Sepolia testnet and test tokens only), review status, and
+how to report privately through GitHub.
 
 ## Documentation
 
