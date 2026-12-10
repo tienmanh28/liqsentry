@@ -87,8 +87,6 @@ export const STRINGS = {
   'prefs.expert': { vi: 'Chuyên sâu', en: 'Expert' },
   'prefs.switchLang': { vi: 'Switch to English', en: 'Chuyển sang tiếng Việt' },
   'prefs.langButton': { vi: 'EN', en: 'VI' },
-  'prefs.modeHint.easy': { vi: 'Có giải thích cho người mới. Chế độ chỉ đổi cách hiển thị, không đổi giao dịch.', en: 'Explanations for newcomers. The mode changes the display only, never the transaction.' },
-  'prefs.modeHint.expert': { vi: 'Bố cục gọn, có số liệu thô. Chế độ chỉ đổi cách hiển thị, không đổi giao dịch.', en: 'Compact layout with raw numbers. The mode changes the display only, never the transaction.' },
 
   // ---- wallet (four states, Master Spec §3.M)
   'wallet.none': { vi: 'Không phát hiện ví trong trình duyệt', en: 'No browser wallet detected' },
@@ -199,7 +197,6 @@ export const STRINGS = {
     vi: 'Swap chỉ trả token cho chính bạn (người nhận = tài khoản đang kết nối). Approval chỉ đúng số lượng cần, hạn Permit2 10 phút. Mô phỏng thành công không bảo đảm giao dịch sẽ thành công.',
     en: 'Swaps pay you only (recipient = connected account). Approvals are exact amounts with a 10-minute Permit2 expiry. A passing simulation is not a guarantee of success.',
   },
-  'swap.opLabel': { vi: 'Swap {from} → {to}', en: 'Swap {from} → {to}' },
 
   // ---- side column
   'pool.title': { vi: 'Thông tin pool', en: 'Pool' },

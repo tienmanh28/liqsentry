@@ -224,7 +224,7 @@ export function SwapView({ s, store }: { s: Shared; store: SwapFormStore }) {
                   {fmtCeil(quote.limit.maxAmountIn, tin.decimals)} {tin.symbol}
                 </Row>
               )}
-              <Row label={t('swap.slippageTol')}>{Number(quote.slippageBps) / 100}%</Row>
+              {!easy && <Row label={t('swap.slippageTol')}>{Number(quote.slippageBps) / 100}%</Row>}
               <Row label={t('swap.recipient')}>{s.account === undefined ? t('swap.recipient.connected') : t('swap.recipient.you', { account: short(s.account) })}</Row>
               <Row label={t('swap.quotedAt')} testId="quote-block">
                 {quote.blockNumber.toString()}{' '}

@@ -9,10 +9,6 @@ export const RISK_STRINGS = {
     vi: 'Dữ kiện đọc từ chain và SDK, kèm nguồn và block. Chúng mô tả điều một địa chỉ CÓ THỂ làm hoặc dữ liệu nào còn thiếu — không phải bằng chứng tấn công, cũng không phải bảo đảm ở mức hợp đồng. Cố ý không có điểm tổng hợp.',
     en: 'Facts read from the chain and the SDK, with their source and block. They describe what an address CAN do or what data is missing — not proof of an attack, and not a contract-level guarantee. There is deliberately no aggregate score.',
   },
-  'risk.easyIntro': {
-    vi: 'Mỗi thẻ là một dữ kiện đã kiểm tra được, kèm lời giải thích và việc bạn có thể làm. Ứng dụng không chấm điểm và không kết luận ví của bạn ổn hay không.',
-    en: 'Each card is a checked fact, with an explanation and what you can do. The app gives no score and does not conclude whether your wallet is fine.',
-  },
   'risk.empty': { vi: 'Chưa có tín hiệu nào.', en: 'No signal yet.' },
   'risk.empty.help': {
     vi: 'Mở trang Thanh khoản hoặc lấy báo giá swap để ứng dụng đánh giá. Không có tín hiệu không có nghĩa là không có rủi ro.',

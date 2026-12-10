@@ -84,7 +84,6 @@ const TEXT = {
   'idx.end': { vi: 'Đã hết danh sách.', en: 'End of the list.' },
   'idx.count': { vi: 'Đã tải {n} dòng', en: '{n} rows loaded' },
   'idx.col.time': { vi: 'Thời gian (UTC)', en: 'Time (UTC)' },
-  'idx.col.kind': { vi: 'Loại', en: 'Type' },
   'idx.col.block': { vi: 'Khối', en: 'Block' },
   'idx.col.logIndex': { vi: 'Log #', en: 'Log #' },
   'idx.col.tx': { vi: 'Giao dịch', en: 'Transaction' },

@@ -20,5 +20,4 @@ export const SLIPPAGE_STRINGS = {
   },
   'swap.slip.err.TOO_LOW': { vi: 'Slippage tối thiểu là 0,1% (không cho phép 0).', en: 'Minimum slippage is 0.1% (0 is not allowed).' },
   'swap.slip.blocked': { vi: 'Sửa slippage để lấy báo giá và swap.', en: 'Fix the slippage to get a quote and swap.' },
-  'lp.slip.send': { vi: 'Gửi tối đa theo slippage {pct}%', en: 'Send at most, with slippage {pct}%' },
 } as const;
