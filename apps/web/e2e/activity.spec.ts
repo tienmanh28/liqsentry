@@ -54,8 +54,9 @@ type Case = { name: string; meta: Record<string, unknown>; kind: string; flag: b
 const STATES: Case[] = [
   { name: 'stale heartbeat', meta: { syncStatus: 'STALE', worker: { stale: true, ageSeconds: 500, lagBlocks: null } }, kind: 'stale', flag: true, hidden: false, lag: 'unavailable' },
   { name: 'node_behind (waiting for the node)', meta: { syncStatus: 'WAITING_FOR_NODE', worker: { lagBlocks: null } }, kind: 'waiting_for_node', flag: false, hidden: false, lag: 'unavailable' },
-  { name: 'node_flapping (unstable node)', meta: { syncStatus: 'NODE_UNSTABLE', worker: { lagBlocks: '3' } }, kind: 'node_unstable', flag: false, hidden: false, lag: 'number' },
-  { name: 'DEGRADED (stale-data flag)', meta: { syncStatus: 'DEGRADED', worker: { lagBlocks: '9' } }, kind: 'degraded', flag: true, hidden: false, lag: 'number' },
+  { name: 'node_flapping (unstable node)', meta: { syncStatus: 'NODE_UNSTABLE', worker: { lagBlocks: '3' } }, kind: 'node_unstable', flag: false, hidden: false, lag: 'unavailable' },
+  { name: 'DEGRADED (stale-data flag)', meta: { syncStatus: 'DEGRADED', worker: { lagBlocks: '9' } }, kind: 'degraded', flag: true, hidden: false, lag: 'unavailable' },
+  { name: 'LIM-16: DEGRADED with the frozen lag 0 of the incident shows "unknown", not 0', meta: { syncStatus: 'DEGRADED', worker: { lagBlocks: '0' } }, kind: 'degraded', flag: true, hidden: false, lag: 'unavailable' },
   { name: 'catching up', meta: { syncStatus: 'CATCHING_UP', worker: { lagBlocks: '40' } }, kind: 'catching_up', flag: false, hidden: false, lag: 'number' },
   { name: 'RESYNC_REQUIRED (needs resync, no data)', meta: { syncStatus: 'RESYNC_REQUIRED', coverage: 'unavailable' }, kind: 'resync_required', flag: false, hidden: true, lag: 'unavailable' },
   { name: 'unknown lag is never shown as 0', meta: { worker: { lagBlocks: null } }, kind: 'unknown', flag: true, hidden: false, lag: 'unavailable' },
@@ -70,7 +71,7 @@ for (const c of STATES) {
     await expect(page.getByTestId('data-hidden')).toHaveCount(c.hidden ? 1 : 0);
     await expect(page.getByTestId('history-card')).toHaveCount(c.hidden ? 0 : 1);
     const lag = (await page.getByTestId('sync-lag').innerText()).trim();
-    if (c.lag === 'unavailable') expect(lag).not.toMatch(/\b0\b/);
+    if (c.lag === 'unavailable') expect(lag).not.toMatch(/\d/); // LIM-16: unknown is text ("chưa xác định" / "unknown"), never a number
     if (c.lag === 'number') expect(lag).toMatch(/\d/);
     if (c.kind !== 'resync_required') await expect(rows(page)).toHaveCount(20);
   });

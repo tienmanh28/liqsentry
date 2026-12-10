@@ -15,7 +15,7 @@ const row = (o: Partial<SyncRow> = {}): SyncRow => ({
 const opt = { confirmations: 0n, staleAfterS: 60 };
 
 test('caught up and fresh is READY; behind is CATCHING_UP with the exact lag', () => {
-  assert.deepEqual(classifySync(row(), opt), { syncStatus: 'READY', stale: false, lagBlocks: '0', target: '10', serving: true });
+  assert.deepEqual(classifySync(row(), opt), { syncStatus: 'READY', stale: false, lagBlocks: '0', lagUnknownReason: null, target: '10', serving: true });
   const c = classifySync(row({ observedHead: '25' }), opt);
   assert.deepEqual([c.syncStatus, c.lagBlocks, c.target, c.serving], ['CATCHING_UP', '15', '25', true]);
 });
@@ -35,7 +35,7 @@ test('lag is unknown (null), not 0 and not negative, when the observed head is m
 
 test('node_behind is WAITING_FOR_NODE and its observed head is the node LOW head: lag stays null even above the checkpoint', () => {
   const r = row({ status: 'DEGRADED', lastErrorClass: 'node_behind', observedHead: '4' });
-  assert.deepEqual(classifySync(r, opt), { syncStatus: 'WAITING_FOR_NODE', stale: false, lagBlocks: null, target: null, serving: true });
+  assert.deepEqual(classifySync(r, opt), { syncStatus: 'WAITING_FOR_NODE', stale: false, lagBlocks: null, lagUnknownReason: 'node_behind', target: null, serving: true });
   assert.equal(classifySync({ ...r, observedHead: '99' }, opt).lagBlocks, null, 'never inferred from a head the node said while behind');
 });
 
@@ -78,7 +78,7 @@ test('buildMeta carries every field of the envelope from one row; numbers are de
   assert.deepEqual(m, {
     apiVersion: '1', chainId: '31337', deploymentId: 'd-00000002', datasetRevision: '3', namespace: '1',
     asOf: { number: '10', hash: H(10) }, indexedThrough: { number: '10', hash: H(10) }, observedHead: { number: '12', hash: H(10) },
-    syncStatus: 'CATCHING_UP', worker: { status: 'SYNCING', errorClass: null, updatedAt: '2026-11-25T10:00:00.000Z', ageSeconds: 2, stale: false, lagBlocks: '2' },
+    syncStatus: 'CATCHING_UP', worker: { status: 'SYNCING', errorClass: null, updatedAt: '2026-11-25T10:00:00.000Z', ageSeconds: 2, stale: false, lagBlocks: '2', lagUnknownReason: null },
     coverage: 'completeThroughAsOf', confirmationPolicy: { depth: '0', meaning: 'indexing-delay' }, consensusFinality: 'unknown', source: 'canonical-indexer',
     generatedAt: '2026-11-25T10:00:05.000Z', methodology: { k: 'v' },
   });

@@ -266,7 +266,9 @@ export async function runSmoke(o: SmokeOptions, emit: (c: Check) => void = () =>
     const num = (v: unknown): string => (isObj(v) && (typeof v['number'] === 'string' || typeof v['number'] === 'number') ? String(v['number']) : 'unknown');
     const lag = typeof data['lagBlocks'] === 'string' || typeof data['lagBlocks'] === 'number' ? Number(data['lagBlocks']) : undefined;
     const worker = isObj(meta['worker']) ? meta['worker'] : {};
-    const lagText = lag === undefined || !Number.isFinite(lag) ? 'unknown' : `${lag} blocks (about ${lag * 12} s of Sepolia blocks)`;
+    // LIM-16: lag null means UNKNOWN (the API says why in lagUnknownReason), never "0 blocks"
+    const why = typeof data['lagUnknownReason'] === 'string' ? ` (${data['lagUnknownReason']})` : '';
+    const lagText = lag === undefined || !Number.isFinite(lag) ? `unknown${why}` : `${lag} blocks (about ${lag * 12} s of Sepolia blocks)`;
     add('INFO', 'sync latency', `indexed through block ${num(data['indexedThrough'])}, observed head ${num(data['observedHead'])}, lag ${lagText}, worker heartbeat ${String(worker['ageSeconds'])} s ago, worker ${String(data['workerStatus'])}`);
     if (status === 'READY') add('PASS', 'indexer sync', 'READY (lag 0)');
     else if (status === 'BLOCKED_CONFIG' || status === 'RESYNC_REQUIRED') add('FAIL', 'indexer sync', `${status}: the indexer refuses to serve; see the runbook (it needs the operator)`);
