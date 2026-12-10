@@ -6,8 +6,8 @@
 export const RISK_STRINGS = {
   'risk.title': { vi: 'Tín hiệu rủi ro (Risk signals)', en: 'Risk signals' },
   'risk.intro': {
-    vi: 'Dữ kiện đọc từ chain và SDK, kèm nguồn và block. Chúng mô tả điều một địa chỉ CÓ THỂ làm hoặc dữ liệu nào còn thiếu — không phải bằng chứng tấn công, cũng không phải bảo đảm ở mức hợp đồng. Cố ý không có điểm tổng hợp.',
-    en: 'Facts read from the chain and the SDK, with their source and block. They describe what an address CAN do or what data is missing — not proof of an attack, and not a contract-level guarantee. There is deliberately no aggregate score.',
+    vi: 'Dữ kiện on-chain: không phải bằng chứng tấn công, không phải bảo đảm. Cố ý không có điểm tổng hợp.',
+    en: 'On-chain facts: not proof of an attack, and not a guarantee. There is deliberately no aggregate score.',
   },
   'risk.empty': { vi: 'Chưa có tín hiệu nào.', en: 'No signal yet.' },
   'risk.empty.help': {
@@ -109,8 +109,8 @@ export const RISK_STRINGS = {
   },
   'act.empty': { vi: 'Chưa có giao dịch nào trong phiên này.', en: 'No transaction yet in this session.' },
   'act.empty.help': {
-    vi: 'Khi bạn swap hoặc thao tác thanh khoản, giao dịch sẽ hiện ở đây kèm trạng thái, block và mã giao dịch (tx hash). Yêu cầu bạn từ chối trong ví không được gửi nên không hiện ở đây.',
-    en: 'When you swap or manage liquidity, the transaction appears here with its status, block and tx hash. Requests you reject in the wallet are not sent, so they are not listed.',
+    vi: 'Giao dịch hiện ở đây. Yêu cầu bạn từ chối trong ví không được gửi.',
+    en: 'Transactions will appear here. Requests you reject in the wallet are not sent.',
   },
   'act.col.op': { vi: 'Thao tác', en: 'Operation' },
   'act.col.status': { vi: 'Trạng thái', en: 'Status' },

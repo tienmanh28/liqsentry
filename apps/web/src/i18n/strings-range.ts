@@ -5,8 +5,8 @@
 export const RANGE_STRINGS = {
   'range.custom': { vi: 'Tùy chỉnh', en: 'Custom' },
   'range.custom.help.easy': {
-    vi: 'Nhập giá thấp và giá cao bạn muốn (giá {unit}). Ứng dụng đổi sang tick, làm tròn ra ngoài về bội của {spacing} tick để khoảng thật luôn bao trọn khoảng bạn nhập, rồi hiện cả hai.',
-    en: 'Enter the low and high price you want ({unit}). The app converts them to ticks and rounds outward to a multiple of {spacing} so the real range always covers the one you typed, then shows both.',
+    vi: 'Nhập giá thấp, cao ({unit}). Khoảng thật làm tròn ra ngoài, bội {spacing} tick, bao trọn khoảng nhập.',
+    en: 'Enter the low and high price ({unit}). The real range rounds outward to multiples of {spacing} ticks, covering yours.',
   },
   'range.custom.help.expert': {
     vi: 'Nhập trực tiếp tickLower và tickUpper; cả hai phải là bội của tickSpacing = {spacing}.',
@@ -57,8 +57,8 @@ export const RANGE_STRINGS = {
   'lp.prev.title.collect': { vi: 'Xem trước giao dịch nhận phí', en: 'Preview the collect-fees transaction' },
   'lp.prev.title.burn': { vi: 'Xem trước giao dịch rút hết & đóng NFT', en: 'Preview the withdraw-all & burn transaction' },
   'lp.prev.burnWarn': {
-    vi: 'Không hoàn tác được: LP NFT bị đốt vĩnh viễn. Toàn bộ thanh khoản được rút về ví (không ít hơn mức tối thiểu bên dưới), muốn có lại vị thế phải mở vị thế mới.',
-    en: 'Cannot be undone: the LP NFT is burned permanently. All liquidity is withdrawn to your wallet (never below the minimum shown), and to have the position again you must open a new one.',
+    vi: 'Không hoàn tác được: NFT bị đốt hẳn; rút hết về ví, không dưới mức tối thiểu.',
+    en: 'Cannot be undone: the NFT is burned for good; everything goes to your wallet, never below the minimum.',
   },
   'lp.prev.exit': {
     vi: 'Thao tác này không bị oracle hay TradeGuard chặn, kể cả khi oracle lỗi hoặc giá lệch quá ngưỡng.',

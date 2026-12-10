@@ -22,13 +22,13 @@ export const LIQUIDITY_STRINGS = {
   'lp.coverage.incomplete': { vi: 'Quét CHƯA ĐẦY ĐỦ: NFT ngoài khoảng block đã quét sẽ bị thiếu.', en: 'INCOMPLETE scan: NFTs outside the scanned range would be missing.' },
   'lp.empty': { vi: 'Bạn chưa có vị thế thanh khoản nào.', en: 'You have no liquidity position yet.' },
   'lp.empty.easy': {
-    vi: 'Dùng khung “Mở vị thế mới” để gửi hai token vào một pool trong khoảng giá bạn chọn. Bạn nhận một LP NFT đại diện cho vị thế; sau này dùng NFT đó để nhận phí hoặc rút thanh khoản.',
-    en: 'Use “Open a new position” to deposit two tokens into a pool within a price range you choose. You receive an LP NFT that represents the position; use it later to collect fees or remove liquidity.',
+    vi: 'Dùng khung “Mở vị thế mới” để gửi hai token. Bạn nhận một LP NFT.',
+    en: 'Use “Open a new position” to deposit two tokens. You receive an LP NFT.',
   },
   'lp.empty.expert': { vi: 'Không có LP NFT nào thuộc tài khoản này trong phạm vi quét ở trên.', en: 'No LP NFT owned by this account within the scan coverage above.' },
   'lp.exitNote': {
-    vi: 'Rút thanh khoản và nhận phí không bị TradeGuard hay oracle chặn: hook chỉ kiểm tra swap (beforeSwap). Các thao tác này vẫn có thể thất bại vì lý do khác, ví dụ mức tối thiểu (slippage), hết hạn (deadline) hoặc hợp đồng subscriber.',
-    en: 'Removing liquidity and collecting fees are not blocked by TradeGuard or the oracle: the hook only checks swaps (beforeSwap). These actions can still fail for other reasons, e.g. minimum amounts (slippage), the deadline or a subscriber contract.',
+    vi: 'Rút, nhận phí không bị TradeGuard hay oracle chặn (chỉ beforeSwap); có thể lỗi vì slippage, deadline, subscriber.',
+    en: 'Removing liquidity and collecting fees are not blocked by TradeGuard or the oracle (beforeSwap only); they can fail on slippage, deadline or a subscriber.',
   },
 
   // ---- one position
@@ -65,12 +65,12 @@ export const LIQUIDITY_STRINGS = {
     en: 'The current price is inside your range: the position is active and earns swap fees.',
   },
   'range.body.BELOW_RANGE': {
-    vi: 'Giá đang thấp hơn khoảng giá của bạn: vị thế hiện chỉ giữ token thứ nhất và không nhận phí cho tới khi giá quay lại. Bản thân điều này không phải khoản lỗ.',
-    en: 'The price is under your range: the position currently holds only the first token and earns no fees until the price returns. This is not a loss by itself.',
+    vi: 'Giá dưới khoảng: chỉ giữ token thứ nhất, tạm không nhận phí. Tự nó không phải khoản lỗ.',
+    en: 'Price below your range: only the first token is held, no fees for now. This is not a loss by itself.',
   },
   'range.body.ABOVE_RANGE': {
-    vi: 'Giá đang cao hơn khoảng giá của bạn: vị thế hiện chỉ giữ token thứ hai và không nhận phí cho tới khi giá quay lại. Bản thân điều này không phải khoản lỗ.',
-    en: 'The price is over your range: the position currently holds only the second token and earns no fees until the price returns. This is not a loss by itself.',
+    vi: 'Giá trên khoảng: chỉ giữ token thứ hai, tạm không nhận phí. Tự nó không phải khoản lỗ.',
+    en: 'Price above your range: only the second token is held, no fees for now. This is not a loss by itself.',
   },
   'range.body.CLOSED': { vi: 'NFT này không còn thanh khoản. Có thể đốt (burn) để đóng hẳn.', en: 'No liquidity is left in this NFT. It can be burned to close it completely.' },
   'range.body.UNKNOWN': { vi: 'Không xác định được trạng thái pool (pool chưa được khởi tạo).', en: 'The pool state could not be determined (pool not initialized).' },
@@ -83,8 +83,8 @@ export const LIQUIDITY_STRINGS = {
   },
   'range.bar.now': { vi: 'Giá hiện tại ≈ {current} ({side})', en: 'Current price ≈ {current} ({side})' },
   'range.bar.easy': {
-    vi: 'Thanh ngang là trục giá. Đoạn tô màu là khoảng giá của vị thế, vạch dọc là giá hiện tại. Vạch nằm trong đoạn tô thì thanh khoản đang được dùng và nhận phí; nằm ngoài thì tạm thời không nhận phí. Giá ở đây là gần đúng, tính từ tick.',
-    en: 'The bar is a price axis. The shaded part is the position’s price range, the vertical line is the current price. Inside the shaded part the liquidity is used and earns fees; outside it earns nothing for now. Prices here are approximate, derived from ticks.',
+    vi: 'Thanh ngang là trục giá, đoạn tô là khoảng của bạn. Vạch giá nằm trong thì nhận phí.',
+    en: 'The bar is a price axis; the shaded part is your range. While the price line is inside it, you earn fees.',
   },
 
   // ---- position actions
@@ -96,8 +96,8 @@ export const LIQUIDITY_STRINGS = {
   'lp.act.pct': { vi: 'Phần trăm muốn rút', en: 'Percent to remove' },
   'lp.act.addTo': { vi: 'Thêm tối đa {symbol}', en: 'Add up to {symbol}' },
   'lp.act.help': {
-    vi: 'Nhận phí: chuyển phí đã tích lũy về ví, không đụng tới thanh khoản. Rút thanh khoản: lấy lại một phần (%) token đã góp. Thêm thanh khoản: góp thêm vào cùng khoảng giá. Rút hết & đóng NFT: rút toàn bộ rồi đốt LP NFT.',
-    en: 'Collect fees: sends accrued fees to your wallet without touching liquidity. Remove liquidity: takes back a share (%) of your deposit. Add liquidity: deposits more into the same range. Withdraw all & burn: removes everything, then burns the LP NFT.',
+    vi: 'Nhận phí: chỉ lấy phí. Rút: lấy lại một phần. Thêm: góp thêm. Rút hết: đóng vị thế, đốt NFT.',
+    en: 'Collect fees: takes fees only. Remove: takes back a share. Add: deposits more. Withdraw all: closes the position, burns the NFT.',
   },
   'lp.op.collect': { vi: 'Nhận phí #{id}', en: 'Collect fees #{id}' },
   'lp.op.decrease': { vi: 'Rút {pct}% vị thế #{id}', en: 'Decrease #{id} by {pct}%' },
@@ -114,15 +114,15 @@ export const LIQUIDITY_STRINGS = {
   },
   'mint.max': { vi: 'Tối đa {symbol} muốn gửi', en: 'Max {symbol}' },
   'mint.note': {
-    vi: 'Liquidity là mức lớn nhất mà ngân sách của bạn cho phép quanh giá hiện tại; hợp đồng có thể lấy thêm tới +{slip}% (slippage) so với lượng gửi đã tính. NFT được mint về tài khoản đang kết nối.',
-    en: 'Liquidity is the largest amount your budgets allow around the current price; the contract may pull up to +{slip}% slippage above the computed deposit. The NFT is minted to your connected account.',
+    vi: 'Liquidity: mức lớn nhất ngân sách cho phép; có thể lấy thêm tới +{slip}%. NFT về ví bạn.',
+    en: 'Liquidity: the most your budgets allow; up to +{slip}% more may be pulled. The NFT goes to your wallet.',
   },
   'mint.submit': { vi: 'Xem lại & mở vị thế', en: 'Review & mint' },
   'mint.submit.confirmDrift': { vi: 'Đồng ý số mới & mở vị thế', en: 'Accept new amounts & mint' },
   'mint.drift.title': { vi: 'Số token tối đa đã đổi', en: 'The maximum amounts changed' },
   'mint.drift.body': {
-    vi: 'Giá trong pool vừa thay đổi, nên lượng tối đa cần gửi khác với bản xem trước: trước {old0} {t0} + {old1} {t1}, nay {new0} {t0} + {new1} {t1}. Chưa gửi gì tới ví. Nếu đồng ý với số mới, bấm lại nút bên dưới.',
-    en: 'The pool price just moved, so the most you must send differs from the preview: before {old0} {t0} + {old1} {t1}, now {new0} {t0} + {new1} {t1}. Nothing was sent to your wallet. If you accept the new amounts, press the button below again.',
+    vi: 'Giá pool vừa đổi: trước {old0} {t0} + {old1} {t1}, nay {new0} {t0} + {new1} {t1}. Chưa gửi tới ví; đồng ý thì bấm lại.',
+    en: 'The pool price moved: before {old0} {t0} + {old1} {t1}, now {new0} {t0} + {new1} {t1}. Nothing was sent; to accept, press again.',
   },
   'mint.drift.raw': {
     vi: 'Tối đa (đơn vị nhỏ nhất): trước {raw_old0} / {raw_old1}, nay {raw_new0} / {raw_new1}; ngưỡng so sánh = slippage {slip}%.',
@@ -131,8 +131,8 @@ export const LIQUIDITY_STRINGS = {
   'lp.drift.title.max': { vi: 'Số token tối đa đã đổi', en: 'The maximum amounts changed' },
   'lp.drift.title.min': { vi: 'Số token tối thiểu bạn nhận đã đổi', en: 'The minimum amounts you receive changed' },
   'lp.drift.body': {
-    vi: 'Giá trong pool vừa thay đổi, nên số trong giao dịch khác với bản xem trước: trước {old0} {t0} + {old1} {t1}, nay {new0} {t0} + {new1} {t1}. Chưa gửi gì tới ví. Nếu đồng ý với số mới, bấm lại nút.',
-    en: 'The pool price just moved, so the amounts in the transaction differ from the preview: before {old0} {t0} + {old1} {t1}, now {new0} {t0} + {new1} {t1}. Nothing was sent to your wallet. If you accept the new amounts, press the button again.',
+    vi: 'Giá pool vừa đổi: trước {old0} {t0} + {old1} {t1}, nay {new0} {t0} + {new1} {t1}. Chưa gửi tới ví; đồng ý thì bấm lại.',
+    en: 'The pool price moved: before {old0} {t0} + {old1} {t1}, now {new0} {t0} + {new1} {t1}. Nothing was sent; to accept, press again.',
   },
   'lp.drift.raw': {
     vi: 'Đơn vị nhỏ nhất: trước {raw_old0} / {raw_old1}, nay {raw_new0} / {raw_new1}; ngưỡng so sánh = slippage {slip}%.',
@@ -140,8 +140,8 @@ export const LIQUIDITY_STRINGS = {
   },
   'lp.act.confirmDrift': { vi: 'Đồng ý số mới & gửi', en: 'Accept new amounts & send' },
   'mint.summary': {
-    vi: 'Bạn gửi tối đa {max0} {t0} và {max1} {t1} (slippage {slip}%) vào khoảng giá ≈ {lower} – {upper} {unit} (giá hiện tại ≈ {current}). Bạn nhận 1 LP NFT; giao dịch hết hạn sau {minutes} phút kể từ lúc bấm.',
-    en: 'You deposit at most {max0} {t0} and {max1} {t1} (slippage {slip}%) into the price range ≈ {lower} – {upper} {unit} (current price ≈ {current}). You receive 1 LP NFT; the transaction expires {minutes} minutes after you press the button.',
+    vi: 'Bạn gửi tối đa {max0} {t0}, {max1} {t1} (slippage {slip}%) vào khoảng ≈{lower}–{upper} {unit}, giá nay ≈{current}; hết hạn sau {minutes} phút.',
+    en: 'You deposit at most {max0} {t0}, {max1} {t1} (slippage {slip}%) into ≈{lower}–{upper} {unit}, price now ≈{current}; expires {minutes} minutes after you press.',
   },
   'mint.step2': { vi: 'Mint: tạo vị thế và nhận LP NFT', en: 'Mint: create the position and receive the LP NFT' },
   'mint.steps.why': {
@@ -153,7 +153,7 @@ export const LIQUIDITY_STRINGS = {
   'mint.raw.spender': { vi: 'spender (PositionManager, qua Permit2)', en: 'spender (PositionManager, via Permit2)' },
   'mint.raw.max': { vi: 'Lượng {symbol} tối đa (amount{n}Max, base units)', en: 'amount{n}Max ({symbol}, base units)' },
   'mint.raw.note': {
-    vi: 'Bản xem trước dựng bằng đúng hàm planMint; khi bấm, giao dịch được dựng lại theo block mới nhất (deadline và lượng token có thể khác nếu đã có block mới).',
-    en: 'Preview built with the same planMint; on submit the plan is rebuilt at the latest block (deadline and amounts differ if new blocks were mined).',
+    vi: 'Kết quả planMint lúc này; khi gửi, lượng token và deadline được tính lại.',
+    en: 'planMint output for now; on submit the amounts and deadline are recomputed.',
   },
 } as const;

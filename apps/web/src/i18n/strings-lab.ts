@@ -2,8 +2,8 @@
 export const LAB_STRINGS = {
   'lab.title': { vi: 'Lab bằng chứng TradeGuard (11 kịch bản)', en: 'TradeGuard evidence lab (11 scenarios)' },
   'lab.intro': {
-    vi: 'Trang này đọc MỘT ảnh chụp bằng chứng đã làm sạch, đi kèm bản build web. Ảnh chụp này được tạo từ một lần chạy trên Anvil local (chain 31337), KHÔNG phải trên Sepolia, kể cả khi bạn đang xem bản Sepolia. Không có API nào được gọi và trang không chạy lại kịch bản. Tên, mô tả và tên kiểm tra của kịch bản giữ nguyên tiếng Anh như trong bằng chứng gốc.',
-    en: 'This page reads ONE sanitized evidence snapshot shipped with the web build. The snapshot comes from one run on a local Anvil chain (31337), NOT on Sepolia, even when you are viewing the Sepolia site. No API is called and the page does not rerun the scenarios. Scenario titles, descriptions and check names stay as in the original evidence.',
+    vi: 'Ghi sẵn từ MỘT lần chạy trên Anvil, không phải Sepolia; không gọi API. Tên kịch bản giữ tiếng Anh.',
+    en: 'Pre-recorded from ONE run on Anvil, not Sepolia; no API is called. Scenario names stay in English.',
   },
   'lab.loading': { vi: 'Đang tải bằng chứng…', en: 'Loading the evidence…' },
   'lab.error': { vi: 'Không đọc được bằng chứng Lab ({error}). Không hiển thị kết quả nào.', en: 'The Lab evidence could not be read ({error}). No result is shown.' },
@@ -20,8 +20,8 @@ export const LAB_STRINGS = {
   'lab.summary': { vi: 'TEST PASS {pass}/{total}', en: 'TEST PASS {pass}/{total}' },
   'lab.summary.fail': { vi: 'TEST FAIL: {fail} trên {total} kịch bản không khớp kỳ vọng', en: 'TEST FAIL: {fail} of {total} scenarios do not match the expectation' },
   'lab.notProof': {
-    vi: 'PASS nghĩa là: trên fixture này, kết quả quan sát bằng kết quả kỳ vọng ghi trong kịch bản. Đây không phải chứng minh hệ thống không có lỗi, không phải lời hứa chống được mọi kiểu tấn công, và không nói gì về mạng thật.',
-    en: 'PASS means: on this fixture the observed result equals the expected result written in the scenario. It is not a proof that the system has no defects, not a promise against every attack, and says nothing about a real network.',
+    vi: 'PASS trên fixture, không phải mạng thật: không chứng minh hết lỗi hay chặn mọi tấn công.',
+    en: 'PASS on a fixture, not a real network: not proof of no defects or of stopping every attack.',
   },
   'lab.rawNote': { vi: 'Mọi số lượng token ở đây là đơn vị thô của mUSDC/mWETH thử nghiệm, KHÔNG phải USD.', en: 'Every token amount here is raw units of test mUSDC/mWETH, NOT USD.' },
   'lab.limits.title': { vi: 'Giới hạn đã biết của lớp bảo vệ', en: 'Known limits of the guard' },
