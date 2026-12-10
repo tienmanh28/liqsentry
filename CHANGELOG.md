@@ -5,6 +5,29 @@
 
 ## [Unreleased]
 
+### P7-6c-12 — Master Spec v2.48-DRAFT (Claude soạn theo chỉ thị Owner; chưa Owner sign-off)
+#### Changed
+- `LIQSENTRY_MASTER_SPEC.md` B1: A-07 CHẤP NHẬN (Owner 03/12/2026; giả định kẻ tấn công là LP giữ 100% thanh khoản, `docs/deploy/RUNBOOK-R2-L3.md:102-104`); hosted CI: `verify.sh` gồm WP-1..WP-3 nên mọi lần chạy `ci.yml` đều phủ; `datasetRevision` chỉ đổi khi thay dữ liệu đã phục vụ (reorg/rewind), swap mới chỉ nối thêm.
+- B2: P0-D06 chốt: bằng chứng chính cho swap bị chặn là `eth_call` tại một block, không phải giao dịch revert on-chain; LIM-13, TH-034, TH-035, §9.12.3: R-01 được phát hiện, không ngăn chặn; slippage FE-D02 và EI-09 khớp `apps/web/src/lib/slippage.ts`.
+- B3: §7.2 thêm LIM-15..LIM-18 (vị thế pool không hỗ trợ làm hỏng bảng LP và `/v1/sync` lag 0 khi `DEGRADED`: Owner duyệt sửa 10/12/2026, chưa làm; RPC công khai không như nhau, đã chuyển sang Tenderly gateway; hosting miễn phí ngủ, kèm số đo); §11.36 trỏ tới `THREAT-MODEL.md`, `SECURITY.md`, `NOTICE`, `LICENSE`, `docs/design/TOKENS.md` và ghi điều kiện (a) của §11.30 (review độc lập khác họ mô hình) vẫn OPEN.
+- P7-6c-13: vá 4 chỗ tài liệu lạc hậu so với code: hosted CI cho P4/P5 (§11.30–11.34) ghi rõ `verify.sh` gồm P4, SDK và web nên mọi lần chạy `ci.yml` đều phủ; LIM-13: ràng buộc 31337 ở DB đã có (migration 0015, `LQ007`), owner/superuser vẫn vượt được; A-07 trong `docs/deploy/RUNBOOK-R2-L3.md` và `THREAT-MODEL.md` §6 khớp Spec (CHẤP NHẬN 03/12/2026); §11.1 đổi tiêu đề thành sổ quyết định đã quyết và đang chờ.
+- P7-6c-14: `THREAT-MODEL.md` trích dẫn Master Spec theo §mục và mã (25 trích dẫn trên 17 dòng, không còn số dòng); TM-NEW-01/02 và mục 7 trỏ tới LIM-15/LIM-16 (Owner duyệt sửa 10/12/2026, chưa làm); §9.12.3 và §11.35: ràng buộc 31337 ở DB không còn hoãn (migration 0015, `LQ007`), owner/superuser vẫn tắt được trigger; §11.23/§11.24: P3 hosted NOT_RUN lúc ghi, nay `verify.sh` gồm suite P3 và `p302_run.sh` nên mọi lần chạy `ci.yml` đều phủ; dòng lịch sử v2.48 thêm P7-6c-13/14.
+
+### P7-6c-11 — THREAT-MODEL.md: truy test đã có cho các threat Open
+#### Changed
+- `THREAT-MODEL.md`: 10 trong 11 mã Open có dòng ở mục 5 dẫn tới test đã có (TH-008/023/030 có bằng chứng; TH-011/027/029/033/039/042/046 phủ một phần, phần hở ghi rõ); TH-005 vẫn Open; không viết test mới.
+
+### P7-6c-10 — THREAT-MODEL.md: lý do cho 13 threat chưa phân tích
+#### Changed
+- `THREAT-MODEL.md` mục 8: bảng lý do cho 13 TH chưa phân tích (005/008/009/011/023/027/029/030/033/039/042/046/048), mỗi mã một loại lý do (11 "Open", 2 "Upstream"); dòng TH-046 và TH-048 ở mục 5 trỏ về bảng này.
+
+### P7-6c-9 — THREAT-MODEL.md
+#### Added
+- `THREAT-MODEL.md` (tiếng Anh, cho người review kỹ thuật; self-review, không phải review độc lập): phạm vi, tài sản, tác nhân và ranh giới tin cậy, 7 giả định kèm hệ quả nếu sai, 46 dòng mối đe dọa theo 5 thành phần (dùng lại ID TH/LIM/A/R2 của Master Spec; 4 mục mới TM-NEW-01..04 có lý do), giới hạn đã chấp nhận, bài học vận hành thật, ngoài phạm vi, điều cần có trước mainnet. Mỗi biện pháp trích `file:dòng` hoặc tên test, nếu không thì ghi "claimed, not verified". Ghi rõ lệch trạng thái A-07 (Master Spec vẫn "CHỜ OWNER"); Master Spec không bị sửa.
+#### Changed
+- `SECURITY.md`: câu "threat model sẽ thêm sau" thành liên kết tới `THREAT-MODEL.md`.
+- `apps/web/test/root-docs-claims.test.ts` quét thêm `THREAT-MODEL.md` (đỏ trước khi sửa, xanh 4/4 sau; 2/2 mutant bị bắt).
+
 ### P7-6c-8 — LICENSE thuần MIT, test từ cấm quét thêm SECURITY.md và NOTICE
 #### Changed
 - `LICENSE` bỏ đoạn thêm sau `---`, chỉ còn văn bản MIT chuẩn (để công cụ nhận diện giấy phép của GitHub đọc đúng); ý "file ghi SPDX khác theo giấy phép ghi ở dòng đó" nay nằm ở đoạn đầu `NOTICE`; `apps/web/test/root-docs-claims.test.ts` quét thêm `SECURITY.md` và `NOTICE`, danh sách từ cấm và ngoại lệ "not audited" giữ nguyên (p7-104).

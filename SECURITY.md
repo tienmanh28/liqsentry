@@ -70,7 +70,8 @@ Known limitations are documented, not hidden:
   lists behaviours of the official Uniswap contracts that this project reproduces in tests but
   does not patch, and explains that the recipient and approval checks are off-chain checks in
   the SDK and web app, not on-chain protections.
-- A threat model, `THREAT-MODEL.md`, will be added in a later step; it does not exist yet.
+- The threat model, [`THREAT-MODEL.md`](THREAT-MODEL.md), lists threats by component, the evidence
+  for each mitigation, accepted limitations and what a mainnet deployment would still need.
 
 Third-party licenses, including the non-MIT licenses of some Uniswap code, are listed in
 [`NOTICE`](NOTICE).
