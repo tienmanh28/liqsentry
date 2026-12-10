@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### P7-6c-12 — Master Spec v2.48-DRAFT (Claude soạn theo chỉ thị Owner; chưa Owner sign-off)
+#### Changed
+- `LIQSENTRY_MASTER_SPEC.md` B1: A-07 CHẤP NHẬN (Owner 03/12/2026; giả định kẻ tấn công là LP giữ 100% thanh khoản, `docs/deploy/RUNBOOK-R2-L3.md:102-104`); hosted CI: `verify.sh` gồm WP-1..WP-3 nên mọi lần chạy `ci.yml` đều phủ; `datasetRevision` chỉ đổi khi thay dữ liệu đã phục vụ (reorg/rewind), swap mới chỉ nối thêm.
+- B2: P0-D06 chốt: bằng chứng chính cho swap bị chặn là `eth_call` tại một block, không phải giao dịch revert on-chain; LIM-13, TH-034, TH-035, §9.12.3: R-01 được phát hiện, không ngăn chặn; slippage FE-D02 và EI-09 khớp `apps/web/src/lib/slippage.ts`.
+- B3: §7.2 thêm LIM-15..LIM-18 (vị thế pool không hỗ trợ làm hỏng bảng LP và `/v1/sync` lag 0 khi `DEGRADED`: Owner duyệt sửa 10/12/2026, chưa làm; RPC công khai không như nhau, đã chuyển sang Tenderly gateway; hosting miễn phí ngủ, kèm số đo); §11.36 trỏ tới `THREAT-MODEL.md`, `SECURITY.md`, `NOTICE`, `LICENSE`, `docs/design/TOKENS.md` và ghi điều kiện (a) của §11.30 (review độc lập khác họ mô hình) vẫn OPEN.
+
 ### P7-6c-11 — THREAT-MODEL.md: truy test đã có cho các threat Open
 #### Changed
 - `THREAT-MODEL.md`: 10 trong 11 mã Open có dòng ở mục 5 dẫn tới test đã có (TH-008/023/030 có bằng chứng; TH-011/027/029/033/039/042/046 phủ một phần, phần hở ghi rõ); TH-005 vẫn Open; không viết test mới.
