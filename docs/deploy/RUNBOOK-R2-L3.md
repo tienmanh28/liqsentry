@@ -101,4 +101,4 @@ Lưu log ở `~/liqsentry-clean-checks/` (công cụ tự ghi vào `p7/p7-3b/rep
 - **`repin.sh --execute --account` (keystore thật) và lời nhắc gõ chain id của nó chưa từng được chạy thật** ngoài kiểm cú pháp cờ và diễn tập trên fork; lần đầu sẽ là lần re-pin thật, dưới sự duyệt của Owner. (Đường `--account` và ô mật khẩu qua ống lọc của wrapper đã chạy thật ở `deploy_stage.sh`, ba chặng ngày 03/12/2026, nhưng `repin.sh` là script khác.)
 - **A-07 (ghi nhận là giới hạn đã chấp nhận cho phạm vi Sepolia demo):** một LP sở hữu 100% thanh khoản có thể đẩy giá pool lệch oracle hơn M (ví dụ 216 bps) và chặn một chiều swap của người khác;
   phí 0,1% trả cho chính LP đó nên chi phí đo được là 0. Hệ quả chỉ là **tê liệt pool của chính họ**: chiều cải thiện luôn qua, nên ai cũng kéo lại được bằng công cụ trên.
-  Master Spec (§11.35, dòng A-07) vẫn ghi "CHỜ OWNER"; mục này theo chỉ thị của nhiệm vụ P7-3b Phần B và **không sửa Spec**. Owner chốt chính thức khi cập nhật Spec.
+  Owner đã chấp nhận ngày 03/12/2026 với đúng giả định này (kẻ tấn công là LP nắm 100% thanh khoản); Master Spec v2.48 ghi CHẤP NHẬN ở §11.1 (dòng A-07) và §11.35.

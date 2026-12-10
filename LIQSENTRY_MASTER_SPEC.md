@@ -2788,7 +2788,7 @@ Phạm vi phân tích: standard WETH/MockUSDC ERC-20, một supported hooked Poo
 | LIM-10 | *(v2.47, Owner 02/12/2026)* A-02/R2-L3: pool có hook có thể bị khởi tạo hoặc dời giá trước khi LP nạp thanh khoản. Biện pháp là vận hành (init+mint một tx; kéo về giá oracle rồi nạp trong một tx; UI cảnh báo pool lệch/thanh khoản mỏng). Dời giá pool có thanh khoản của người khác vẫn làm được, chi phí tăng theo thanh khoản; PoC không mô phỏng MEV | TH-049; §8.2.2 R2-L3; pp7-06 |
 | LIM-11 | *(v2.47)* I-02: hook KHÔNG tự kiểm `updatedAt`; hook tin adapter oracle. Mọi adapter phải qua suite độ tươi oracle (pp7-05 `eda350e`); phải xem lại nếu có nhiều adapter | TH-017..019; §8.2.2 |
 | LIM-12 | *(v2.47)* Permit2 của UniversalRouter là `internal immutable`, SDK/web không ràng buộc được (chỉ ràng qua `PositionManager.permit2()`); quoter giả trả đúng `poolManager()` vẫn lọt kiểm tra mặc định | TH-001/003; §8.7.1 (FB-2) |
-| LIM-13 | *(v2.47)* Indexer: owner/superuser của DB vượt mọi trigger/guard; nhóm "writer bị chiếm" (R-01 giả `reorg_log` để giấu block canonical, resurrection) hoãn sang P7 cùng DB-hardening (cảnh báo `audit_log`, ràng buộc 31337 ở DB). *(v2.48)* R-01 từ P7-2 (`services/indexer/db/migrations/0014_reorg_log_audit.sql`, commit `a1595b4`) là **phát hiện, không ngăn chặn**: dòng `reorg_log` giả vẫn được ghi, nhưng để lại `audit_log` kind `reorg_unexplained` và một dòng `canonical_flip` cho mỗi block bị giấu (`services/indexer/test/db/guards-p7.pg.ts:51`); rewind thật làm bằng tay qua `cas_checkpoint` không bị audit, chỉ lộ ra qua `datasetRevision` mới (`:91`); `audit_log` chỉ được đọc bằng `services/indexer/scripts/audit-check.ts` (chạy tay, exit 1 khi có dòng mới), chưa có cảnh báo tự động; resurrection và owner/superuser vẫn không bị chặn | TH-034/035; §9.12.3 |
+| LIM-13 | *(v2.47)* Indexer: owner/superuser của DB vượt mọi trigger/guard; nhóm "writer bị chiếm" (R-01 giả `reorg_log` để giấu block canonical, resurrection) hoãn sang P7 cùng DB-hardening (cảnh báo `audit_log`, ràng buộc 31337 ở DB). *(v2.48)* R-01 từ P7-2 (`services/indexer/db/migrations/0014_reorg_log_audit.sql`, commit `a1595b4`) là **phát hiện, không ngăn chặn**: dòng `reorg_log` giả vẫn được ghi, nhưng để lại `audit_log` kind `reorg_unexplained` và một dòng `canonical_flip` cho mỗi block bị giấu (`services/indexer/test/db/guards-p7.pg.ts:51`); rewind thật làm bằng tay qua `cas_checkpoint` không bị audit, chỉ lộ ra qua `datasetRevision` mới (`:91`); `audit_log` chỉ được đọc bằng `services/indexer/scripts/audit-check.ts` (chạy tay, exit 1 khi có dòng mới), chưa có cảnh báo tự động; resurrection và owner/superuser vẫn không bị chặn. *(v2.48, P7-6c-13)* Ràng buộc 31337 ở DB **không còn hoãn**: migration `services/indexer/db/migrations/0015_head_regressed_chain.sql` (commit `61c06ef`, đã trên `main`) là trigger BEFORE INSERT trên `reorg_log`, từ chối dòng `reason = 'head_regressed'` ở namespace không thuộc chain 31337 bằng lỗi `LQ007`, với mọi role kể cả owner, và cả transaction `store.rewind` rollback theo (`services/indexer/test/db/guards-p7.pg.ts:201`, `:214`). Phạm vi: chỉ lý do `head_regressed`; dòng `reason = 'reorg'` vẫn được nhận (R-01 ở trên vẫn chỉ phát hiện). Còn lại là giới hạn: owner/superuser vẫn tắt hoặc xóa được trigger này như mọi trigger khác | TH-034/035; §9.12.3 |
 | LIM-14 | *(v2.47)* SDK: prototype pollution (FB4-N2) nằm ngoài phạm vi — cần chạy JS trong trang; biện pháp là CSP ở P7. Xác nhận HIGH hai lần và tick bị xóa mỗi block trên chain thật (FB4-D1) hoãn sang P7 | TH-045; §11.35 |
 | LIM-15 | *(v2.48)* Web/SDK: một vị thế thuộc pool không hỗ trợ (`currency0 = address(0)`, pool native ETH; ví dụ token 42956) làm SDK từ chối pool đó (đúng thiết kế, `packages/sdk/src/config.ts:26`, `README.md:215-216`) và **cả bảng LP** của ví đó báo lỗi, kể cả vị thế được hỗ trợ. Bản sửa SDK (bỏ qua vị thế không hỗ trợ, kèm cảnh báo) **Owner ĐÃ DUYỆT 10/12/2026**. Trạng thái: **ĐÃ DUYỆT, CHƯA LÀM** | — (không có TH tương ứng); `THREAT-MODEL.md` §7 mục 2 (TM-NEW-01) |
 | LIM-16 | *(v2.48)* API: `/v1/sync` có thể báo lag 0 khi trạng thái là `DEGRADED`, vì `observed_head` đông cứng lúc lỗi (`docs/deploy/INCIDENT-2026-12-06-hosted-worker.md:48`; `docs/deploy/RUNBOOK-P7-5-HOSTING.md:308`: đừng tin `lagBlocks` khi `DEGRADED`). Bản sửa **Owner ĐÃ DUYỆT 10/12/2026**. Trạng thái: **ĐÃ DUYỆT, CHƯA LÀM** | TH-037 (dữ liệu cũ bị gắn nhãn tươi); `THREAT-MODEL.md` §7 mục 4 (TM-NEW-02) |
@@ -4288,7 +4288,9 @@ Số test hiện tại (nhánh `feat/p6-indexer` sau FB-1, HEAD `c5c0842`, Anvil
 
 ## 11. Decision Register & Current Project Status
 
-### 11.1 Quyết định đang chờ Owner
+### 11.1 Sổ quyết định Owner (đã quyết và đang chờ)
+
+Bảng gồm cả dòng đã quyết lẫn dòng còn chờ; cột Trạng thái cho biết dòng nào thuộc loại nào (DECIDED/CHẤP NHẬN/Owner quyết định… là đã quyết; PENDING/OPEN/PROPOSED/NEEDS_OWNER_DECISION là còn chờ). *(v2.48, P7-6c-13: chỉ đổi tiêu đề và thêm câu này; nội dung các dòng giữ nguyên.)*
 
 | ID | Nội dung | Trạng thái |
 |---|---|---|
@@ -4832,7 +4834,7 @@ forge test -vv
 
   R5 tương đương vì `canonicalPrice18Saturating` chỉ được gọi từ hook (S đọc từ slot0, luôn ≥ MIN theo v4-core, xem R2-I1) và từ `canonicalPrice18` (revert `PriceDomainUnsupported` cho mọi kết quả khác Inside, nên Below hay Above cho cùng revert).
 - **Nguyên tắc UI (OWN-D18-02):** chế độ hiển thị (Dễ hiểu/Chuyên sâu) không được đổi calldata, kiểm tra an toàn hay làm nhẹ cảnh báo; đã ghi vào §3.M (v2.39, docs-10).
-- **Giới hạn:** mọi bằng chứng là Foundry EVM/Anvil local do Claude tạo; hosted CI cho P4 NOT_RUN; giới hạn đã công bố R2-L1/R2-L2 (TH-049) và TH-024 vẫn áp dụng.
+- **Giới hạn:** mọi bằng chứng là Foundry EVM/Anvil local do Claude tạo; hosted CI cho P4 NOT_RUN lúc ghi (v2.48: `script/ci/verify.sh` gồm vector P4-01, test Foundry P4 và `script/local/p4_run.sh` với `P4_VERIFY: PASS`, nên mọi lần chạy `ci.yml` — push lên `main`, pull request — đều phủ P4); giới hạn đã công bố R2-L1/R2-L2 (TH-049) và TH-024 vẫn áp dụng.
 
 ### 11.31 P5 UX Phần 1+2 — Owner PASS (18/11/2026; chỉ lớp hiển thị, Anvil local) và 7 việc tồn đọng
 
@@ -4846,7 +4848,7 @@ forge test -vv
   5. Rút ngắn trang Liquidity ở 360 px chế độ Dễ hiểu (khoảng 4.900 px).
   6. Tooltip `Term` nằm trọn trong khung nhìn 360 px; nhãn có `Term` trong bảng nhãn–giá trị căn trái như nhãn khác.
   7. Mỗi thẻ tín hiệu ở Risk & Activity nêu rõ thuộc vị thế nào, hoặc gộp nếu trùng.
-- **Giới hạn:** bằng chứng là test/Playwright/Anvil local do Claude tạo; không review độc lập; hosted CI cho P5 NOT_RUN.
+- **Giới hạn:** bằng chứng là test/Playwright/Anvil local do Claude tạo; không review độc lập; hosted CI cho P5 NOT_RUN lúc ghi (v2.48: `script/ci/verify.sh` gồm bước SDK (WP-1/WP-2) và bước web WP-3 — typecheck, unit test, Playwright E2E trên Anvil — nên mọi lần chạy `ci.yml` — push lên `main`, pull request — đều phủ P5).
 
 ### 11.32 P5 Phase 2 — Owner chọn phương án A: SDK nhận allowlist pool có hook (tùy chọn) (19/11/2026)
 
@@ -4855,7 +4857,7 @@ forge test -vv
 - **Thay đổi SDK (sdk-01, cộng thêm, tương thích ngược):** thêm tham số TÙY CHỌN `allowedHookedPools?: readonly PoolKey[]` cho `readPoolState`, `readPosition`, `quoteExactInputSingle`/`quoteExactOutputSingle`, `buildExact*Single`/`prepareExact*Swap`, `buildMintPosition`, `buildIncreaseLiquidity`/`buildDecreaseLiquidity`/`buildCollectFees`/`buildBurnPosition`. Giá trị được chuyển nguyên vào `validatePoolKey` qua helper `hookedPoolOptions` (`pool.ts`), dùng lại đúng cơ chế allowlist có sẵn: chỉ đọc own-property (bỏ qua giá trị kế thừa từ prototype), mỗi phần tử phải đúng dạng TradeGuard, khóa khớp đủ 5 trường PoolKey. **Không** đổi ngữ nghĩa `validatePoolKey`, mã lỗi hay thông báo lỗi; không truyền allowlist thì pool có hook vẫn bị từ chối `UNSUPPORTED_OPERATION` như trước. Không thêm error của hook/oracle vào SDK (giải mã lỗi hook nằm ở `apps/web`). Không thêm dependency.
 - **Test:** `packages/sdk/test/hooked-allowlist.test.ts` — với mỗi hàm trong 13 hàm: (a) không allowlist → từ chối; (b) đúng khóa → nhận; (c) bảng khóa lệch MỘT trong 5 trường → từ chối; (d) allowlist rỗng/undefined/kế thừa/sai dạng → từ chối; (e) pool không hook không đổi. Kết quả local: SDK 78 unit + 2 Anvil PASS (trước đó 52 unit).
 - **Điều kiện trước P7:** thêm (e) “review độc lập cho thay đổi allowlist SDK” vào §11.30.
-- **Giới hạn:** bằng chứng là test local do Claude tạo; chưa review độc lập; hosted CI NOT_RUN.
+- **Giới hạn:** bằng chứng là test local do Claude tạo; chưa review độc lập; hosted CI NOT_RUN lúc ghi (v2.48: `script/ci/verify.sh` gồm bước SDK (WP-1/WP-2) và bước web WP-3 — typecheck, unit test, Playwright E2E trên Anvil — nên mọi lần chạy `ci.yml` — push lên `main`, pull request — đều phủ P5).
 
 ### 11.33 P5 Phase 2 PASS (Owner) và Phase 3a/3b — P5 = PASS_CANDIDATE (19/11/2026)
 
@@ -4865,7 +4867,7 @@ forge test -vv
 - **Chiều cao trang Liquidity ở 360 px, Dễ hiểu (VI):** 2.810 px với 1 vị thế và 3.892 px với 2 vị thế (khoảng +1.080 px mỗi vị thế); mục tiêu < 3.000 px chỉ đạt với 1 vị thế. Owner chấp nhận cho PASS_CANDIDATE. Việc tùy chọn sau này: gập các vị thế thứ hai trở đi.
 - **Việc còn lại cho Owner trước khi PASS P5:** thử MetaMask thật; axe/trình đọc màn hình (NFR-04); review độc lập trong phiên mới (gồm thay đổi allowlist SDK sdk-01 và điều kiện (e) §11.30).
 - **Ghi chú cho P7:** hai file SDK vượt 300 dòng — `packages/sdk/src/liquidity.ts` (393) và `packages/sdk/src/indexer.ts` (317); chưa tách, không sửa trong P5.
-- **Giới hạn:** bằng chứng là test local do Claude tạo; self-review không phải review độc lập; hosted CI NOT_RUN.
+- **Giới hạn:** bằng chứng là test local do Claude tạo; self-review không phải review độc lập; hosted CI NOT_RUN lúc ghi (v2.48: `script/ci/verify.sh` gồm bước SDK (WP-1/WP-2) và bước web WP-3 — typecheck, unit test, Playwright E2E trên Anvil — nên mọi lần chạy `ci.yml` — push lên `main`, pull request — đều phủ P5).
 
 ### 11.34 P5 — Owner PASS (19/11/2026; giao diện UX trên Anvil local), backlog và việc trước P7
 
@@ -4878,7 +4880,7 @@ forge test -vv
   2. Lighthouse chưa quét trạng thái đã kết nối ví (thẻ vị thế, form mint, khối báo giá) và chưa chấm Best practices.
   3. Hạn “báo giá cũ” (60 s) tính theo đồng hồ trình duyệt, không theo thời gian block; đây là thiết kế đã chọn (p5fix-07), không phải lỗi.
 - **Việc kế tiếp (thứ tự do Owner chỉ định):** (1) Owner quyết định ba file sửa dở (`.claude/settings.json`, `.gitignore`, `CLAUDE.md`) và xử lý PR #2 (P3); (2) push nhánh `feat/p5-ux-modes` khi Owner duyệt; (3) review độc lập trước P7 (điều kiện (a)–(e) §11.30 và 7 việc tồn đọng §11.31); (4) P6.
-- **Giới hạn:** bằng chứng tự động là test local do Claude tạo; test ví thật và PASS do Owner thực hiện/cấp; self-review không phải review độc lập; hosted CI cho P5 NOT_RUN; không có ví thật nào ngoài Anvil.
+- **Giới hạn:** bằng chứng tự động là test local do Claude tạo; test ví thật và PASS do Owner thực hiện/cấp; self-review không phải review độc lập; hosted CI cho P5 NOT_RUN lúc ghi (v2.48: `script/ci/verify.sh` gồm bước SDK (WP-1/WP-2) và bước web WP-3 — typecheck, unit test, Playwright E2E trên Anvil — nên mọi lần chạy `ci.yml` — push lên `main`, pull request — đều phủ P5); không có ví thật nào ngoài Anvil.
 
 ### 11.35 P6 — Owner PASS (02/12/2026; Anvil local) và quyết định FB-5
 
