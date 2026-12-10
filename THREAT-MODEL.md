@@ -266,6 +266,11 @@ then the fact behind it.
   TH-045; key handling for the Owner's deploy account is in `docs/deploy/RUNBOOK-R2-L3.md:101` and was not exercised here.
 - **Deployed bytecode equals source** (AS-5): claimed, not verified in this task.
 - **Legal and licensing**: see `NOTICE`; not a security topic here.
+- **Master Spec threats not covered by section 5**: TH-005, TH-008, TH-009, TH-011, TH-023, TH-027, TH-029, TH-030,
+  TH-033, TH-039 and TH-042 (token or config substitution, exact-in/exact-out settlement, amount parsing, fee boundary
+  encoding, tick-range math, position accounting, LP settlement and exit, event attribution, analytics methodology,
+  approval races). Their rows and status are in the Master Spec register (§7.5); this file did not collect evidence for them,
+  so they are **not analysed here**, not dismissed.
 
 ## 9. What a mainnet deployment would need
 
