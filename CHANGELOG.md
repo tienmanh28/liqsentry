@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+### P7-6c-15 — LIM-15, LIM-16, form Swap, thử lại lỗi RPC tạm thời (self-review; chưa Owner PASS)
+#### Fixed
+- LIM-15 (p7-122, `5b78c4b`): `readPositions` của SDK bỏ qua vị thế thuộc pool mà SDK từ chối (ví dụ pool native ETH) và trả chúng trong `skipped`; lỗi khác vẫn làm hỏng lượt quét. Bảng LP hiện một dòng "Bỏ qua N vị thế…" thay vì lỗi cả bảng; thao tác trực tiếp trên pool đó vẫn bị chặn. Test `packages/sdk/test/position-scan.test.ts`, `apps/web/test/lp-skip-unsupported.test.ts` (đỏ trước, xanh sau); mutant 7/7 bị bắt.
+- LIM-16 (p7-123, `9f5aaad`): `/v1/sync` chỉ tin `observed_head` khi worker `SYNCING`, còn tươi và checkpoint canonical; mọi trạng thái khác (gồm `DEGRADED`) trả `lagBlocks: null` kèm `lagUnknownReason`, không còn ra lag 0. Web hiện "Độ trễ: chưa xác định" / "Lag: unknown"; smoke hosted in `lag unknown (<lý do>)`. Test `services/indexer/test/unit/api-sync-lag.test.ts`, `smoke-hosted.test.ts`, `apps/web/test/sync-lag-unknown.test.ts`, e2e activity; mutant 8/8. `services/indexer/test/db/api-routes-pos.pg.ts` đã sửa nhưng chưa chạy cục bộ (không có docker), CI sẽ chạy.
+- Form Swap (p7-124, `d6c74cf`): state form chuyển lên `App` (`apps/web/src/features/swap/swapForm.ts`) nên số đã nhập không mất khi đổi tab hay nối ví; đảo chiều xóa số lượng (số của token này vô nghĩa với token kia). Test `apps/web/test/swap-form.test.ts`, `apps/web/e2e/ux-swap-form.spec.ts`; mutant unit 4/4, e2e 3/3.
+- Lỗi RPC tạm thời (p7-125, `4f27707`): client đọc của web chỉ thử lại lỗi -32001/-32000 "block/header not found" (tối đa 3 lần), lỗi khác không thử lại; quote/preview vẫn ghim đúng block. Test `apps/web/test/rpc-transient-retry.test.ts` (server JSON-RPC thật); mutant 7/7.
+#### Changed
+- Tài liệu (G5): `LIQSENTRY_MASTER_SPEC.md` §7.2 LIM-15/LIM-16 và câu tóm tắt §11.36 sang ĐÃ LÀM; `THREAT-MODEL.md` TM-NEW-01, TM-NEW-02, mục 7 (bài 2 và 4), dòng Native-ETH; `docs/deploy/RUNBOOK-P7-5-HOSTING.md` mục 11 điểm 5 và dòng "lag 0 nhưng DEGRADED" ở mục 13 (Owner duyệt) khớp hành vi mới.
+- Kiểm cuối G5: SDK 138/138, indexer 316/316, web 342/342, typecheck 0 cả ba; Playwright đầy đủ trên bản build có G4: 148 passed; hygiene PASS. `test:pg` chưa chạy (không có docker).
+
 ### P7-6c-12 — Master Spec v2.48-DRAFT (Claude soạn theo chỉ thị Owner; chưa Owner sign-off)
 #### Changed
 - `LIQSENTRY_MASTER_SPEC.md` B1: A-07 CHẤP NHẬN (Owner 03/12/2026; giả định kẻ tấn công là LP giữ 100% thanh khoản, `docs/deploy/RUNBOOK-R2-L3.md:102-104`); hosted CI: `verify.sh` gồm WP-1..WP-3 nên mọi lần chạy `ci.yml` đều phủ; `datasetRevision` chỉ đổi khi thay dữ liệu đã phục vụ (reorg/rewind), swap mới chỉ nối thêm.
