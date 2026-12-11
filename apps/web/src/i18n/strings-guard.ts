@@ -55,20 +55,20 @@ export const GUARD_STRINGS = {
     en: 'source: V4Quoter eth_call of this exact swap at block {block}',
   },
   'guard.easy.ALLOWED': {
-    vi: 'Ở block này hook cho swap này đi qua. Giá có thể đổi trước khi giao dịch của bạn vào block, khi đó kết quả có thể khác.',
-    en: 'At this block the hook lets this swap through. The price can change before your transaction is included, and then the result can differ.',
+    vi: 'Hook cho qua ở block này; nếu giá đổi trước khi giao dịch vào block, kết quả có thể khác.',
+    en: 'The hook lets it through at this block; if the price moves before your transaction is included in a block, the result can differ.',
   },
   'guard.easy.BLOCKED': {
-    vi: 'Hook sẽ chặn swap này: giá pool đã lệch khỏi giá oracle quá ngưỡng M và swap này làm lệch thêm. Swap theo chiều ngược lại có thể vẫn được phép.',
-    en: 'The hook will block this swap: the pool price is already beyond the limit M from the oracle and this swap widens the gap. A swap in the other direction may still be allowed.',
+    vi: 'Hook sẽ chặn swap này vì làm lệch thêm quá M. Swap ngược chiều vẫn có thể qua.',
+    en: 'The hook will block this swap because it widens the gap past M. A swap the other way may still go through.',
   },
   'guard.easy.ORACLE_FAIL_CLOSED': {
-    vi: 'Giá oracle đang lỗi hoặc quá cũ, nên hook chặn mọi swap trong pool này cho tới khi oracle có giá hợp lệ. Rút thanh khoản và thu phí không bị chặn.',
-    en: 'The oracle price is broken or too old, so the hook blocks every swap in this pool until the oracle has a valid price. Withdrawing liquidity and collecting fees are not blocked.',
+    vi: 'Oracle lỗi: MỌI swap trong pool bị chặn tới khi có giá hợp lệ. Rút thanh khoản, thu phí không bị chặn.',
+    en: 'Oracle error: EVERY swap in this pool is blocked until it has a valid price. Withdrawing liquidity and collecting fees are not blocked.',
   },
   'guard.easy.OTHER_REVERT': {
-    vi: 'Mô phỏng thất bại vì một lý do không thuộc kiểm tra giá của TradeGuard. Xem chi tiết lỗi bên dưới.',
-    en: 'The simulation failed for a reason outside the TradeGuard price check. See the error details below.',
+    vi: 'Mô phỏng thất bại; lỗi này không thuộc kiểm tra giá của TradeGuard. Xem chi tiết bên dưới.',
+    en: 'The simulation failed; this error is not from the TradeGuard price check. See the details below.',
   },
   'guard.easy.NO_AMOUNT': {
     vi: 'Nhập số lượng để biết hook có cho đúng swap này đi qua hay không.',

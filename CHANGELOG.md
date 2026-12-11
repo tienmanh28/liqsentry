@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### P7-D2-C — rút tooltip glossary và câu giải thích rủi ro (self-review; chưa Owner PASS)
+#### Changed
+- Web (p7-141, p7-142): 31/32 tooltip glossary ngắn lại (VI 876 -> 489 từ; tên thuật ngữ giữ tiếng Anh; `max-deviation` giữ nguyên vì cả chuỗi bị test khóa; `oracle` 28 từ vì phải giữ nguyên văn câu MockUSDC và nguồn Sepolia/Chainlink). 11 câu `risk.easy.*` còn ≤ 18 từ VI, giữ mức cảnh báo (operator/địa chỉ được approve có thể rút; "không phải khoản lỗ"; subscriber có thể chặn); `risk.todo.*` không đổi. Không xóa key hay mục glossary, không sửa test.
+- Web (p7-144, phụ lục D2-C1): tooltip `deviation` lấy lại "1 bps = 0,01%" (19 từ); `oracle` lấy lại "tạm" trong "Guard tạm coi MockUSDC ≈ 1 USD" (29 từ). 4 câu `guard.easy.*` ngắn lại: ALLOWED 17, BLOCKED 18 (giữ "Hook sẽ chặn swap này", chiều ngược có thể qua), OTHER_REVERT 18, ORACLE_FAIL_CLOSED 22 (giữ "mọi swap trong pool bị chặn tới khi có giá hợp lệ" và "rút thanh khoản, thu phí không bị chặn"). `guard.easy.NO_AMOUNT`, `guard.limits*` không đổi.
+- Web (p7-145, phụ lục D2-C2): bỏ "khớp" (thuật ngữ order book, sai với AMM) khỏi chữ nói về thực thi giao dịch: `guard.easy.ALLOWED` "trước khi giao dịch vào block" (20 từ), tooltip `deadline` "Vào block sau hạn này thì hợp đồng từ chối" (15), tooltip `quote` "trước khi giao dịch vào block" (16), `lp.slip.warn` "dễ thực thi" (EN "can execute"). `guard.easy.ORACLE_FAIL_CLOSED` viết hoa "MỌI"/"EVERY". Các chỗ "không khớp" còn lại mang nghĩa không trùng (cấu hình, chuỗi, kỳ vọng), giữ nguyên.
+
 ### P7-D2-B — xếp tầng thông tin Dễ hiểu / Chuyên sâu (self-review; chưa Owner PASS)
 #### Changed
 - Web (p7-134..p7-136): chế độ Dễ hiểu hiện ít hơn Chuyên sâu; không ẩn cảnh báo, miễn trừ hay nguồn dữ liệu nào, không xóa key, không đổi calldata hay kiểm tra an toàn. Thanh khoản: dòng phủ quét chỉ hiện kết luận (đủ/chưa đủ), khoảng block và lý do bỏ qua từng NFT ở Chuyên sâu. Swap: các bước bấm nút gập trong `swap-steps-fold`, nhãn `swap.slippageTol` = "Slippage". Rủi ro: nguồn và block gộp một dòng `flag-provenance-<code>` (`risk.kv.provenance`). Lịch sử: tuổi dữ liệu, revision và chữ "chưa có" ở Chuyên sâu; gợi ý máy chủ ngủ gập với câu ngắn `idx.coldstart.short`. Key mới: `fold.swapSteps`, `risk.kv.provenance`, `idx.coldstart.short`.
