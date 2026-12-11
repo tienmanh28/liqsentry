@@ -10,6 +10,7 @@ import { translateParseError } from '../../i18n/strings.ts';
 import { Badge, Card, Row, TxStatus, fmt, fmtCeil, short } from '../../components/ui.tsx';
 import { Term } from '../../components/Term.tsx';
 import { SlippageField } from '../../components/SlippageField.tsx';
+import { Fold } from '../../components/Fold.tsx';
 import { parseSwapSlippage } from '../../lib/slippage.ts';
 import { flipped, type SwapFormStore, type SwapMode } from './swapForm.ts';
 import { useSwapQuote } from './useSwapQuote.ts';
@@ -243,6 +244,8 @@ export function SwapView({ s, store }: { s: Shared; store: SwapFormStore }) {
           )}
           {easy && (
             <div className="steps" data-testid="swap-steps">
+              {/* The steps are folded; the Permit2 line stays visible (the only Permit2 term on the Easy Swap page). */}
+              <Fold title={t('fold.swapSteps')} testId="swap-steps-fold">
               <strong>{t('swap.steps.title')}</strong>
               <ol>
                 <li>
@@ -253,6 +256,7 @@ export function SwapView({ s, store }: { s: Shared; store: SwapFormStore }) {
                 </li>
                 <li>{t('swap.step2')}</li>
               </ol>
+              </Fold>
               <p className="fine">
                 <Term k="permit2" /> — {t('swap.steps.why', { token: tin.symbol })}
               </p>

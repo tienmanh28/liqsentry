@@ -4,6 +4,7 @@ import type { Failure } from '../../lib/indexer/client.ts';
 import { viewOfFailure } from '../../lib/indexer/status.ts';
 import { failureKindNeedsColdStartHint, failurePresentation } from './model.ts';
 import { HOSTED } from '../../config/currentNetwork.ts';
+import { Fold } from '../../components/Fold.tsx';
 
 const BANNER = { ok: 'banner-ok', info: 'banner-info', warn: 'banner-warn', bad: 'banner-bad' } as const;
 
@@ -25,9 +26,9 @@ export function FailureNotice({ failure, onRetry, testId = 'failure' }: { failur
     <div className={`banner ${BANNER[p.tone]}`} role="alert" data-testid={testId} data-kind={viewOfFailure(failure).kind}>
       <p>{t(p.textKey)}</p>
       {failureKindNeedsColdStartHint(HOSTED, viewOfFailure(failure).kind) && (
-        <p className="fine" data-testid={`${testId}-cold-start`}>
-          {t('idx.coldstart')}
-        </p>
+        <Fold title={t('idx.coldstart.short')} testId={`${testId}-cold-start`}>
+          <p className="fine">{t('idx.coldstart')}</p>
+        </Fold>
       )}
       {failure.kind === 'request_rejected' && (
         <p className="fine mono" data-testid={`${testId}-message`}>

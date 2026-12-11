@@ -10,8 +10,9 @@ const TONE = { HIGH: 'bad', WARNING: 'warn', INFO: 'info' } as const;
 
 /**
  * One risk signal. Both modes show the same signal, severity, source and block (provenance is never
- * hidden); Easy explains it in plain words and says what can be done, Expert shows the SDK's raw
- * condition / action text. No score, no "safe" colour.
+ * hidden: Easy puts source and block on one line at the end of the card, Expert keeps two rows); Easy
+ * explains it in plain words and says what can be done, Expert shows the SDK's raw condition / action
+ * text. No score, no "safe" colour.
  */
 export function SignalCard({ source, f }: { source: string; f: RiskFlag }) {
   const { mode, lang, t } = usePrefs();
@@ -40,12 +41,16 @@ export function SignalCard({ source, f }: { source: string; f: RiskFlag }) {
         </>
       )}
       <div className="kv">
-        <span>{t('risk.kv.source')}</span>
-        <span>{f.source}</span>
-        <span>
-          <Term k="block">{t('risk.kv.block')}</Term>
-        </span>
-        <span className="mono">{f.blockNumber.toString()}</span>
+        {!easy && (
+          <>
+            <span>{t('risk.kv.source')}</span>
+            <span>{f.source}</span>
+            <span>
+              <Term k="block">{t('risk.kv.block')}</Term>
+            </span>
+            <span className="mono">{f.blockNumber.toString()}</span>
+          </>
+        )}
         <span>
           <Term k="confidence">{t('risk.kv.confidence')}</Term>
         </span>
@@ -71,6 +76,23 @@ export function SignalCard({ source, f }: { source: string; f: RiskFlag }) {
           </>
         )}
       </div>
+      {easy && <Provenance code={f.code} source={f.source} block={f.blockNumber} />}
     </article>
+  );
+}
+
+/** Easy: source and block on one short line at the end of the card (never hidden); the block number carries the glossary term. */
+function Provenance({ code, source, block }: { code: string; source: string; block: bigint }) {
+  const { t } = usePrefs();
+  const text = t('risk.kv.provenance', { source }); // {block} is left in place and replaced by the term below
+  const at = text.lastIndexOf('{block}');
+  return (
+    <p className="fine" data-testid={`flag-provenance-${code}`}>
+      {text.slice(0, at)}
+      <Term k="block">
+        <span className="mono">{block.toString()}</span>
+      </Term>
+      {text.slice(at + '{block}'.length)}
+    </p>
   );
 }
