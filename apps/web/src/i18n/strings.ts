@@ -140,7 +140,7 @@ export const STRINGS = {
   'swap.quotedIn': { vi: 'Số trả ước tính', en: 'Quoted input' },
   'swap.minReceived': { vi: 'Nhận tối thiểu (giới hạn on-chain)', en: 'Minimum received (on-chain limit)' },
   'swap.maxSpent': { vi: 'Trả tối đa (giới hạn on-chain)', en: 'Maximum spent (on-chain limit)' },
-  'swap.slippageTol': { vi: 'Mức trượt giá cho phép (Slippage)', en: 'Slippage tolerance' },
+  'swap.slippageTol': { vi: 'Slippage', en: 'Slippage' },
   'swap.recipient': { vi: 'Người nhận', en: 'Recipient' },
   'swap.recipient.you': { vi: '{account} (bạn)', en: '{account} (you)' },
   'swap.recipient.connected': { vi: 'tài khoản đang kết nối', en: 'connected account' },

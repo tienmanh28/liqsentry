@@ -5,6 +5,7 @@ import { guardOracleSourceKey } from '../../i18n/strings-guard.ts';
 import { NETWORK } from '../../config/currentNetwork.ts';
 import { Badge, Card, Row, fmt } from '../../components/ui.tsx';
 import { Term } from '../../components/Term.tsx';
+import { Fold } from '../../components/Fold.tsx';
 import type { GuardState } from './useGuardPreview.ts';
 import { GuardRevert } from './GuardRevert.tsx';
 
@@ -95,9 +96,18 @@ export function GuardPanel({ cfg, pool, state, now }: { cfg: RuntimeConfig; pool
         <p className="fine">
           {t('guard.atBlock', { block: g.block })} {t('guard.dev.note')}
         </p>
-        <p className="fine" data-testid="guard-limits">
-          {t(easy ? 'guard.limits.easy' : 'guard.limits')}
-        </p>
+        {/* Easy: the plain-words limits are folded (closed, keyboard-operable); Expert shows its own text unfolded. */}
+        {easy ? (
+          <Fold title={t('fold.guardLimits')} testId="guard-limits-fold">
+            <p className="fine" data-testid="guard-limits">
+              {t('guard.limits.easy')}
+            </p>
+          </Fold>
+        ) : (
+          <p className="fine" data-testid="guard-limits">
+            {t('guard.limits')}
+          </p>
+        )}
         {!easy && (
           <div className="kv" data-testid="guard-raw">
             <span>hook</span>
