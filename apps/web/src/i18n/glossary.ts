@@ -28,7 +28,7 @@ export const GLOSSARY = {
   },
   deadline: {
     name: 'Deadline',
-    vi: 'Hạn chót của giao dịch. Khớp trễ hơn thì hợp đồng từ chối.',
+    vi: 'Hạn chót của giao dịch. Vào block sau hạn này thì hợp đồng từ chối.',
     en: "The transaction's expiry time. If mined later, the contract rejects it.",
   },
   permit2: {
@@ -108,7 +108,7 @@ export const GLOSSARY = {
   },
   quote: {
     name: 'Quote',
-    vi: 'Giá ước tính từ V4Quoter tại một block; có thể đổi trước khi khớp.',
+    vi: 'Giá V4Quoter ước tính tại một block; có thể đổi trước khi giao dịch vào block.',
     en: 'An estimate from V4Quoter at one block; it can change before the trade is mined.',
   },
   spender: {

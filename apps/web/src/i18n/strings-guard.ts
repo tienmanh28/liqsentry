@@ -55,16 +55,16 @@ export const GUARD_STRINGS = {
     en: 'source: V4Quoter eth_call of this exact swap at block {block}',
   },
   'guard.easy.ALLOWED': {
-    vi: 'Hook cho qua ở block này; nếu giá đổi trước khi khớp, kết quả có thể khác.',
-    en: 'The hook lets it through at this block; if the price moves before your transaction is included, the result can differ.',
+    vi: 'Hook cho qua ở block này; nếu giá đổi trước khi giao dịch vào block, kết quả có thể khác.',
+    en: 'The hook lets it through at this block; if the price moves before your transaction is included in a block, the result can differ.',
   },
   'guard.easy.BLOCKED': {
     vi: 'Hook sẽ chặn swap này vì làm lệch thêm quá M. Swap ngược chiều vẫn có thể qua.',
     en: 'The hook will block this swap because it widens the gap past M. A swap the other way may still go through.',
   },
   'guard.easy.ORACLE_FAIL_CLOSED': {
-    vi: 'Oracle lỗi: mọi swap trong pool bị chặn tới khi có giá hợp lệ. Rút thanh khoản, thu phí không bị chặn.',
-    en: 'Oracle error: every swap in this pool is blocked until it has a valid price. Withdrawing liquidity and collecting fees are not blocked.',
+    vi: 'Oracle lỗi: MỌI swap trong pool bị chặn tới khi có giá hợp lệ. Rút thanh khoản, thu phí không bị chặn.',
+    en: 'Oracle error: EVERY swap in this pool is blocked until it has a valid price. Withdrawing liquidity and collecting fees are not blocked.',
   },
   'guard.easy.OTHER_REVERT': {
     vi: 'Mô phỏng thất bại; lỗi này không thuộc kiểm tra giá của TradeGuard. Xem chi tiết bên dưới.',

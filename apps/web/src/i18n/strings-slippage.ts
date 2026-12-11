@@ -7,8 +7,8 @@ export const SLIPPAGE_STRINGS = {
   },
   'lp.slip.reset': { vi: 'Đặt lại 0,5%', en: 'Reset to 0.5%' },
   'lp.slip.warn': {
-    vi: 'Slippage trên 1%: giao dịch dễ khớp ở mức giá xấu hơn dự kiến.',
-    en: 'Slippage above 1%: the transaction can fill at a worse price than expected.',
+    vi: 'Slippage trên 1%: giao dịch dễ thực thi ở mức giá xấu hơn dự kiến.',
+    en: 'Slippage above 1%: the transaction can execute at a worse price than expected.',
   },
   'lp.slip.err.FORMAT': { vi: 'Nhập slippage dạng phần trăm, ví dụ 0.5 (tối đa 2 chữ số thập phân).', en: 'Enter slippage as a percent, for example 0.5 (at most 2 decimals).' },
   'lp.slip.err.TOO_LOW': { vi: 'Slippage tối thiểu là 0,05%.', en: 'Minimum slippage is 0.05%.' },
