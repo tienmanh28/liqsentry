@@ -2,7 +2,8 @@
  * LiqSentry design tokens: the ONE place for the web app's colours, type, spacing, radii, borders and shadows.
  * Loaded before every other stylesheet (src/main.tsx). Change a value here and it changes everywhere it is used.
  * Names say what a value is FOR, not what it looks like. Table and notes for designers: docs/design/TOKENS.md.
- * P7-6c-5: values copied unchanged from the old styles.css; odd values (alpha 0.35/0.4/0.45/0.5, ...) are kept on purpose.
+ * P7-D1: cleaned up: two border alphas (0.4; 0.55 for the danger button), one fill alpha (0.1), six rem font sizes, px spacing on a
+ * 4 px rhythm (2/6/10 px kept as half-steps); off-rhythm values left only where they are geometry (marked below).
  */
 :root {
   /* ---- colours: surfaces and text ---- */
@@ -62,37 +63,36 @@
   --space-lg: 10px;
   --space-xl: 12px;
   --space-2xl: 16px; /* gap between cards and page sections */
-  --space-message: 0.4rem; /* above and below fine print and error text */
-  /* spacing of the indexer pages (/activity, /lab): rem scale, kept apart from the px scale above */
-  --indexer-space-1: 0.25rem;
-  --indexer-space-2: 0.5rem;
-  --indexer-space-3: 0.75rem;
-  --indexer-space-4: 1rem;
+  --space-message: 6px; /* above and below fine print and error text */
+  /* spacing of the indexer pages (/activity, /lab): px, same steps as --space-xs/md/xl/2xl */
+  --indexer-space-1: 4px;
+  --indexer-space-2: 8px;
+  --indexer-space-3: 12px;
+  --indexer-space-4: 16px;
 
   /* ---- spacing: padding and offsets of a given component ---- */
-  --main-padding: 18px 24px 40px; /* main column */
-  --main-padding-narrow: 14px 16px 32px; /* main column below 860 px */
-  --sidebar-padding: 20px 14px;
+  --main-padding: 16px 24px 40px; /* main column */
+  --main-padding-narrow: 12px 16px 32px; /* main column below 860 px */
+  --sidebar-padding: 20px 16px;
   --sidebar-padding-narrow: 12px 16px; /* sidebar becomes a top bar below 860 px */
-  --sidebar-gap: 18px;
-  --topbar-margin-bottom: 14px;
-  --card-padding: 18px;
+  --sidebar-gap: 16px;
+  --topbar-margin-bottom: 12px;
+  --card-padding: 16px;
   --box-padding: 10px 12px; /* inner boxes: inputs, token boxes, quote, transaction, flag, steps, raw, empty */
-  --banner-padding: 10px 14px;
-  --button-padding: 9px 14px;
-  --nav-padding: 9px 12px;
-  --badge-padding: 2px 9px;
-  --input-small-padding: 7px 9px;
-  --seg-padding: 3px; /* segmented control frame */
-  --seg-button-padding: 7px;
-  --seg-compact-padding: 0 14px; /* Easy/Expert switch */
-  --table-cell-padding: 7px 6px;
-  --stacked-cell-padding: 3px 0; /* table cell below 480 px */
-  --list-indent: 18px; /* risk list */
-  --steps-list-indent: 1.3rem; /* numbered steps (rem: kept as found) */
+  --banner-padding: 10px 12px;
+  --button-padding: 8px 12px;
+  --nav-padding: 8px 12px;
+  --badge-padding: 2px 8px;
+  --input-small-padding: 8px;
+  --seg-padding: 4px; /* segmented control frame */
+  --seg-button-padding: 8px;
+  --seg-compact-padding: 0 12px; /* Easy/Expert switch */
+  --table-cell-padding: 8px 6px;
+  --stacked-cell-padding: 4px 0; /* table cell below 480 px */
+  --list-indent: 20px; /* risk list and numbered steps */
   --terms-margin: -4px 0 6px; /* terms line under a heading */
-  --checkbox-offset: 3px; /* aligns a checkbox with the first text line */
-  --term-underline-offset: 3px; /* dotted underline of a glossary term */
+  --checkbox-offset: 3px; /* aligns a checkbox with the first text line (geometry: kept off the 4 px rhythm) */
+  --term-underline-offset: 3px; /* dotted underline of a glossary term (typography: kept off the 4 px rhythm) */
 
   /* ---- sizes ---- */
   --touch-target: 44px; /* minimum height/width of anything tappable (NFR-04) */
@@ -111,7 +111,7 @@
   --border-width: 1px;
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
-  --shadow-nav-active: inset 3px 0 0 var(--color-accent); /* bar left of the selected nav item */
+  --shadow-nav-active: inset 3px 0 0 var(--color-accent); /* bar left of the selected nav item (3 px: stroke width, not spacing) */
   --shadow-tooltip: 0 8px 24px var(--color-shadow);
   --opacity-disabled: 0.45; /* disabled buttons */
 
