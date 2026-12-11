@@ -46,47 +46,47 @@ export const RISK_STRINGS = {
   'risk.name.NFT_RETURNED_TO_PREVIOUS_OWNER': { vi: 'NFT đã quay về chủ cũ', en: 'NFT came back to a previous owner' },
 
   'risk.easy.OUT_OF_RANGE': {
-    vi: 'Giá hiện tại nằm ngoài khoảng giá của vị thế, nên vị thế tạm thời không nhận phí swap. Bản thân điều này không phải khoản lỗ.',
-    en: 'The current price is outside the position’s range, so it earns no swap fees for now. This is not a loss by itself.',
+    vi: 'Giá nằm ngoài khoảng của vị thế nên tạm không nhận phí. Điều này không phải khoản lỗ.',
+    en: 'The price is outside the position’s range, so it earns no fees for now. This is not a loss.',
   },
   'risk.easy.BROAD_OPERATOR_APPROVAL': {
-    vi: 'Ví đã cho một địa chỉ (operator) quyền quản lý mọi LP NFT (setApprovalForAll), kể cả NFT quay về ví sau này. Địa chỉ đó có thể rút thanh khoản của các vị thế.',
-    en: 'The wallet gave an address (operator) control over every LP NFT (setApprovalForAll), including NFTs that come back later. That address can withdraw the positions.',
+    vi: 'Operator quản lý được mọi LP NFT, kể cả NFT về sau, và có thể rút thanh khoản.',
+    en: 'An operator controls every LP NFT, including ones that arrive later, and can withdraw the liquidity.',
   },
   'risk.easy.TOKEN_APPROVAL_ACTIVE': {
-    vi: 'LP NFT này đang được approve cho một địa chỉ khác. Địa chỉ đó có thể rút vị thế tới BẤT KỲ người nhận nào.',
-    en: 'This LP NFT is approved to another address. That address can withdraw the position to ANY recipient.',
+    vi: 'Địa chỉ được approve NFT này có thể rút vị thế tới BẤT KỲ người nhận nào.',
+    en: 'The address approved for this NFT can withdraw the position to ANY recipient.',
   },
   'risk.easy.POSITION_CONTEXT_STALE': {
-    vi: 'Số liệu vị thế được đọc ở một block cũ hơn block hiện tại, nên có thể đã khác.',
-    en: 'The position was read at an older block than the current one, so the numbers may have changed.',
+    vi: 'Số liệu vị thế đọc ở block cũ hơn hiện tại, có thể đã khác.',
+    en: 'The position was read at an older block, so the numbers may have changed.',
   },
   'risk.easy.QUOTE_STALE': {
-    vi: 'Báo giá được đọc ở block cũ hoặc đã quá lâu; mức tối thiểu/tối đa cũ có thể không còn bảo vệ bạn.',
-    en: 'The quote is from an old block or too old in time; the old minimum/maximum may no longer protect you.',
+    vi: 'Báo giá đã cũ; mức tối thiểu/tối đa cũ có thể không còn bảo vệ bạn.',
+    en: 'The quote is old; the old minimum/maximum may no longer protect you.',
   },
   'risk.easy.RECIPIENT_REQUIRES_CONFIRMATION': {
-    vi: 'Giao dịch sẽ gửi token tới một địa chỉ không phải ví đang kết nối.',
-    en: 'The transaction sends tokens to an address that is not the connected wallet.',
+    vi: 'Giao dịch gửi token tới một địa chỉ khác ví đang kết nối.',
+    en: 'The transaction sends tokens to an address other than the connected wallet.',
   },
   'risk.easy.UNKNOWN_OPERATOR_HISTORY': {
-    vi: 'Không đủ lịch sử để liệt kê hết các operator từng được cấp quyền. Thiếu dữ liệu không có nghĩa là không có quyền nào.',
-    en: 'There is not enough history to list every operator ever approved. Missing data does not mean there is none.',
+    vi: 'Chưa đủ lịch sử để liệt kê mọi operator. Không thấy không có nghĩa là không có.',
+    en: 'Not enough history to list every operator. Not finding one does not mean there is none.',
   },
   'risk.easy.INCOMPLETE_INDEXING': {
-    vi: 'Ứng dụng chưa quét hết các block, nên quyền hoặc NFT ngoài khoảng đã quét có thể bị thiếu.',
-    en: 'Not every block has been scanned, so approvals or NFTs outside the scanned range may be missing.',
+    vi: 'Chưa quét hết block; quyền hoặc NFT ngoài khoảng đã quét có thể bị thiếu.',
+    en: 'Not every block is scanned; approvals or NFTs outside the scanned range may be missing.',
   },
   'risk.easy.FEE_ESTIMATE_ONLY': {
-    vi: 'Số phí chưa nhận được tính từ dữ liệu tại một block; số thực nhận phụ thuộc trạng thái lúc giao dịch thu phí được đưa vào block.',
-    en: 'Uncollected fees are computed from one block; the amount actually paid depends on the state when the collect is mined.',
+    vi: 'Phí chưa thu tính tại một block; số thực nhận phụ thuộc trạng thái lúc thu phí.',
+    en: 'Uncollected fees are computed at one block; the amount paid depends on the state at collect time.',
   },
   'risk.easy.SUBSCRIBER_PRESENT': {
-    vi: 'Một hợp đồng khác (subscriber) được gọi khi vị thế thay đổi. Nếu hợp đồng đó lỗi (revert), nó có thể chặn thêm/rút thanh khoản, thu phí và đốt NFT.',
-    en: 'Another contract (subscriber) is called when the position changes. If it reverts, it can block increase/decrease/collect/burn.',
+    vi: 'Subscriber được gọi khi vị thế đổi; nếu revert, nó có thể chặn thêm/rút, thu phí, đốt NFT.',
+    en: 'A subscriber contract is called when the position changes; if it reverts, it can block increase/decrease/collect/burn.',
   },
   'risk.easy.NFT_RETURNED_TO_PREVIOUS_OWNER': {
-    vi: 'LP NFT này từng được chuyển đi rồi quay về ví của một chủ trước đó.',
+    vi: 'LP NFT này từng được chuyển đi rồi quay về một chủ cũ.',
     en: 'This LP NFT was transferred away and came back to a previous owner.',
   },
 
