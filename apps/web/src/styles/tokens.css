@@ -64,11 +64,6 @@
   --space-xl: 12px;
   --space-2xl: 16px; /* gap between cards and page sections */
   --space-message: 6px; /* above and below fine print and error text */
-  /* spacing of the indexer pages (/activity, /lab): px, same steps as --space-xs/md/xl/2xl */
-  --indexer-space-1: 4px;
-  --indexer-space-2: 8px;
-  --indexer-space-3: 12px;
-  --indexer-space-4: 16px;
 
   /* ---- spacing: padding and offsets of a given component ---- */
   --main-padding: 16px 24px 40px; /* main column */
@@ -78,8 +73,7 @@
   --sidebar-gap: 16px;
   --topbar-margin-bottom: 12px;
   --card-padding: 16px;
-  --box-padding: 10px 12px; /* inner boxes: inputs, token boxes, quote, transaction, flag, steps, raw, empty */
-  --banner-padding: 10px 12px;
+  --box-padding: 10px 12px; /* inner boxes: inputs, token boxes, quote, transaction, flag, steps, raw, empty, banners */
   --button-padding: 8px 12px;
   --nav-padding: 8px 12px;
   --badge-padding: 2px 8px;

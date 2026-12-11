@@ -29,7 +29,7 @@ nav { display: flex; flex-direction: column; gap: var(--space-xs); }
 .net { font-size: var(--font-size-sm); color: var(--color-text-muted); }
 .net[data-ok='true']::before { content: '● '; color: var(--color-success); }
 .wallet { display: flex; align-items: center; gap: var(--space-md); }
-.banner { border-radius: var(--radius-box); padding: var(--banner-padding); margin-bottom: var(--space-xl); font-size: var(--font-size-md); }
+.banner { border-radius: var(--radius-box); padding: var(--box-padding); margin-bottom: var(--space-xl); font-size: var(--font-size-md); }
 .banner-bad { background: var(--color-danger-bg); border: var(--border-width) solid var(--color-danger-border); }
 .banner-warn { background: var(--color-warning-bg); border: var(--border-width) solid var(--color-warning-border); }
 .plan-risk { min-width: 0; overflow-wrap: anywhere; }
