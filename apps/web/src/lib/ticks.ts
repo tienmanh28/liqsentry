@@ -47,6 +47,13 @@ export type CustomRangeInput = {
   readonly spacing: number;
   readonly decimals0: number;
   readonly decimals1: number;
+  /**
+   * Price input only: a side whose text was DERIVED from a known tick (a mode switch) carries that tick here.
+   * The tick is used as-is and the text is never parsed back, so a shortened display string cannot move the
+   * range (P7-D3B). The tick must come from an earlier `ok` result for the same spacing and decimals.
+   */
+  readonly pinnedLower?: number | undefined;
+  readonly pinnedUpper?: number | undefined;
 };
 export type CustomRange =
   | {
@@ -74,11 +81,16 @@ export function resolveCustomRange(i: CustomRangeInput): CustomRange {
     if (reqL < min || reqL > max || reqU < min || reqU > max) return fail('OUT_OF_BOUNDS');
     if (reqL % i.spacing !== 0 || reqU % i.spacing !== 0) return fail('NOT_ALIGNED');
   } else {
-    const pl = parsePositivePrice(i.lower);
-    const pu = parsePositivePrice(i.upper);
-    if (pl === undefined || pu === undefined) return fail('PRICE_INVALID');
-    reqL = priceToTickExact(pl, i.decimals0, i.decimals1);
-    reqU = priceToTickExact(pu, i.decimals0, i.decimals1);
+    const side = (text: string, pinned: number | undefined): number | undefined => {
+      if (pinned !== undefined) return pinned;
+      const p = parsePositivePrice(text);
+      return p === undefined ? undefined : priceToTickExact(p, i.decimals0, i.decimals1);
+    };
+    const tl = side(i.lower, i.pinnedLower);
+    const tu = side(i.upper, i.pinnedUpper);
+    if (tl === undefined || tu === undefined) return fail('PRICE_INVALID');
+    reqL = tl;
+    reqU = tu;
     if (!Number.isFinite(reqL) || !Number.isFinite(reqU)) return fail('PRICE_INVALID');
     if (reqL < MIN_TICK - 1 || reqU > MAX_TICK + 1) return fail('OUT_OF_BOUNDS');
   }
