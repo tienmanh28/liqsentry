@@ -22,6 +22,7 @@ export const RISK_STRINGS = {
   'risk.scope.quote': { vi: 'báo giá swap hiện tại', en: 'the current swap quote' },
   'risk.kv.source': { vi: 'Nguồn', en: 'Source' },
   'risk.kv.block': { vi: 'Block', en: 'Block' },
+  'risk.kv.provenance': { vi: 'Nguồn: {source} · block {block}', en: 'Source: {source} · block {block}' },
   'risk.kv.confidence': { vi: 'Độ tin cậy dữ liệu (confidence)', en: 'Confidence' },
   'risk.kv.condition': { vi: 'Điều kiện (condition)', en: 'Condition' },
   'risk.kv.raw': { vi: 'Dữ kiện gốc từ SDK (tiếng Anh)', en: 'SDK data' },

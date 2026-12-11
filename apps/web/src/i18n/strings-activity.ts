@@ -57,6 +57,7 @@ const TEXT = {
     vi: 'Máy chủ miễn phí ngủ sau 15 phút rảnh, thức mất 1 phút; lúc đầu số liệu có thể cũ.',
     en: 'The free server sleeps after 15 idle minutes and takes about 1 minute to wake; early data can be old.',
   },
+  'idx.coldstart.short': { vi: 'Máy chủ miễn phí đang thức dậy — thử lại sau ít phút', en: 'The free server is waking up — try again in a few minutes' },
   'idx.sync.label': { vi: 'Trạng thái đồng bộ của indexer', en: 'Indexer sync status' },
   'idx.sync.lag': { vi: 'Chậm {n} khối', en: '{n} blocks behind' },
   'idx.sync.lagUnknown': { vi: 'Độ trễ: chưa xác định', en: 'Lag: unknown' },
