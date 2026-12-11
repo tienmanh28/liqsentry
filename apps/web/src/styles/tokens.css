@@ -82,7 +82,7 @@
   --seg-button-padding: 8px;
   --seg-compact-padding: 0 12px; /* Easy/Expert switch */
   --table-cell-padding: 8px 6px;
-  --stacked-cell-padding: 4px 0; /* table cell below 480 px */
+  --stacked-cell-padding: 3px 0; /* table cell below 480 px (dense-table geometry: 1 px x every cell, kept off the 4 px rhythm) */
   --list-indent: 20px; /* risk list and numbered steps */
   --terms-margin: -4px 0 6px; /* terms line under a heading */
   --checkbox-offset: 3px; /* aligns a checkbox with the first text line (geometry: kept off the 4 px rhythm) */
