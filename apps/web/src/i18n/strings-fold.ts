@@ -6,6 +6,5 @@ export const FOLD_STRINGS = {
   'fold.mintHelp': { vi: 'Giải thích: khoảng giá, liquidity và slippage', en: 'Explanation: range, liquidity and slippage' },
   'fold.mintSteps': { vi: 'Các bước khi bấm nút (Approval, Mint)', en: 'Steps when you press the button (Approval, Mint)' },
   'fold.swapSteps': { vi: 'Các bước khi bấm nút', en: 'Steps when you press the button' },
-  'fold.guardLimits': { vi: 'Giới hạn của lớp bảo vệ', en: 'Limits of the guard' },
   'fold.slipHelp': { vi: 'Slippage dùng để làm gì', en: 'What slippage does' },
 } as const;

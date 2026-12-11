@@ -7,8 +7,9 @@
 
 ### P7-D2-B — xếp tầng thông tin Dễ hiểu / Chuyên sâu (self-review; chưa Owner PASS)
 #### Changed
-- Web (p7-134..p7-136): chế độ Dễ hiểu hiện ít hơn Chuyên sâu; không ẩn cảnh báo, miễn trừ hay nguồn dữ liệu nào, không xóa key, không đổi calldata hay kiểm tra an toàn. Thanh khoản: dòng phủ quét chỉ hiện kết luận (đủ/chưa đủ), khoảng block và lý do bỏ qua từng NFT ở Chuyên sâu. Swap: các bước bấm nút gập trong `swap-steps-fold`, giới hạn lớp bảo vệ gập trong `guard-limits-fold` (Chuyên sâu không đổi), nhãn `swap.slippageTol` = "Slippage". Rủi ro: nguồn và block gộp một dòng `flag-provenance-<code>` (`risk.kv.provenance`). Lịch sử: tuổi dữ liệu, revision và chữ "chưa có" ở Chuyên sâu; gợi ý máy chủ ngủ gập với câu ngắn `idx.coldstart.short`. Key mới: `fold.swapSteps`, `fold.guardLimits`, `risk.kv.provenance`, `idx.coldstart.short`.
+- Web (p7-134..p7-136): chế độ Dễ hiểu hiện ít hơn Chuyên sâu; không ẩn cảnh báo, miễn trừ hay nguồn dữ liệu nào, không xóa key, không đổi calldata hay kiểm tra an toàn. Thanh khoản: dòng phủ quét chỉ hiện kết luận (đủ/chưa đủ), khoảng block và lý do bỏ qua từng NFT ở Chuyên sâu. Swap: các bước bấm nút gập trong `swap-steps-fold`, nhãn `swap.slippageTol` = "Slippage". Rủi ro: nguồn và block gộp một dòng `flag-provenance-<code>` (`risk.kv.provenance`). Lịch sử: tuổi dữ liệu, revision và chữ "chưa có" ở Chuyên sâu; gợi ý máy chủ ngủ gập với câu ngắn `idx.coldstart.short`. Key mới: `fold.swapSteps`, `risk.kv.provenance`, `idx.coldstart.short`.
 - Không áp dụng (test không sửa): ẩn dòng thanh khoản ở Dễ hiểu (`apps/web/e2e/mvp.spec.ts:123`, `ux-lp-height.spec.ts:46`); đưa độ trễ đồng bộ sang Chuyên sâu (`activity.spec.ts:73`); gập phần giới hạn trang Lab (p7-137; `lab.spec.ts:21`, `:38`), nên không thêm `lab.limits.summary`; câu Permit2 của Swap để ngoài fold (`ux.spec.ts:209`).
+- Owner rút lại (p7-139): giới hạn lớp bảo vệ `guard.limits.easy` không gập, hiện thẳng ở Dễ hiểu như trước, theo quy ước của `apps/web/src/components/Fold.tsx` (cảnh báo bắt buộc không đặt trong Fold); không thêm key `fold.guardLimits`.
 
 ### P7-D2-A — bớt chữ trên màn hình web (self-review; chưa Owner PASS)
 #### Changed
