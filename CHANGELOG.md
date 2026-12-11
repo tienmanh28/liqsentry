@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### P7-D2-C — rút tooltip glossary và câu giải thích rủi ro (self-review; chưa Owner PASS)
+#### Changed
+- Web (p7-141, p7-142): 31/32 tooltip glossary ngắn lại (VI 876 -> 489 từ; tên thuật ngữ giữ tiếng Anh; `max-deviation` giữ nguyên vì cả chuỗi bị test khóa; `oracle` 28 từ vì phải giữ nguyên văn câu MockUSDC và nguồn Sepolia/Chainlink). 11 câu `risk.easy.*` còn ≤ 18 từ VI, giữ mức cảnh báo (operator/địa chỉ được approve có thể rút; "không phải khoản lỗ"; subscriber có thể chặn); `risk.todo.*` không đổi. Không xóa key hay mục glossary, không sửa test.
+
 ### P7-D2-B — xếp tầng thông tin Dễ hiểu / Chuyên sâu (self-review; chưa Owner PASS)
 #### Changed
 - Web (p7-134..p7-136): chế độ Dễ hiểu hiện ít hơn Chuyên sâu; không ẩn cảnh báo, miễn trừ hay nguồn dữ liệu nào, không xóa key, không đổi calldata hay kiểm tra an toàn. Thanh khoản: dòng phủ quét chỉ hiện kết luận (đủ/chưa đủ), khoảng block và lý do bỏ qua từng NFT ở Chuyên sâu. Swap: các bước bấm nút gập trong `swap-steps-fold`, nhãn `swap.slippageTol` = "Slippage". Rủi ro: nguồn và block gộp một dòng `flag-provenance-<code>` (`risk.kv.provenance`). Lịch sử: tuổi dữ liệu, revision và chữ "chưa có" ở Chuyên sâu; gợi ý máy chủ ngủ gập với câu ngắn `idx.coldstart.short`. Key mới: `fold.swapSteps`, `risk.kv.provenance`, `idx.coldstart.short`.
