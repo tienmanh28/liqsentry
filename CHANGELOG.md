@@ -8,6 +8,7 @@
 ### P7-D2-C — rút tooltip glossary và câu giải thích rủi ro (self-review; chưa Owner PASS)
 #### Changed
 - Web (p7-141, p7-142): 31/32 tooltip glossary ngắn lại (VI 876 -> 489 từ; tên thuật ngữ giữ tiếng Anh; `max-deviation` giữ nguyên vì cả chuỗi bị test khóa; `oracle` 28 từ vì phải giữ nguyên văn câu MockUSDC và nguồn Sepolia/Chainlink). 11 câu `risk.easy.*` còn ≤ 18 từ VI, giữ mức cảnh báo (operator/địa chỉ được approve có thể rút; "không phải khoản lỗ"; subscriber có thể chặn); `risk.todo.*` không đổi. Không xóa key hay mục glossary, không sửa test.
+- Web (p7-144, phụ lục D2-C1): tooltip `deviation` lấy lại "1 bps = 0,01%" (19 từ); `oracle` lấy lại "tạm" trong "Guard tạm coi MockUSDC ≈ 1 USD" (29 từ). 4 câu `guard.easy.*` ngắn lại: ALLOWED 17, BLOCKED 18 (giữ "Hook sẽ chặn swap này", chiều ngược có thể qua), OTHER_REVERT 18, ORACLE_FAIL_CLOSED 22 (giữ "mọi swap trong pool bị chặn tới khi có giá hợp lệ" và "rút thanh khoản, thu phí không bị chặn"). `guard.easy.NO_AMOUNT`, `guard.limits*` không đổi.
 
 ### P7-D2-B — xếp tầng thông tin Dễ hiểu / Chuyên sâu (self-review; chưa Owner PASS)
 #### Changed

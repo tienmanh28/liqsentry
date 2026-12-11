@@ -68,8 +68,8 @@ export const GLOSSARY = {
   },
   oracle: {
     name: 'Oracle',
-    vi: 'Nguồn giá ngoài pool (local: mock; Sepolia: Chainlink ETH/USD). Guard coi MockUSDC ≈ 1 USD; MockUSDC là token giả, không có giá trị thật và không neo giá.',
-    en: 'A price source outside the pool (local: mock; Sepolia: Chainlink ETH/USD). The guard treats MockUSDC as roughly 1 USD; MockUSDC is a mock token with no real value and no peg.',
+    vi: 'Nguồn giá ngoài pool (local: mock; Sepolia: Chainlink ETH/USD). Guard tạm coi MockUSDC ≈ 1 USD; MockUSDC là token giả, không có giá trị thật và không neo giá.',
+    en: 'A price source outside the pool (local: mock; Sepolia: Chainlink ETH/USD). The guard, as an assumption, treats MockUSDC as roughly 1 USD; MockUSDC is a mock token with no real value and no peg.',
   },
   tradeguard: {
     name: 'TradeGuard',
@@ -78,8 +78,8 @@ export const GLOSSARY = {
   },
   deviation: {
     name: 'Deviation (bps)',
-    vi: 'Độ lệch giá pool với oracle (bps). Lệch lớn phí cao; quá ngưỡng bị chặn.',
-    en: 'The gap between pool and oracle price (bps). Bigger gap, higher fee; past the limit, blocked.',
+    vi: 'Độ lệch giá pool với oracle (bps; 1 bps = 0,01%). Lệch lớn phí cao; quá ngưỡng bị chặn.',
+    en: 'The gap between pool and oracle price (bps; 1 bps = 0.01%). Bigger gap, higher fee; past the limit, blocked.',
   },
   'max-deviation': {
     name: 'M (ngưỡng / limit)',
