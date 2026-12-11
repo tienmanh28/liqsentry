@@ -108,12 +108,14 @@ export function PositionsView({ s }: { s: Shared }) {
           {view === undefined && loadErr === undefined && <p className="muted">{t('lp.scanning')}</p>}
           {view !== undefined && (
             <>
+              {/* Easy: the conclusion only (complete / incomplete). Expert adds the scanned block range and the ownerOf block. */}
               <p className="fine" data-testid="coverage" data-complete={view.coverage.complete}>
-                {t('lp.coverage', { from: view.coverage.from, to: view.coverage.to ?? '—', block: view.blockNumber })}{' '}
+                {mode !== 'easy' && <>{t('lp.coverage', { from: view.coverage.from, to: view.coverage.to ?? '—', block: view.blockNumber })} </>}
                 {view.coverage.complete ? t('lp.coverage.complete') : t('lp.coverage.incomplete')}
               </p>
+              {/* The "skipped" line is a warning (positions are missing): shown in both modes; the per-NFT reasons are Expert only. */}
               {view.skipped.length > 0 && (
-                <p className="fine" data-testid="lp-skipped" data-count={view.skipped.length} title={view.skipped.map((x) => `#${x.tokenId}: ${x.reason}`).join('\n')}>
+                <p className="fine" data-testid="lp-skipped" data-count={view.skipped.length} title={mode === 'easy' ? undefined : view.skipped.map((x) => `#${x.tokenId}: ${x.reason}`).join('\n')}>
                   {t('lp.skipped', { n: view.skipped.length })}
                 </p>
               )}
