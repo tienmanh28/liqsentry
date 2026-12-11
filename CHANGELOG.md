@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### P7-D1 — dọn design token trước khi đổi bảng màu (self-review; chưa Owner PASS)
+#### Changed
+- Web (p7-151..p7-153): `apps/web/src/styles/tokens.css` từ 106 còn 89 token; có đổi pixel, không đổi bố cục, mã màu, HTML, tên class hay chữ. Viền trạng thái còn hai mức alpha (0.4; 0.55 chỉ cho nút nguy hiểm), nền mờ 0.1 cho cả bốn trạng thái. Cỡ chữ từ 16 token (rem và px) còn sáu bậc `rem` 12/13/14/15/17/19 px (`--font-size-xs..xl`) cùng `--font-size-mono`. Độ đậm 650 gộp vào 600; bỏ `--font-sans-label`. Khoảng cách dùng `px` theo nhịp 4 px (bỏ 7/9/14/18 px, thang /activity và /lab đổi sang px, một thụt lề danh sách 20 px); giữ `--touch-target: 44px` và các giá trị 3 px có lý do hình học. `docs/design/TOKENS.md` cập nhật. Trang Thanh khoản 360 px Dễ hiểu: 3925 → 3937 px.
+
 ### P7-D3B — khoảng giá tùy chỉnh: tick là nguồn sự thật (self-review; chưa Owner PASS)
 #### Fixed
 - Web (p7-147): sửa bug, không chỉ sửa hiển thị. Khi đổi Chuyên sâu ↔ Dễ hiểu, tick đã làm tròn trước đây được ghi thành chuỗi giá vào ô nhập rồi đọc lại để tính tick; với giá < 1e-6 chuỗi `toPrecision(12)` ở dạng mũ, bị `parsePositivePrice` từ chối nên khoảng thành `PRICE_INVALID`. Nay chuỗi chỉ được dẫn xuất từ tick đã giải và tick được giữ lại (`apps/web/src/features/liquidity/customRangeText.ts`, `pinnedLower`/`pinnedUpper` trong `resolveCustomRange`); chuỗi dẫn xuất không bao giờ bị đọc lại. Giá người dùng gõ vẫn làm tròn ra ngoài (lower floor, upper ceil). Probe 467 khoảng: 0 khoảng đổi tick.
