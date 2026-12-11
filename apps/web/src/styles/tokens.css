@@ -36,29 +36,18 @@
 
   /* ---- type ---- */
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; /* all text */
-  --font-sans-label: Inter, ui-sans-serif, system-ui, sans-serif; /* labels of stacked table rows below 480 px (shorter stack: kept as found) */
   --font-mono: ui-monospace, 'JetBrains Mono', Menlo, monospace; /* addresses, hashes, raw numbers (.mono) */
-  --font-size-body: 15px; /* body text; em-based sizes follow it */
+  /* six sizes, rem only (1rem = 16 px browser default); P7-D1 */
+  --font-size-xs: 0.75rem; /* 12 px: badge, caption (brand subtitle), disclaimer, range-bar labels */
+  --font-size-sm: 0.8125rem; /* 13 px: folded-section summary, labels of stacked table rows, Copy button */
+  --font-size-md: 0.875rem; /* 14 px: fine print, field labels, token boxes, tables, hints, key-value lists, tooltip, /activity, /lab */
+  --font-size-base: 0.9375rem; /* 15 px: body text, quote rows, transaction box, steps, banners, error text, summary */
+  --font-size-lg: 1.0625rem; /* 17 px: card heading (h2), lab scenario title, token symbol in a swap token box */
+  --font-size-xl: 1.1875rem; /* 19 px: "LiqSentry" in the sidebar */
   --font-size-mono: max(12px, 0.85em); /* .mono: 0.85 of the text around it, never below 12 px */
-  --font-size-badge: 0.72rem; /* .badge */
-  --font-size-caption: 0.75rem; /* brand subtitle; labels of stacked table rows */
-  --font-size-note: 0.78rem; /* disclaimer; range-bar labels */
-  --font-size-button-small: 0.8rem; /* Copy button */
-  --font-size-small: 0.82rem; /* fine print, network line, key-value lists, tooltip, indexer pages */
-  --font-size-table: 0.84rem; /* tables; hints */
-  --font-size-field: 0.85rem; /* field labels, token boxes, raw details, wallet message */
-  --font-size-row: 0.88rem; /* quote rows, transaction box, steps */
-  --font-size-message: 0.9rem; /* error text, banners */
-  --font-size-summary: 0.92rem; /* swap summary */
-  --font-size-fold: 13px; /* summary line of a folded section (px, not rem: kept as found) */
-  --font-size-subheading: 1rem; /* lab scenario title */
-  --font-size-card-title: 1.02rem; /* card heading (h2) */
-  --font-size-amount: 1.05rem; /* token symbol in a swap token box */
-  --font-size-brand: 1.15rem; /* "LiqSentry" in the sidebar */
   --font-weight-regular: 400;
   --font-weight-medium: 500; /* table headers */
-  --font-weight-semibold: 600; /* badges, sync flag */
-  --font-weight-strong: 650; /* primary button, language button (650: kept as found) */
+  --font-weight-semibold: 600; /* badges, sync flag, primary button, language button */
   --font-weight-bold: 700; /* brand */
   --line-height-body: 1.45;
   --line-height-tooltip: 1.4;
