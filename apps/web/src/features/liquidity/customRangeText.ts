@@ -18,7 +18,7 @@ export type CustomRangeText = {
 };
 
 /** Significant digits of a price written into the field on a mode switch (display only). */
-export const PRICE_FIELD_DIGITS = 12;
+export const PRICE_FIELD_DIGITS = 6;
 
 const basisOf = (spacing: number, d0: number, d1: number) => `${spacing}:${d0}:${d1}`;
 
