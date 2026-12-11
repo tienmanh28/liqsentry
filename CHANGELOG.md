@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### P7-D3B — khoảng giá tùy chỉnh: tick là nguồn sự thật (self-review; chưa Owner PASS)
+#### Fixed
+- Web (p7-147): sửa bug, không chỉ sửa hiển thị. Khi đổi Chuyên sâu ↔ Dễ hiểu, tick đã làm tròn trước đây được ghi thành chuỗi giá vào ô nhập rồi đọc lại để tính tick; với giá < 1e-6 chuỗi `toPrecision(12)` ở dạng mũ, bị `parsePositivePrice` từ chối nên khoảng thành `PRICE_INVALID`. Nay chuỗi chỉ được dẫn xuất từ tick đã giải và tick được giữ lại (`apps/web/src/features/liquidity/customRangeText.ts`, `pinnedLower`/`pinnedUpper` trong `resolveCustomRange`); chuỗi dẫn xuất không bao giờ bị đọc lại. Giá người dùng gõ vẫn làm tròn ra ngoài (lower floor, upper ceil). Probe 467 khoảng: 0 khoảng đổi tick.
+#### Changed
+- Web (p7-148): ô giá sau khi đổi chế độ hiện 6 chữ số có nghĩa, không dạng mũ (trước: 12). Chỉ là hiển thị; tick và calldata không đổi. `fmtApprox` chưa đổi vì `apps/web/test/ux-lp-risk.test.ts:102` khóa dạng mũ (test không sửa).
+
 ### P7-D2-C — rút tooltip glossary và câu giải thích rủi ro (self-review; chưa Owner PASS)
 #### Changed
 - Web (p7-141, p7-142): 31/32 tooltip glossary ngắn lại (VI 876 -> 489 từ; tên thuật ngữ giữ tiếng Anh; `max-deviation` giữ nguyên vì cả chuỗi bị test khóa; `oracle` 28 từ vì phải giữ nguyên văn câu MockUSDC và nguồn Sepolia/Chainlink). 11 câu `risk.easy.*` còn ≤ 18 từ VI, giữ mức cảnh báo (operator/địa chỉ được approve có thể rút; "không phải khoản lỗ"; subscriber có thể chặn); `risk.todo.*` không đổi. Không xóa key hay mục glossary, không sửa test.
