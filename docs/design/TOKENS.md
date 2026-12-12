@@ -31,10 +31,12 @@ File này chỉ là bảng tra cho người thiết kế. Nó không phải đ�
 |---|---|---|
 | `--color-success` | `#76b900` | Chữ badge OK, chấm "đã xác minh". Cùng mã với `--color-accent` (xem ghi chú dưới bảng) |
 | `--color-warning` | `#e5a33c` | Chữ badge cảnh báo, chữ dòng disclaimer |
-| `--color-danger` | `#e8524a` | Chữ lỗi, badge lỗi, viền ô nhập sai, giao dịch thất bại |
+| `--color-danger` | `#ef6a5e` | Chữ lỗi, badge lỗi, viền ô nhập sai, giao dịch thất bại, cảnh báo đốt NFT trên thẻ vị thế |
 | `--color-info` | `#8fb3d9` | Chữ badge thông tin |
 
 **Một sắc xanh (P7-D4, cố ý):** màu thành công `--color-success` dùng CHUNG mã xanh `#76b900` với màu nhấn `--color-accent`, để màn hình chỉ có một sắc xanh chứ không phải hai. Nền và viền mờ của trạng thái OK (`--color-success-bg`, `--color-success-border`) và dải khoảng giá (`--color-range-band`) cũng lấy cùng bộ RGB `118, 185, 0`. Đừng "sửa" chỗ này thành hai mã xanh khác nhau.
+
+**Đỏ sáng hơn (P7-D4A):** `--color-danger` đổi từ `#e8524a` sang `#ef6a5e`. Lý do: đỏ cũ chỉ đạt 4.11:1 trên `--color-surface-raised` (`#232820`), dưới chuẩn AA 4.5:1, mà chữ đỏ trên nền đó là cảnh báo đốt NFT không hoàn tác được (thẻ vị thế `.pos`, `p.err`). Đỏ mới đạt 4.94:1 trên `#232820`, 5.61:1 trên thẻ `#191d16`, 6.05:1 trên nền trang `#12150f`. Ba token nền/viền đỏ đổi theo (RGB `239, 106, 94`, giữ alpha).
 
 ### Nền mờ và viền mờ theo trạng thái
 Quy tắc (P7-D1): nền mờ alpha `0.1` cho cả bốn trạng thái; viền alpha `0.4` cho mọi viền thường (banner, badge, khối giao dịch, disclaimer); alpha `0.55` chỉ cho viền nút nguy hiểm. Khi đổi bảng màu, chỉ cần đổi bộ ba số RGB, giữ alpha.
@@ -44,9 +46,9 @@ Quy tắc (P7-D1): nền mờ alpha `0.1` cho cả bốn trạng thái; viền a
 | `--color-success-border` | `rgba(118, 185, 0, 0.4)` | Viền banner OK, badge OK, khối giao dịch thành công |
 | `--color-warning-bg` | `rgba(229, 163, 60, 0.1)` | Nền banner cảnh báo |
 | `--color-warning-border` | `rgba(229, 163, 60, 0.4)` | Viền banner cảnh báo, badge cảnh báo, khối giao dịch cảnh báo, disclaimer |
-| `--color-danger-bg` | `rgba(232, 82, 74, 0.1)` | Nền banner lỗi |
-| `--color-danger-border` | `rgba(232, 82, 74, 0.4)` | Viền banner lỗi, badge lỗi, khối giao dịch lỗi |
-| `--color-danger-border-button` | `rgba(232, 82, 74, 0.55)` | Chỉ viền nút nguy hiểm (`.btn-danger`) |
+| `--color-danger-bg` | `rgba(239, 106, 94, 0.1)` | Nền banner lỗi |
+| `--color-danger-border` | `rgba(239, 106, 94, 0.4)` | Viền banner lỗi, badge lỗi, khối giao dịch lỗi |
+| `--color-danger-border-button` | `rgba(239, 106, 94, 0.55)` | Chỉ viền nút nguy hiểm (`.btn-danger`) |
 | `--color-info-bg` | `rgba(143, 179, 217, 0.1)` | Nền banner thông tin (/activity) |
 | `--color-info-border` | `rgba(143, 179, 217, 0.4)` | Viền banner thông tin, badge thông tin |
 | `--color-range-band` | `rgba(118, 185, 0, 0.18)` | Nền dải khoảng giá của vị thế |

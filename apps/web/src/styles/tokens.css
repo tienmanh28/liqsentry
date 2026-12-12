@@ -19,7 +19,7 @@
   /* ---- colours: status ---- */
   --color-success: #76b900; /* same green as --color-accent, on purpose: one green on screen, not two (P7-D4) */
   --color-warning: #e5a33c; /* also the disclaimer text */
-  --color-danger: #e8524a;
+  --color-danger: #ef6a5e;
   --color-info: #8fb3d9;
 
   /* ---- colours: translucent status fills and borders (P7-D1: fill alpha 0.1; border alpha 0.4, danger button 0.55) ---- */
@@ -27,9 +27,9 @@
   --color-success-border: rgba(118, 185, 0, 0.4); /* .banner-ok, .badge-ok, .tx-ok */
   --color-warning-bg: rgba(229, 163, 60, 0.1); /* .banner-warn */
   --color-warning-border: rgba(229, 163, 60, 0.4); /* .banner-warn, .badge-warn, .tx-warn, .disclaimer */
-  --color-danger-bg: rgba(232, 82, 74, 0.1); /* .banner-bad */
-  --color-danger-border: rgba(232, 82, 74, 0.4); /* .banner-bad, .badge-bad, .tx-bad */
-  --color-danger-border-button: rgba(232, 82, 74, 0.55); /* .btn-danger only */
+  --color-danger-bg: rgba(239, 106, 94, 0.1); /* .banner-bad */
+  --color-danger-border: rgba(239, 106, 94, 0.4); /* .banner-bad, .badge-bad, .tx-bad */
+  --color-danger-border-button: rgba(239, 106, 94, 0.55); /* .btn-danger only */
   --color-info-bg: rgba(143, 179, 217, 0.1); /* .banner-info */
   --color-info-border: rgba(143, 179, 217, 0.4); /* .banner-info, .badge-info */
   --color-range-band: rgba(118, 185, 0, 0.18); /* liquidity range band fill */
