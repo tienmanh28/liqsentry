@@ -7,8 +7,11 @@
 
 ### P7-D4 — bảng màu xanh NVIDIA (self-review; chưa Owner PASS)
 #### Changed
-- Web (p7-160, p7-161): chỉ đổi màu. `apps/web/src/styles/tokens.css` đổi giá trị 22 token màu sang bảng xanh `#76b900` (nền `#12150f`, thẻ `#191d16`, chữ `#eaeaea`, chữ phụ `#9b9b9b`, cảnh báo `#e5a33c`, lỗi `#e8524a`, thông tin `#8fb3d9`); `--color-shadow` giữ nguyên. Màu thành công dùng chung mã với màu nhấn, cố ý, để chỉ có một sắc xanh. Thuật ngữ glossary gạch chân mang màu nhấn (`[data-testid^="term-"]`, Owner duyệt riêng); tooltip giữ chữ sáng. Không đổi bố cục, HTML, tên class, khoảng cách, bo góc, cỡ chữ hay chữ hiển thị; không thêm hiệu ứng. Tương phản WCAG của chữ trên thẻ và trên nền trang ≥ 4.67:1 (chữ chính ≥ 14.21:1), chữ trên nút chính 7.83:1. `docs/design/TOKENS.md` cập nhật.
-- Chưa đổi (p7-162): ảnh xem trước `public/og.png` (`scripts/og-image.ts`) vẫn bảng màu cũ vì `apps/web/test/og-image.test.ts:59` khóa nguyên văn mã cũ (test không sửa); `public/favicon.svg` cũng còn màu cũ. Chờ Owner quyết.
+- Web (p7-160, p7-161): chỉ đổi màu. `apps/web/src/styles/tokens.css` đổi giá trị 22 token màu sang bảng xanh `#76b900` (nền `#12150f`, thẻ `#191d16`, chữ `#eaeaea`, chữ phụ `#9b9b9b`, cảnh báo `#e5a33c`, lỗi `#ef6a5e` (p7-164), thông tin `#8fb3d9`); `--color-shadow` giữ nguyên. Màu thành công dùng chung mã với màu nhấn, cố ý, để chỉ có một sắc xanh. Thuật ngữ glossary gạch chân mang màu nhấn (`[data-testid^="term-"]`, Owner duyệt riêng); tooltip giữ chữ sáng. Không đổi bố cục, HTML, tên class, khoảng cách, bo góc, cỡ chữ hay chữ hiển thị; không thêm hiệu ứng. Tương phản WCAG của 6 màu chữ trên thẻ, nền trang và `--color-surface-raised` ≥ 4.94:1 (thấp nhất: đỏ trên surface-raised; chữ chính ≥ 12.51:1), chữ trên nút chính 7.83:1. `docs/design/TOKENS.md` cập nhật.
+- Phụ lục P7-D4A (Owner quyết sau báo cáo D4):
+  - p7-164: đỏ `--color-danger` `#e8524a` → `#ef6a5e` (nền/viền đỏ đổi RGB theo, giữ alpha). Đỏ cũ chỉ đạt 4.11:1 trên `--color-surface-raised`, nơi có cảnh báo đốt NFT không hoàn tác được; đỏ mới 4.94:1.
+  - p7-165: thuật ngữ trong `.disclaimer`, `.banner-warn`, `.banner-bad` lấy màu của khối (`color: inherit; text-decoration-color: currentColor`), nên dòng cảnh báo chỉ một màu. Ở mọi chỗ khác, kể cả nhãn ô nhập, thuật ngữ vẫn màu nhấn.
+  - p7-166: ảnh xem trước `public/og.png` sinh lại bằng bảng màu mới (`scripts/og-image.ts`); `public/favicon.svg` đổi 3 màu. `apps/web/test/og-image.test.ts:59` chỉ đổi bốn mã màu sang bảng mới (Owner cho phép; cỡ chữ, bố cục, font giữ nguyên). p7-162 (giữ og cũ) không còn hiệu lực.
 
 ### P7-D1 — dọn design token trước khi đổi bảng màu (self-review; chưa Owner PASS)
 #### Changed
