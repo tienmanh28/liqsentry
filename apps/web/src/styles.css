@@ -126,6 +126,7 @@ button:disabled { opacity: var(--opacity-disabled); cursor: not-allowed; }
 
 /* glossary term + tooltip */
 .term { position: relative; display: inline; }
+[data-testid^="term-"] { color: var(--color-accent); text-decoration-color: var(--color-accent); } /* P7-D4: underlined glossary terms in the accent colour (Owner-approved); .tip sets its own text colour */
 .term-btn { text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: help; text-decoration: underline dotted; text-underline-offset: var(--term-underline-offset); }
 .tip { display: none; position: absolute; z-index: 20; left: 0; top: calc(100% + var(--space-sm)); width: max-content; max-width: min(320px, calc(100vw - 32px)); background: var(--color-surface-raised); color: var(--color-text); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-box); padding: var(--space-md) var(--space-lg); font-size: var(--font-size-sm); font-weight: var(--font-weight-regular); line-height: var(--line-height-tooltip); text-align: left; white-space: normal; box-shadow: var(--shadow-tooltip); }
 .tip-open { display: block; }
