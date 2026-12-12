@@ -8,45 +8,50 @@ File này chỉ là bảng tra cho người thiết kế. Nó không phải đ�
 - `tokens.css` khai báo các biến CSS (custom property) trong `:root { --... }`. `src/main.tsx` nạp nó trước `styles.css` và `styles-indexer.css`.
 - `styles.css` và `styles-indexer.css` chỉ dùng `var(--token)`, không viết thẳng mã màu hay cỡ chữ (trừ các giá trị bố cục liệt kê ở cuối file này).
 - Tên token nói nó **dùng để làm gì** (`--color-text-muted`, `--color-danger`), không nói nó trông thế nào (không có `--gray-3` hay `--blue`).
+- P7-D4 đổi bảng màu sang xanh NVIDIA (`#76b900`): chỉ đổi giá trị 22 token màu (`--color-shadow` giữ nguyên), không đổi token khác, bố cục hay HTML.
 - P7-6c-5 gom giá trị mà không đổi giá trị nào. P7-D1 (gồm phụ lục D1A, D1B) dọn bảng token và CÓ đổi pixel: hai mức alpha viền, một mức alpha nền, sáu cỡ chữ `rem` theo bậc gần nhất, khoảng cách `px` theo nhịp 4 px, gộp token trùng giá trị. Bố cục không đổi; kiểm bằng Playwright (không cuộn ngang, chiều cao trang Thanh khoản) và bằng chiều cao 5 trang ở 360 px không vượt main, chứ không bằng ảnh giống từng byte.
 - **Tổng: 84 token** (màu 23, chữ 17, khoảng cách 29, kích thước 4, bo góc 5, viền/bóng/độ mờ 6). Đếm: `grep -cE "^\s*--[a-z0-9-]+:" apps/web/src/styles/tokens.css`.
-- Ảnh xem trước link `public/og.png` KHÔNG đọc token. Bảng màu của nó nằm riêng trong `apps/web/scripts/og-image.ts`. Đổi token không đổi ảnh đó.
+- Ảnh xem trước link `public/og.png` KHÔNG đọc token. Bảng màu của nó nằm riêng trong `apps/web/scripts/og-image.ts`. Đổi token không đổi ảnh đó. Từ P7-D4A (Owner duyệt), `og-image.ts` dùng cùng bảng màu mới (bg `#12150f`, panel `#191d16`, line `#363d30`, text `#eaeaea`, muted `#9b9b9b`, accent `#76b900`, warn `#e5a33c`) và `public/og.png` được sinh lại; `apps/web/test/og-image.test.ts:59` khóa bốn mã `#12150f`, `#191d16`, `#76b900`, `#e5a33c`. `public/favicon.svg` cũng dùng `#191d16`, `#76b900`, `#9b9b9b`. Khi đổi token màu, nhớ đổi tay cả ba chỗ này (og-image.ts, dòng 59 của test, favicon.svg) rồi chạy lại `node scripts/og-image.ts`.
 
 ## Màu (23)
 ### Nền và chữ
 | Token | Giá trị | Dùng cho |
 |---|---|---|
-| `--color-bg` | `#0b0e14` | Nền trang; nền ô nhập và các khối bên trong (token box, quote, segmented control) |
-| `--color-surface` | `#121722` | Sidebar, card |
-| `--color-surface-raised` | `#171d2a` | Nút, mục nav đang chọn, segment đang chọn, thẻ vị thế, dòng tóm tắt swap, tooltip |
-| `--color-border` | `#242c3d` | Viền và đường kẻ mặc định; trục của thanh khoảng giá |
-| `--color-text` | `#e6e9ef` | Chữ chính; vạch "giá hiện tại" trên thanh khoảng giá |
-| `--color-text-muted` | `#8c95a8` | Chữ phụ, nhãn, tiêu đề cột bảng |
-| `--color-accent` | `#5eead4` | Dấu ◆ của brand, nút chính, vòng focus, vạch nav đang chọn, viền dải khoảng giá |
-| `--color-on-accent` | `#062621` | Chữ trên nền accent (nút chính) |
+| `--color-bg` | `#12150f` | Nền trang; nền ô nhập và các khối bên trong (token box, quote, segmented control) |
+| `--color-surface` | `#191d16` | Sidebar, card |
+| `--color-surface-raised` | `#232820` | Nút, mục nav đang chọn, segment đang chọn, thẻ vị thế, dòng tóm tắt swap, tooltip |
+| `--color-border` | `#363d30` | Viền và đường kẻ mặc định; trục của thanh khoảng giá |
+| `--color-text` | `#eaeaea` | Chữ chính; vạch "giá hiện tại" trên thanh khoảng giá |
+| `--color-text-muted` | `#9b9b9b` | Chữ phụ, nhãn, tiêu đề cột bảng |
+| `--color-accent` | `#76b900` | Dấu ◆ của brand, nút chính, vòng focus, vạch nav đang chọn, viền dải khoảng giá, chữ và gạch chân thuật ngữ glossary (`[data-testid^="term-"]`, P7-D4; trừ term nằm trong `.disclaimer`, `.banner-warn`, `.banner-bad`: ở đó term lấy màu của khối, P7-D4A) |
+| `--color-on-accent` | `#0a1400` | Chữ trên nền accent (nút chính) |
 
 ### Trạng thái
 | Token | Giá trị | Dùng cho |
 |---|---|---|
-| `--color-success` | `#34d399` | Chữ badge OK, chấm "đã xác minh" |
-| `--color-warning` | `#fbbf24` | Chữ badge cảnh báo, chữ dòng disclaimer |
-| `--color-danger` | `#f87171` | Chữ lỗi, badge lỗi, viền ô nhập sai, giao dịch thất bại |
-| `--color-info` | `#93c5fd` | Chữ badge thông tin |
+| `--color-success` | `#76b900` | Chữ badge OK, chấm "đã xác minh". Cùng mã với `--color-accent` (xem ghi chú dưới bảng) |
+| `--color-warning` | `#e5a33c` | Chữ badge cảnh báo, chữ dòng disclaimer |
+| `--color-danger` | `#ef6a5e` | Chữ lỗi, badge lỗi, viền ô nhập sai, giao dịch thất bại, cảnh báo đốt NFT trên thẻ vị thế |
+| `--color-info` | `#8fb3d9` | Chữ badge thông tin |
+
+**Một sắc xanh (P7-D4, cố ý):** màu thành công `--color-success` dùng CHUNG mã xanh `#76b900` với màu nhấn `--color-accent`, để màn hình chỉ có một sắc xanh chứ không phải hai. Nền và viền mờ của trạng thái OK (`--color-success-bg`, `--color-success-border`) và dải khoảng giá (`--color-range-band`) cũng lấy cùng bộ RGB `118, 185, 0`. Đừng "sửa" chỗ này thành hai mã xanh khác nhau.
+
+**Đỏ sáng hơn (P7-D4A):** `--color-danger` đổi từ `#e8524a` sang `#ef6a5e`. Lý do: đỏ cũ chỉ đạt 4.11:1 trên `--color-surface-raised` (`#232820`), dưới chuẩn AA 4.5:1, mà chữ đỏ trên nền đó là cảnh báo đốt NFT không hoàn tác được (thẻ vị thế `.pos`, `p.err`). Đỏ mới đạt 4.94:1 trên `#232820`, 5.61:1 trên thẻ `#191d16`, 6.05:1 trên nền trang `#12150f`. Ba token nền/viền đỏ đổi theo (RGB `239, 106, 94`, giữ alpha).
 
 ### Nền mờ và viền mờ theo trạng thái
 Quy tắc (P7-D1): nền mờ alpha `0.1` cho cả bốn trạng thái; viền alpha `0.4` cho mọi viền thường (banner, badge, khối giao dịch, disclaimer); alpha `0.55` chỉ cho viền nút nguy hiểm. Khi đổi bảng màu, chỉ cần đổi bộ ba số RGB, giữ alpha.
 | Token | Giá trị | Dùng cho |
 |---|---|---|
-| `--color-success-bg` | `rgba(52, 211, 153, 0.1)` | Nền banner OK (/activity) |
-| `--color-success-border` | `rgba(52, 211, 153, 0.4)` | Viền banner OK, badge OK, khối giao dịch thành công |
-| `--color-warning-bg` | `rgba(251, 191, 36, 0.1)` | Nền banner cảnh báo |
-| `--color-warning-border` | `rgba(251, 191, 36, 0.4)` | Viền banner cảnh báo, badge cảnh báo, khối giao dịch cảnh báo, disclaimer |
-| `--color-danger-bg` | `rgba(248, 113, 113, 0.1)` | Nền banner lỗi |
-| `--color-danger-border` | `rgba(248, 113, 113, 0.4)` | Viền banner lỗi, badge lỗi, khối giao dịch lỗi |
-| `--color-danger-border-button` | `rgba(248, 113, 113, 0.55)` | Chỉ viền nút nguy hiểm (`.btn-danger`) |
-| `--color-info-bg` | `rgba(147, 197, 253, 0.1)` | Nền banner thông tin (/activity) |
-| `--color-info-border` | `rgba(147, 197, 253, 0.4)` | Viền banner thông tin, badge thông tin |
-| `--color-range-band` | `rgba(94, 234, 212, 0.18)` | Nền dải khoảng giá của vị thế |
+| `--color-success-bg` | `rgba(118, 185, 0, 0.1)` | Nền banner OK (/activity) |
+| `--color-success-border` | `rgba(118, 185, 0, 0.4)` | Viền banner OK, badge OK, khối giao dịch thành công |
+| `--color-warning-bg` | `rgba(229, 163, 60, 0.1)` | Nền banner cảnh báo |
+| `--color-warning-border` | `rgba(229, 163, 60, 0.4)` | Viền banner cảnh báo, badge cảnh báo, khối giao dịch cảnh báo, disclaimer |
+| `--color-danger-bg` | `rgba(239, 106, 94, 0.1)` | Nền banner lỗi |
+| `--color-danger-border` | `rgba(239, 106, 94, 0.4)` | Viền banner lỗi, badge lỗi, khối giao dịch lỗi |
+| `--color-danger-border-button` | `rgba(239, 106, 94, 0.55)` | Chỉ viền nút nguy hiểm (`.btn-danger`) |
+| `--color-info-bg` | `rgba(143, 179, 217, 0.1)` | Nền banner thông tin (/activity) |
+| `--color-info-border` | `rgba(143, 179, 217, 0.4)` | Viền banner thông tin, badge thông tin |
+| `--color-range-band` | `rgba(118, 185, 0, 0.18)` | Nền dải khoảng giá của vị thế |
 | `--color-shadow` | `rgba(0, 0, 0, 0.45)` | Màu bóng đổ của tooltip |
 
 ## Chữ (17)

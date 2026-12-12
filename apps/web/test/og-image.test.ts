@@ -56,7 +56,7 @@ test('og image page: no Vietnamese text left on the card, no forbidden claim, no
 
 test('og image page: same layout as before (P7-6c-2): sizes, palette and fonts unchanged', () => {
   const html = ogHtml();
-  for (const css of ['font-size: 28px', 'font-size: 112px', 'font-size: 36px', 'font-size: 26px', 'max-width: 960px', 'inset: 40px', 'padding: 64px 72px', '#0b0e14', '#121722', '#5eead4', '#fbbf24', "font-family: Inter, 'DejaVu Sans', 'Liberation Sans', sans-serif"]) {
+  for (const css of ['font-size: 28px', 'font-size: 112px', 'font-size: 36px', 'font-size: 26px', 'max-width: 960px', 'inset: 40px', 'padding: 64px 72px', '#12150f', '#191d16', '#76b900', '#e5a33c', "font-family: Inter, 'DejaVu Sans', 'Liberation Sans', sans-serif"]) {
     assert.ok(html.includes(css), css);
   }
 });

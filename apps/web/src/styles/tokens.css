@@ -7,32 +7,32 @@
  */
 :root {
   /* ---- colours: surfaces and text ---- */
-  --color-bg: #0b0e14; /* page background; inputs and inner boxes */
-  --color-surface: #121722; /* sidebar, cards */
-  --color-surface-raised: #171d2a; /* buttons, selected nav/segment, position card, summary, tooltip */
-  --color-border: #242c3d; /* default border and divider; range-bar axis */
-  --color-text: #e6e9ef; /* main text; range-bar "now" marker */
-  --color-text-muted: #8c95a8; /* secondary text, labels */
-  --color-accent: #5eead4; /* brand mark, primary button, focus ring, selected nav bar, range band */
-  --color-on-accent: #062621; /* text on the accent colour (primary button) */
+  --color-bg: #12150f; /* page background; inputs and inner boxes */
+  --color-surface: #191d16; /* sidebar, cards */
+  --color-surface-raised: #232820; /* buttons, selected nav/segment, position card, summary, tooltip */
+  --color-border: #363d30; /* default border and divider; range-bar axis */
+  --color-text: #eaeaea; /* main text; range-bar "now" marker */
+  --color-text-muted: #9b9b9b; /* secondary text, labels */
+  --color-accent: #76b900; /* brand mark, primary button, focus ring, selected nav bar, range band */
+  --color-on-accent: #0a1400; /* text on the accent colour (primary button) */
 
   /* ---- colours: status ---- */
-  --color-success: #34d399;
-  --color-warning: #fbbf24; /* also the disclaimer text */
-  --color-danger: #f87171;
-  --color-info: #93c5fd;
+  --color-success: #76b900; /* same green as --color-accent, on purpose: one green on screen, not two (P7-D4) */
+  --color-warning: #e5a33c; /* also the disclaimer text */
+  --color-danger: #ef6a5e;
+  --color-info: #8fb3d9;
 
   /* ---- colours: translucent status fills and borders (P7-D1: fill alpha 0.1; border alpha 0.4, danger button 0.55) ---- */
-  --color-success-bg: rgba(52, 211, 153, 0.1); /* .banner-ok */
-  --color-success-border: rgba(52, 211, 153, 0.4); /* .banner-ok, .badge-ok, .tx-ok */
-  --color-warning-bg: rgba(251, 191, 36, 0.1); /* .banner-warn */
-  --color-warning-border: rgba(251, 191, 36, 0.4); /* .banner-warn, .badge-warn, .tx-warn, .disclaimer */
-  --color-danger-bg: rgba(248, 113, 113, 0.1); /* .banner-bad */
-  --color-danger-border: rgba(248, 113, 113, 0.4); /* .banner-bad, .badge-bad, .tx-bad */
-  --color-danger-border-button: rgba(248, 113, 113, 0.55); /* .btn-danger only */
-  --color-info-bg: rgba(147, 197, 253, 0.1); /* .banner-info */
-  --color-info-border: rgba(147, 197, 253, 0.4); /* .banner-info, .badge-info */
-  --color-range-band: rgba(94, 234, 212, 0.18); /* liquidity range band fill */
+  --color-success-bg: rgba(118, 185, 0, 0.1); /* .banner-ok */
+  --color-success-border: rgba(118, 185, 0, 0.4); /* .banner-ok, .badge-ok, .tx-ok */
+  --color-warning-bg: rgba(229, 163, 60, 0.1); /* .banner-warn */
+  --color-warning-border: rgba(229, 163, 60, 0.4); /* .banner-warn, .badge-warn, .tx-warn, .disclaimer */
+  --color-danger-bg: rgba(239, 106, 94, 0.1); /* .banner-bad */
+  --color-danger-border: rgba(239, 106, 94, 0.4); /* .banner-bad, .badge-bad, .tx-bad */
+  --color-danger-border-button: rgba(239, 106, 94, 0.55); /* .btn-danger only */
+  --color-info-bg: rgba(143, 179, 217, 0.1); /* .banner-info */
+  --color-info-border: rgba(143, 179, 217, 0.4); /* .banner-info, .badge-info */
+  --color-range-band: rgba(118, 185, 0, 0.18); /* liquidity range band fill */
   --color-shadow: rgba(0, 0, 0, 0.45); /* tooltip drop shadow */
 
   /* ---- type ---- */

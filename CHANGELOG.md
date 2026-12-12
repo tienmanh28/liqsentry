@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+### P7-D4 — bảng màu xanh NVIDIA (self-review; chưa Owner PASS)
+#### Changed
+- Web (p7-160, p7-161): chỉ đổi màu. `apps/web/src/styles/tokens.css` đổi giá trị 22 token màu sang bảng xanh `#76b900` (nền `#12150f`, thẻ `#191d16`, chữ `#eaeaea`, chữ phụ `#9b9b9b`, cảnh báo `#e5a33c`, lỗi `#ef6a5e` (p7-164), thông tin `#8fb3d9`); `--color-shadow` giữ nguyên. Màu thành công dùng chung mã với màu nhấn, cố ý, để chỉ có một sắc xanh. Thuật ngữ glossary gạch chân mang màu nhấn (`[data-testid^="term-"]`, Owner duyệt riêng); tooltip giữ chữ sáng. Không đổi bố cục, HTML, tên class, khoảng cách, bo góc, cỡ chữ hay chữ hiển thị; không thêm hiệu ứng. Tương phản WCAG của 6 màu chữ trên thẻ, nền trang và `--color-surface-raised` ≥ 4.94:1 (thấp nhất: đỏ trên surface-raised; chữ chính ≥ 12.51:1), chữ trên nút chính 7.83:1. `docs/design/TOKENS.md` cập nhật.
+- Phụ lục P7-D4A (Owner quyết sau báo cáo D4):
+  - p7-164: đỏ `--color-danger` `#e8524a` → `#ef6a5e` (nền/viền đỏ đổi RGB theo, giữ alpha). Đỏ cũ chỉ đạt 4.11:1 trên `--color-surface-raised`, nơi có cảnh báo đốt NFT không hoàn tác được; đỏ mới 4.94:1.
+  - p7-165: thuật ngữ trong `.disclaimer`, `.banner-warn`, `.banner-bad` lấy màu của khối (`color: inherit; text-decoration-color: currentColor`), nên dòng cảnh báo chỉ một màu. Ở mọi chỗ khác, kể cả nhãn ô nhập, thuật ngữ vẫn màu nhấn.
+  - p7-166: ảnh xem trước `public/og.png` sinh lại bằng bảng màu mới (`scripts/og-image.ts`); `public/favicon.svg` đổi 3 màu. `apps/web/test/og-image.test.ts:59` chỉ đổi bốn mã màu sang bảng mới (Owner cho phép; cỡ chữ, bố cục, font giữ nguyên). p7-162 (giữ og cũ) không còn hiệu lực.
+
 ### P7-D1 — dọn design token trước khi đổi bảng màu (self-review; chưa Owner PASS)
 #### Changed
 - Web (p7-151..p7-158, gồm phụ lục D1A và D1B): `apps/web/src/styles/tokens.css` từ 106 còn 84 token; có đổi pixel, không đổi bố cục, mã màu, HTML, tên class hay chữ. Viền trạng thái còn hai mức alpha (0.4; 0.55 chỉ cho nút nguy hiểm), nền mờ 0.1 cho cả bốn trạng thái. Cỡ chữ từ 16 token (rem và px) còn sáu bậc `rem` 12/13/14/15/17/19 px (`--font-size-xs..xl`) cùng `--font-size-mono`; mọi token cũ lấy bậc gần nhất (p7-156). Độ đậm 650 gộp vào 600; bỏ `--font-sans-label`. Khoảng cách dùng `px` theo nhịp 4 px (bỏ 7/9/14/18 px, một thụt lề danh sách 20 px); `--indexer-space-1..4` gộp vào `--space-xs/md/xl/2xl` và `--banner-padding` gộp vào `--box-padding`, cùng giá trị (p7-157). Giữ `--touch-target: 44px` và các giá trị lẻ có lý do hình học: `--checkbox-offset` 3px, `--term-underline-offset` 3px, vạch nav 3px, hình học `.rangebar*`, và `--stacked-cell-padding: 3px 0` (p7-158): padding dọc của ô bảng xếp chồng dưới 480 px là hình học bảng dày, 1 px nhân với số ô (/lab có 292 ô) nên không áp nhịp 4. `docs/design/TOKENS.md` cập nhật. Chiều cao 360 px vi Dễ hiểu, mọi trang không cao hơn main `161d66b`: Thanh khoản 3925 → 3887, Swap 2658 → 2634, Rủi ro 1703 → 1665, /activity 5371 → 5308, /lab 24254 → 23985 px.
