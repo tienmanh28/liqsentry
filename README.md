@@ -1,246 +1,252 @@
 # LiqSentry
 
-LiqSentry is a learning and portfolio project working toward a **risk-transparent trading and
-liquidity-management layer on top of the official Uniswap v4 contracts**. The product goal is to
-help traders and liquidity providers (LPs) see and limit the risks that are easy to miss: an
-operator that can move an LP position's value, a swap or withdrawal that pays the wrong recipient,
-approvals that never expire, a position that silently went out of range.
+LiqSentry is a learning and portfolio project that builds a **risk-transparent trading and
+liquidity-management layer on top of the official Uniswap v4 contracts**, with a hook (TradeGuard) that checks every swap against a Chainlink price before it runs.
 
 [![Foundry Lab and v4 integration](https://github.com/tienmanh28/liqsentry/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tienmanh28/liqsentry/actions/workflows/ci.yml)
 [![Indexer (P6)](https://github.com/tienmanh28/liqsentry/actions/workflows/indexer.yml/badge.svg?branch=main)](https://github.com/tienmanh28/liqsentry/actions/workflows/indexer.yml)
 [![Indexer Anvil + Security Lab (P6)](https://github.com/tienmanh28/liqsentry/actions/workflows/indexer-anvil.yml/badge.svg?branch=main)](https://github.com/tienmanh28/liqsentry/actions/workflows/indexer-anvil.yml)
 
-**Current state: an integration and verification lab, not a product.** The repository proves how
-the official v4 stack behaves (on a local EVM and on a local Anvil node) with tests, invariants and
-mined transaction receipts. On top of it sit a TypeScript/viem SDK (transaction builders, position
-read model, official V4Quoter) and a React web MVP. Since P7 the TradeGuard hook, its Chainlink
-oracle adapter and two mock tokens run on the Sepolia testnet next to the official v4 contracts
-there, and a public demo is at https://liqsentry.pages.dev (the P6 indexer and its read-only API
-are hosted too). The Security Lab still runs only against a local Anvil node.
+**English** · [Tiếng Việt](README.vi.md)
 
-> Not production software. Not audited. Deployed only to the Sepolia testnet, not to mainnet;
-> its tokens are mocks with no real value. Use only test accounts, on Sepolia or a local chain.
+> [!WARNING]
+> **Sepolia testnet only. Not production software. Not audited.**
+> The tokens (MockWETH, MockUSDC) are test tokens with no value. The code has been self-reviewed
+> only; there has been no independent review. The demo runs on free hosting: the first load after
+> the service sleeps can take tens of seconds (two cold starts measured 28.6 s and 39.7 s; the
+> hosting runbook allows up to 120 s).
 
-## What exists today
+## Live demo
 
-| Area | Status | Where |
+- Web app: https://liqsentry.pages.dev (Sepolia, chain 11155111; connect a test wallet)
+- Read-only API: https://liqsentry-api.onrender.com (for example `/v1/health`, `/v1/sync`)
+
+## What TradeGuard does
+
+- Before every swap, the hook `LiqSentryHook` compares the pool's spot price with the Chainlink ETH/USD price read through `ChainlinkOracleAdapter`.
+- A missing oracle price, or one older than `maxAge` (7,200 s on Sepolia), makes the swap revert.
+- When the pool is more than M = 200 bps away from the oracle, only a swap that moves the price back toward the oracle goes through; a swap that pushes it further away reverts with `WorseningSwapBlocked(poolPrice18, oraclePrice18)`.
+- Each allowed swap pays a dynamic LP fee: 10 bps toward the oracle; otherwise 10 or 30 bps by deviation tier.
+- The web app shows the hook's verdict before you sign. Easy and Expert modes change how much detail you see, never the checks or the warnings.
+
+| Swap allowed (Easy mode) | Swap blocked (Easy mode) |
+|---|---|
+| ![Swap form with the verdict "allowed" in Easy mode](docs/images/01-swap-allowed-easy.png) | ![Swap form with the verdict "blocked" in Easy mode](docs/images/03-swap-blocked-easy.png) |
+| Selling 0.5 mWETH: the hook lets this swap through (verdict from a V4Quoter `eth_call` of this exact swap at block 12,322,787). | Selling 500 MockUSDC for mWETH: "The hook will block this swap because it pushes the deviation further beyond M. A swap in the opposite direction can still go through." (block 12,322,862) |
+
+Screenshots show the Vietnamese UI; the app ships with an English mode (EN toggle, top right).
+
+| Swap allowed (Expert mode) | Swap blocked (Expert mode) |
+|---|---|
+| ![Expert view of an allowed swap: oracle, pool price, deviation, direction and fee](docs/images/02-swap-allowed-expert.png) | ![Expert view of a blocked swap: hook error WorseningSwapBlocked with its two arguments](docs/images/04-swap-blocked-expert.png) |
+| Oracle 1,473.95 · pool 1,522.97 · deviation 333 bps · direction improving · fee 10 bps (block 12,322,847). | `WorseningSwapBlocked`, selector `0xdbbb4541`; arguments are the spot price18 and the oracle price18 (block 12,322,853). |
+
+## How it works
+
+```mermaid
+flowchart LR
+  U([User + wallet]) --> W[Web app]
+  W --> S[SDK, viem]
+  S -->|swap| UR[Universal Router]
+  S -->|liquidity| PoM[PositionManager]
+  UR --> PM[PoolManager]
+  PoM --> PM
+  PM -->|beforeSwap| H[LiqSentryHook]
+  H --> A[ChainlinkOracleAdapter]
+  A --> F[Chainlink ETH/USD feed]
+  PM -. event logs .-> IW[Indexer worker]
+  IW --> DB[(Postgres)]
+  DB --> API[Read-only API]
+  API --> W
+```
+
+The SDK builds every transaction, the web app simulates it, and only then does the wallet sign it. Uniswap v4 contracts are the
+official ones, pinned and unmodified. The indexer worker reads event logs into Postgres, and the
+read-only API serves the swap, liquidity and position history that the web app shows.
+
+## Evidence you can verify yourself
+
+Captured on https://liqsentry.pages.dev, Sepolia chain 11155111, with a test wallet. Times are UTC.
+
+### 1. An LP position goes in and comes out to the wei
+
+![History → Liquidity: six liquidity events of the pool, five of them from NFT #43057](docs/images/05-lp-lifecycle.png)
+
+| Time (UTC) | NFT | Event | Liquidity change | Tx |
+|---|---|---|---:|---|
+| 2026-12-03 11:47:24 | #42834 | initial liquidity at deploy | 1,000,000,000,000,000,000 | `0xc51193d9…2e3c9c` |
+| 2026-12-09 09:26:36 | #43057 | open position | 147,650,806,635,347 | `0x82c8f4f4…9cf3a6` |
+| 2026-12-09 09:42:12 | #43057 | increase | 44,295,241,990,604 | `0x90f4a567…389e69` |
+| 2026-12-09 09:57:12 | #43057 | collect fees | 0 | `0x1f566576…156d03` |
+| 2026-12-09 10:02:48 | #43057 | withdraw 50% | −95,973,024,312,975 | `0x356455bf…b0ac9d` |
+| 2026-12-09 10:07:00 | #43057 | burn NFT | −95,973,024,312,976 | `0x8bfaa8d5…c47d03` |
+
+Deposits equal withdrawals, to the wei:
+
+```
+147,650,806,635,347  open        09:26:36
+ 44,295,241,990,604  increase    09:42:12
+───────────────────
+191,946,048,625,951
+
+ 95,973,024,312,975  withdraw 50%  10:02:48
+ 95,973,024,312,976  burn NFT      10:07:00
+───────────────────
+191,946,048,625,951
+```
+
+### 2. The swap table's liquidity column matches the LP table
+
+![History → Swaps, synced, lag 0 blocks](docs/images/06-history-swaps.png)
+
+| Swap (2026-12-09, UTC) | Pool liquidity recorded | Why |
+|---|---:|---|
+| 05:52:24 | 1,000,000,000,000,000,000 | Before #43057 opened: only the 1e18 initial liquidity from the deploy |
+| 09:49:12 | 1,000,191,946,048,625,951 | = 1e18 + 191,946,048,625,951, the share of #43057 after open and increase |
+
+Data synced through block 12,322,879, lag 0 blocks.
+
+### 3. The 333 bps deviation, recomputed from the revert arguments
+
+The blocked swap in [image 04](#what-tradeguard-does) shows the hook error `WorseningSwapBlocked` with its two
+arguments, `1522974696659658899566` (spot price18) and `1473958000910000000000` (oracle price18):
+
+```
+1,522.974696659658899566 / 1,473.958000910 = 1.033255  →  332.6 bps  >  M = 200 bps
+```
+
+The hook rounds the deviation up (`src/tradeguard/libraries/DeviationMath.sol:26`), so the UI shows 333 bps.
+
+## More screens
+
+| Liquidity page | Security Lab evidence | Risk & Activity (Expert) |
 |---|---|---|
-| Constant-product AMM math lab (Phase 1) | Implemented, tested | `src/lab`, `test/lab` |
-| Official v4 pool init, liquidity, settlement (Phase 2) | Tested on Foundry EVM | `test/integration/v4` |
-| Official UniversalRouter + Permit2 swaps (Phase 2) | Tested, plus mined receipts on local Anvil | `test/integration/v4`, `script/local/p203_*` |
-| Official PositionManager LP NFT lifecycle (Phase 3) | Tested on Foundry EVM | `V4PositionManager.t.sol` |
-| Adversarial LP security: operators, ERC-721 permits, NFT receivers, subscribers, malformed batches | Tested | `V4Position*.t.sol` |
-| Stateful invariants with an independent ghost model and coverage gates | Tested (fuzzed) | `test/invariant/v4` |
-| Independent single-step fee/fee-growth oracle | Tested | `V4FeeOracle.t.sol`, `helpers/V4ReferenceMath.sol` |
-| LP NFT lifecycle as real mined transactions on a fresh Anvil node | Verified by script | `script/local/p302_*` |
-| TypeScript/viem SDK: transaction builders, Permit2 plans, simulation, recipient guards (WP-1) | Implemented, unit + Anvil tests | `packages/sdk` |
-| Position read model, ERC-721 event index, official V4Quoter, 11 risk flags (WP-2) | Implemented, unit + Anvil tests | `packages/sdk` |
-| React web MVP: wallet, swap, LP dashboard and actions, risk panel, session activity (WP-3) | Local Anvil devstack, plus a hosted Sepolia build (P7); unit + Playwright browser E2E | `apps/web` |
-| TradeGuard hook (`beforeSwap` only: oracle age and price-deviation check) with a mock oracle adapter (P4) and a Chainlink oracle adapter (P7) | Implemented; unit, fuzz, invariant, adversarial and reference-vector tests, plus mined receipts on local Anvil; deployed to the Sepolia testnet only (row below); self-reviewed by the same model family, no independent review from a different model family, not audited | `src/tradeguard`, `test/tradeguard`, `script/local/p4_*` |
-| PostgreSQL indexer (reorg-safe worker), read-only HTTP API, `/activity` and `/lab` pages, Security Lab L01-L11 (P6) | Local Anvil; indexer and API also hosted against Sepolia (P7), Security Lab local only; unit, PostgreSQL, Anvil and browser tests; self-reviewed, no independent review yet | `services/indexer`, `apps/web`, `script/local/p6_lab_run.sh` |
-| Sepolia testnet: TradeGuard hook, Chainlink ETH/USD oracle adapter, MockWETH/MockUSDC; hosted web, indexer and API (P7) | Deployed (testnet only, mock tokens); self-reviewed, no independent review | `docs/deploy`, `docs/evidence/p7` |
+| ![Liquidity page: open-position form with ±1% / ±5% / ±20% / Custom ranges](docs/images/07-liquidity-page.png) | ![Lab page: TEST PASS 11/11 on Anvil 31337](docs/images/08-lab-evidence.png) | ![Risk & Activity page in Expert mode with the QUOTE_STALE signal](docs/images/09-risk-signals.png) |
+| Open a position with a ±1%, ±5%, ±20% or custom range. | 11/11 Lab scenarios passed; the page says they ran on Anvil 31337, not Sepolia. | The `QUOTE_STALE` signal with its source, condition and suggestion. |
 
-All protocol contracts are the **unmodified official** Uniswap v4-core, v4-periphery
-(PoolManager, PositionManager, PositionDescriptor, StateView), Permit2 and UniversalRouter,
-pinned as git submodules. LiqSentry-authored Solidity outside the Phase 1 lab is the TradeGuard
-hook and its oracle adapters (`src/tradeguard`) plus test and verification code.
+## Sepolia deployment
 
-## Architecture (today)
+| Contract | Address |
+|---|---|
+| LiqSentryHook (TradeGuard) | `0x6ac6CF7FAaa32FEDab2786f6EA9CbD8bC7Cd4080` |
+| ChainlinkOracleAdapter | `0x59C92F283546eBF7F43465D7AA27686E4f4fb658` |
+| MockWETH (mWETH, 18 decimals) | `0x4E397C8Bc06ad9FB4bEaA38447758f07F02AF3D8` |
+| MockUSDC (6 decimals) | `0x3c16EaBca07170CeeDAB410A918CBA3AF74D437e` |
+| PoolManager (official) | `0xE03A1074c86CFeDd5C142C4F04F1a1536e203543` |
+| PositionManager (official) | `0x429ba70129df741B2Ca2a85BC3A2a3328e5c09b4` |
+| Universal Router (official) | `0x7E4f6c5e954Da5c61B3423D81E2277431Ac043f3` |
+| Permit2 (official) | `0x000000000022D473030F116dDEE9F6B43aC78BA3` |
+| StateView (official) | `0xE1Dd9c3fA50EDB962E442f60DfBc432e24537E4C` |
+| V4Quoter (official) | `0x68aFa8b853cAa7a2D40B0F6AEE5C4DbC147C8244` |
+| Chainlink ETH/USD feed | `0x694AA1769357215DE4FAC081bf1f309aDC325306` |
 
-```
-tests / scripts (LiqSentry)                    official contracts (pinned, unmodified)
--------------------------------------          ------------------------------------------
-Foundry tests, fuzz, invariant handler  ---->  PositionManager --unlock--> PoolManager (singleton)
-Python verifier (cast-encoded calldata) ---->  UniversalRouter --unlock--> PoolManager
-                                               Permit2 (two-layer approvals: ERC-20 -> Permit2 -> spender)
-                                               StateView (read-only pool/position state)
-```
+Hook parameters: M = 200 bps, `maxAge` 7,200 s, tick spacing 60; deployment block 12,262,775.
+Source: [`apps/web/deployments/sepolia.json`](apps/web/deployments/sepolia.json) and the deploy record
+[`docs/evidence/p7/sepolia-deploy-2026-12-03.txt`](docs/evidence/p7/sepolia-deploy-2026-12-03.txt).
+Look up any address on https://sepolia.etherscan.io.
 
-```
-apps/web (React UI, no protocol math)  -->  packages/sdk (viem)  -->  official contracts on Anvil 31337 or Sepolia
-  tx state machine, wallet (EIP-1193)        builders, read model,      (PositionManager, UniversalRouter,
-  runtime config + deployment identity       V4Quoter, risk flags        Permit2, StateView, V4Quoter)
-```
+## Tech stack
 
-## Stack actually used
+- **Contracts:** Solidity 0.8.26 (Permit2 0.8.17), Foundry 1.7.1, official Uniswap v4-core, v4-periphery, Universal Router and Permit2 as pinned submodules, Chainlink ETH/USD.
+- **SDK:** TypeScript 6.0.3 (strict), viem 2.57.13.
+- **Web:** React 19.3.1, Vite 8.3.4, Playwright 1.64.1; hosted on Cloudflare Pages.
+- **Indexer and API:** Node.js ≥ 22.18 (CI 24.19.0), PostgreSQL 17 with pg 8.23.1; hosted on Render (API and worker) and Neon (Postgres), free tiers.
+- **Tooling:** bash and Python 3 standard library for the Anvil verifiers, GitHub Actions with SHA-pinned actions; every npm dependency is exact-pinned with a lockfile.
 
-Solidity 0.8.26 (Permit2 built with its required exact 0.8.17), Foundry 1.7.1 (forge, cast, anvil),
-Python 3 standard library for the Anvil receipt verifiers, bash, GitHub Actions. Application:
-Node >= 22.18 (24 in CI), TypeScript 6 strict, viem 2.57.13, React 19, Vite 8, Playwright 1.64;
-all npm dependencies are exact-pinned with lockfiles. Compilers are
-downloaded from a pinned commit and checked by SHA-256.
+## Tests and CI
 
-## Running it
+| Suite | Result | Where it was run |
+|---|---|---|
+| Foundry: unit, fuzz, invariant | 405 passed, 0 failed | run on `main` at `4052059` |
+| Web unit tests | 348 passed, 0 failed | run on `main` at `4052059` |
+| Web browser E2E (Playwright) | 148 passed | code tree of `4052059` |
+| SDK unit tests | 138 passed | 2026-12-10 |
+| Indexer unit tests | 316 passed | 2026-12-10 |
+| Indexer PostgreSQL and Anvil tests | run in CI | see the two Indexer badges above |
+| Security Lab (11 attack scenarios) | 11/11 PASS | Anvil 31337, 2026-11-25, not Sepolia |
 
-Requirements: Linux x86_64, git, curl, Python 3, Node >= 22.18, Foundry **1.7.1** on `PATH`.
-Docker is also needed for the indexer's PostgreSQL tests (`test:pg`, `test:anvil`); it is not needed
-for the rest. The indexer declares Node >= 22.18 (`engines`) and runs its `.ts` files directly; CI
-and the recorded clean-clone run use 24.19.0.
+The TradeGuard tests were checked with mutation testing: 7 hand-made mutants of the hook and its
+math, 6 killed, 1 equivalent (`LIQSENTRY_MASTER_SPEC.md` §11.30). The Security Lab runs its 11 scenarios
+on a fresh local Anvil node with a mock oracle; the `/lab` page shows that report, not a Sepolia result.
+The three workflows behind the badges run on every push to `main` and on pull requests; what each
+runs is in [`docs/RUNNING.md`](docs/RUNNING.md#ci).
 
-```bash
-script/ci/bootstrap.sh   # pinned submodules, toolchain check, checksum-verified solc 0.8.26 / 0.8.17
-script/ci/verify.sh      # everything below, fail-fast
-```
+## Security posture
 
-`verify.sh` runs: tracked-file hygiene and secret scan, `forge fmt --check`, the memory-bounded
-staged build (`script/ci/staged_build.sh`: Permit2, then each viaIR entry file on its own, then the
-full build), `forge test` (unit + fuzz + invariants), the same suite with `--fuzz-runs 1024`, the
-P2-03 swap flow and the P3-02 LP NFT lifecycle on fresh Anvil nodes, the SDK suites, and the web
-app's typecheck, unit tests, production build and Playwright browser E2E.
-
-A monolithic cold `forge build` needs one solc job above 3.8 GB and can exhaust a small machine
-(it crashed a 7.4 GB WSL host); the staged build peaks below 1.5 GB. On a cold clone it takes
-minutes, not seconds: 827 s (49 viaIR stages plus the full build, measured on one WSL2 machine
-with about 10 GB RAM on 2026-11-26); `bootstrap.sh` took 56 s there. Later runs reuse `out/`.
-
-`verify.sh` does **not** run the indexer suites (`services/indexer`) or the Security Lab; they have
-their own commands below and their own workflows (`indexer.yml`, `indexer-anvil.yml`).
-
-Individual pieces:
-
-```bash
-FOUNDRY_PROFILE=permit2 FOUNDRY_SOLC=$PWD/.tools/solc-0.8.17 forge build   # needed once before tests
-forge test                                                                  # Foundry suite
-FOUNDRY_INVARIANT_RUNS=256 FOUNDRY_INVARIANT_DEPTH=64 forge test --match-path 'test/invariant/v4/*' -vv
-script/local/p302_run.sh                                                    # LP lifecycle on Anvil
-```
-
-Indexer, read API and Security Lab (P6; run after `bootstrap.sh` and `staged_build.sh`, because the
-event ABI test and the Anvil tests read the forge artifacts in `out/`). Counts are from the
-clean-clone run of 2026-11-26 on commit `281a04a`:
-
-```bash
-cd services/indexer
-npm ci --ignore-scripts --no-audit --no-fund   # its own lockfile; bootstrap.sh installs only the SDK and web
-npm run typecheck && npm test                  # unit: 168 tests, no Docker, no Anvil
-npm run test:abi                               # 3 tests, needs out/ from staged_build.sh
-npm run test:pg                                # 143 tests, needs Docker (own throwaway PostgreSQL 17)
-npm run test:anvil                             # 119 tests, needs anvil, out/ and Docker
-cd ../.. && script/local/p6_lab_run.sh         # Security Lab: 11/11 scenarios, own Anvil, about 7 s
-(cd apps/web && npm run typecheck && npm test) # web unit: 201 tests
-```
-
-Always check that the `ℹ tests N` line is above 0. The first `test:pg` run may pull the pinned
-PostgreSQL image. Details, environment variables and the API routes: `services/indexer/README.md`.
-
-The Anvil runners start their own node on a free loopback port, use node-unlocked development
-accounts (no private keys are read or stored), refuse to run against a non-31337 chain, and stop
-only the node they started. Evidence goes to `out-p203/` and `out-p302/` (gitignored).
-
-## Local web demo (Anvil only)
-
-```bash
-script/ci/bootstrap.sh && script/ci/staged_build.sh   # once
-cd apps/web
-npm run devstack        # fresh Anvil on 127.0.0.1:8545, official stack + quoter, 2 seeded pools,
-                        # writes public/deployment.local.json (public addresses only); Ctrl+C stops it
-npm run dev             # http://127.0.0.1:5317
-```
-
-In a browser wallet add network `http://127.0.0.1:8545`, chain id 31337, and import one of the
-public Anvil development accounts printed by `anvil` (never use them anywhere else). The app never
-switches network by itself, refuses any non-31337 or non-loopback configuration, and blocks every
-transaction when the configured deployment does not match the chain (for example after Anvil was
-restarted: run the devstack again and reload). No key, mnemonic or signer exists in the app or its
-tests: the browser E2E (`npm run e2e`) injects a test EIP-1193 provider that forwards to Anvil's
-node-unlocked accounts.
-
-### `/activity` and `/lab` (P6 Gate 7)
-
-Two read-only pages next to the trading UI. They never sign or send anything.
-
-- **`/activity`** reads the indexer read API (GET only): swaps, liquidity changes and positions, 20 rows per page with
-  keyset paging, and a sync badge that says how fresh the data is (synced, catching up, node behind, node unstable,
-  outdated, needs resync, unknown). Unknown lag is shown as "unavailable", never as 0. A wrong-shaped answer, a lost
-  connection or a 429/503 shows a notice with a retry button; it never shows an empty list in place of an error.
-- **`/lab`** shows the 11 Security Lab scenarios (L01-L11): expected versus actual and a **TEST** PASS/FAIL per
-  scenario, the scope of validity (one local fixture, mock oracle, M = 200 bps) and the known limits (TH-024, TH-049,
-  ADV-P4-02b). It reads one sanitized snapshot, `apps/web/public/lab-snapshot.json`; it needs no API and no chain.
-  It is a test report, not a safety proof, and raw mUSDC measurements are never shown as USD.
-- Easy/Expert and VI/EN change only the amount of detail and the language, never the requests, the warnings or the checks.
-- The pages are addressed by path (`/activity`, `/lab`) through the History API; no router library.
-- **API address:** `VITE_LIQSENTRY_API_URL`, default `http://127.0.0.1:8787` (the address the API binds to by default).
-  The API allows one browser origin through `LIQSENTRY_API_ORIGIN` (default `http://127.0.0.1:5317`, the web dev server).
-  The preview server (`vite preview`) is on `5318`: start the API with `LIQSENTRY_API_ORIGIN=http://127.0.0.1:5318` to use it.
-- **Deploy web and API together.** The web schemas are strict: a response with a key the web does not know is refused, not
-  ignored. So a new API key needs a new web build at the same time; the contract test above is the early warning.
-- **Refresh the Lab snapshot** (the page is only as new as this file): on a clean checkout run
-  `script/local/p6_lab_run.sh`, then `node apps/web/scripts/lab-snapshot.ts out-p6-lab/latest.json`
-  and commit `apps/web/public/lab-snapshot.json`. The tool drops the command line, rpc port, accounts and receipt hashes.
-- **Tests without Docker:** `npm run e2e` runs `/activity` and `/lab` against a small `node:http` fake API on `127.0.0.1:8787`
-  (port must be free) that serves the real response shapes. The indexer contract test
-  (`services/indexer/test/db/web-contract.pg.ts`, `npm run test:pg` in `services/indexer`) checks that the real API
-  answers of all 12 routes pass the web schemas and match the web fixtures.
-
-### Security headers (P7-1)
-
-`apps/web/public/_headers` (Cloudflare Pages format) sets a strict Content-Security-Policy on every path
-(`script-src 'self'` and `style-src 'self'` without `unsafe-inline`, `object-src`/`base-uri`/`form-action`/`frame-ancestors`
-`'none'`, `img-src 'self' data:`), plus `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
-`Referrer-Policy: no-referrer` and a minimal `Permissions-Policy`. `connect-src` is `'self'` plus two origins that
-`vite build` fills into `dist/_headers`: the API origin from `VITE_LIQSENTRY_API_URL` (the value the app itself uses) and
-the RPC origin from `LIQSENTRY_WEB_RPC_URL` (default `http://127.0.0.1:8545`; set it to the `rpcUrl` of the
-`deployment.local.json` you ship). A bad value fails the build. The Playwright spec `e2e/csp.spec.ts` serves the build with
-these headers on every page (Easy/Expert × VI/EN) and fails on any CSP violation. `vite dev` / `vite preview` do not send them.
-
-**Operating rule — every devstack rebuild:** in MetaMask (Vietnamese UI) open Cài đặt → Công cụ
-dành cho nhà lập trình → "Xóa dữ liệu hoạt động và số nonce" (clear activity and nonce data). A
-fresh Anvil restarts account nonces at 0 while the wallet remembers the old ones, so without the
-reset transactions stay "Chờ xử lý" (pending) on a nonce mismatch. Check with
-`cast rpc txpool_status --rpc-url http://127.0.0.1:8545`: `queued` must be `0x0`.
-
-## CI
-
-`.github/workflows/ci.yml` runs `bootstrap.sh` then `verify.sh` on `ubuntu-24.04` with
-SHA-pinned actions and read-only permissions. `verify.sh` includes WP-1..WP-3 (staged build, SDK
-unit and Anvil suites, web app typecheck, unit tests and Playwright browser E2E), so every `ci.yml`
-run covers them. Hosted runs: Phase 2 on `main` and Phase 3 on PR #2 passed; the result and test
-counts of each run are in the repository's Actions tab. Local runs are recorded in the Master Spec.
+The code has been reviewed only by the same AI model family that wrote it. There has been no
+independent review from a different model family. Not audited. Scope, review status and how to
+report a problem privately are in [`SECURITY.md`](SECURITY.md); threats, assumptions and accepted
+limitations are in [`THREAT-MODEL.md`](THREAT-MODEL.md).
 
 ## Known security limitations (not fixed by this repo)
 
-These are behaviours of the official contracts that an application must handle; they are
-reproduced by tests, not patched:
+- **The hook checks only before the swap** (TH-021, TH-049, LIM-05): it never sees the post-swap price, so one large improving swap can overshoot past the oracle, and one transaction with several swaps can trade a worsening amount beyond M or avoid the 30 bps tier. This is the accepted design (ADR-0002); see `src/tradeguard/LiqSentryHook.sol:43-46`.
+- **Same-direction sandwich through the fee tier** (TH-024, **OPEN**): an attacker who is not an LP made +18.484787 MockUSDC in fixture ADV-P4-02c, up to 37.67 at M = 200 bps.
+- **Sandwich within the user's slippage** (TH-022): thin liquidity and a public mempool allow sandwiches within the user's tolerance. Not mitigated beyond the slippage bound; there is no private relay.
+- **An LP holding all of a pool's liquidity can block one direction** (A-07): it can push the price 216 bps from the oracle (above M = 200 bps) and block one swap direction for everyone else; the direction back toward the oracle always passes. Accepted for the Sepolia demo.
+- **Official v4 contract behaviours an application must handle** (reproduced by tests, not patched): an approved operator of an LP NFT can withdraw its value to any recipient (`test/integration/v4/V4PositionManager.t.sol:252`); `setApprovalForAll` stays with the owner, so it applies again when an NFT comes back (`test/integration/v4/V4PositionAdversarial.t.sol:145`); an unused NFT permit becomes valid again if the NFT returns to the signer (`test/integration/v4/V4PositionPermit.t.sol:241`); minting to a contract that cannot manage NFTs can lock a position (`test/integration/v4/V4PositionAdversarial.t.sol:381`); a subscriber installed by an operator can block the owner's LP actions until the owner unsubscribes (`test/integration/v4/V4PositionSubscriber.t.sol:242`).
+- **Recipient and approval guards are off-chain checks, not on-chain protections** (LIM-06): the contracts accept whatever an authorized caller encodes, so code that calls them directly bypasses these guards. They live in the SDK (`packages/sdk/src/recipient.ts`, `packages/sdk/src/approvals.ts`) and the web app (`apps/web/src/app/executor.ts`).
 
-- An approved address or operator of an LP NFT can withdraw its value **to any recipient**.
-- `setApprovalForAll` survives NFT transfers and re-arms when an NFT comes back.
-- An unused NFT `permit` signature becomes valid again if the NFT returns to the signer.
-- Minting or `transferFrom` to a contract that cannot manage NFTs can lock a position.
-- A subscriber set by an operator can temporarily block the owner's LP actions (recoverable with
-  `unsubscribe`).
-- After a downward swap that stops exactly on a tick boundary, `tick = boundary - 1` while the
-  price equals the boundary price; "in range" must use the pool tick.
+Not covered by the SDK or tests: fee-on-transfer and rebasing tokens, and native-ETH pools, which the SDK refuses (`packages/sdk/src/config.ts:26`; THREAT-MODEL.md section 9).
 
-Test limits: exact fee checks cover single-step swaps; multi-tick fee totals are bounded checks.
-Fee-on-transfer/rebasing tokens, native-ETH pools and hooks other than TradeGuard are not covered;
-the SDK refuses native-ETH pools (zero-address currency) and any hooked pool that is not on its
-verified TradeGuard allowlist.
+## On a phone
 
-**Recipient and approval guards are off-chain checks, not on-chain protections:** the contracts
-accept whatever an authorized caller encodes, so code that calls them directly bypasses every guard
-below. The guards live in the SDK (`packages/sdk/src/recipient.ts` refuses protocol and token
-contracts and the pool's hook as recipient, and a foreign or contract recipient without explicit
-acknowledgement; `packages/sdk/src/approvals.ts` plans exact-amount Permit2 approvals with a 10-minute
-expiry by default and allows unlimited approvals or `setApprovalForAll` only with an explicit reason), in the
-web app (a HIGH-risk plan is not sent until the user confirms that risk, `apps/web/src/app/executor.ts`)
-and in the Anvil verification scripts (`script/local/*_verify.py`).
+| Swap at 360 px | Lab at 360 px |
+|---|---|
+| ![Swap page on a 360 px wide phone screen](docs/images/10-mobile-swap.png) | ![Lab page on a 360 px wide phone screen](docs/images/11-mobile-lab.png) |
+| The navigation folds into three rows and the cards stack; nothing scrolls sideways. | The Lab report at the same width. |
 
-## Licensing
+## Run locally
 
-Code written by the LiqSentry project is under the MIT License ([`LICENSE`](LICENSE)), except files
-whose SPDX line names another license: 41 test and script files are AGPL-3.0-only because they build on
-AGPL/GPL code. Dependencies keep their own licenses: BUSL-1.1 (Uniswap v4 Core), GPL (Universal Router,
-Uniswap v2 and v3) and AGPL-3.0-only (solmate). This project runs on testnets only and is not used for
-any commercial purpose. [`NOTICE`](NOTICE) lists every dependency, the files under AGPL-3.0-only, and
-why the contracts deployed on Sepolia keep their original SPDX line. Check those licenses yourself
-before any reuse.
+Linux x86_64 with git, curl, Python 3, Node.js ≥ 22.18 and Foundry 1.7.1. Everything below runs on
+your machine or a local Anvil node (chain 31337) and signs nothing on a public network.
 
-## Reporting a vulnerability
+```bash
+script/ci/bootstrap.sh                                          # pinned submodules, checksum-verified compilers
+export FOUNDRY_OFFLINE=true FOUNDRY_SOLC=$PWD/.tools/solc-0.8.26
+script/ci/staged_build.sh                                       # memory-bounded build, about 12 minutes cold
+forge test                                                      # Foundry: unit, fuzz, invariant
+script/local/p6_lab_run.sh                                      # Security Lab, 11 scenarios on a fresh Anvil node
+(cd apps/web && npm run devstack)                               # local Anvil + v4 stack; then `npm run dev` in apps/web
+```
 
-See [`SECURITY.md`](SECURITY.md): scope (Sepolia testnet and test tokens only), review status, and
-how to report privately through GitHub.
+Do not run a single cold `forge build`: one compiler job can use more than 3.8 GB of RAM.
+The full check (`script/ci/verify.sh`), the indexer suites, the local web demo with a wallet, the
+`/activity` and `/lab` pages, the security headers and CI are described in [`docs/RUNNING.md`](docs/RUNNING.md).
 
-## Documentation
+## Repository layout
 
-`LIQSENTRY_MASTER_SPEC.md` is the single source of truth for requirements, architecture
-decisions (ADR-0002/0003 accepted for the P4/Anvil scope only, the rest still PROPOSED), threat model, phase evidence (§11) and open decisions.
+```
+.
+├── apps/web/            React web app (Vite), unit tests and Playwright E2E
+├── packages/sdk/        TypeScript/viem SDK: transaction builders, read model, risk flags
+├── services/indexer/    Postgres indexer worker, read-only API, Security Lab
+├── src/
+│   ├── tradeguard/      LiqSentryHook, oracle adapters, math libraries
+│   └── lab/             constant-product AMM learning lab
+├── test/
+│   ├── tradeguard/      hook unit, fuzz, invariant, adversarial and reference-vector tests
+│   ├── integration/     official v4 contracts: pools, liquidity, router, Permit2, LP NFTs
+│   ├── invariant/       stateful invariants with a ghost model
+│   └── lab/             AMM lab tests
+├── script/
+│   ├── ci/              bootstrap, staged build, full verify
+│   ├── local/           Anvil runners and verifiers
+│   └── sepolia/         Sepolia deploy, fork-check and re-pin scripts
+├── scripts/             evidence and re-pin tools
+├── docs/
+│   ├── deploy/          deploy plans and runbooks
+│   ├── evidence/        recorded command output and receipts
+│   ├── images/          README screenshots
+│   └── RUNNING.md       full local and CI instructions
+├── infra/docker/        Postgres for tests
+├── lib/                 pinned submodules (Uniswap v4, Universal Router, …)
+├── SECURITY.md
+├── THREAT-MODEL.md
+└── NOTICE
+```
+
+## License
+
+MIT for the code of this repository ([`LICENSE`](LICENSE)), except files that carry a different SPDX
+line: 41 Solidity files are AGPL-3.0-only. Dependencies keep their own licenses. Details in [`NOTICE`](NOTICE).
