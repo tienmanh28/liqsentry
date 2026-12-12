@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### P7-D1 — dọn design token trước khi đổi bảng màu (self-review; chưa Owner PASS)
+#### Changed
+- Web (p7-151..p7-158, gồm phụ lục D1A và D1B): `apps/web/src/styles/tokens.css` từ 106 còn 84 token; có đổi pixel, không đổi bố cục, mã màu, HTML, tên class hay chữ. Viền trạng thái còn hai mức alpha (0.4; 0.55 chỉ cho nút nguy hiểm), nền mờ 0.1 cho cả bốn trạng thái. Cỡ chữ từ 16 token (rem và px) còn sáu bậc `rem` 12/13/14/15/17/19 px (`--font-size-xs..xl`) cùng `--font-size-mono`; mọi token cũ lấy bậc gần nhất (p7-156). Độ đậm 650 gộp vào 600; bỏ `--font-sans-label`. Khoảng cách dùng `px` theo nhịp 4 px (bỏ 7/9/14/18 px, một thụt lề danh sách 20 px); `--indexer-space-1..4` gộp vào `--space-xs/md/xl/2xl` và `--banner-padding` gộp vào `--box-padding`, cùng giá trị (p7-157). Giữ `--touch-target: 44px` và các giá trị lẻ có lý do hình học: `--checkbox-offset` 3px, `--term-underline-offset` 3px, vạch nav 3px, hình học `.rangebar*`, và `--stacked-cell-padding: 3px 0` (p7-158): padding dọc của ô bảng xếp chồng dưới 480 px là hình học bảng dày, 1 px nhân với số ô (/lab có 292 ô) nên không áp nhịp 4. `docs/design/TOKENS.md` cập nhật. Chiều cao 360 px vi Dễ hiểu, mọi trang không cao hơn main `161d66b`: Thanh khoản 3925 → 3887, Swap 2658 → 2634, Rủi ro 1703 → 1665, /activity 5371 → 5308, /lab 24254 → 23985 px.
+
 ### P7-D3B — khoảng giá tùy chỉnh: tick là nguồn sự thật (self-review; chưa Owner PASS)
 #### Fixed
 - Web (p7-147): sửa bug, không chỉ sửa hiển thị. Khi đổi Chuyên sâu ↔ Dễ hiểu, tick đã làm tròn trước đây được ghi thành chuỗi giá vào ô nhập rồi đọc lại để tính tick; với giá < 1e-6 chuỗi `toPrecision(12)` ở dạng mũ, bị `parsePositivePrice` từ chối nên khoảng thành `PRICE_INVALID`. Nay chuỗi chỉ được dẫn xuất từ tick đã giải và tick được giữ lại (`apps/web/src/features/liquidity/customRangeText.ts`, `pinnedLower`/`pinnedUpper` trong `resolveCustomRange`); chuỗi dẫn xuất không bao giờ bị đọc lại. Giá người dùng gõ vẫn làm tròn ra ngoài (lower floor, upper ceil). Probe 467 khoảng: 0 khoảng đổi tick.

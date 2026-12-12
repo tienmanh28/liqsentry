@@ -8,10 +8,11 @@ File này chỉ là bảng tra cho người thiết kế. Nó không phải đ�
 - `tokens.css` khai báo các biến CSS (custom property) trong `:root { --... }`. `src/main.tsx` nạp nó trước `styles.css` và `styles-indexer.css`.
 - `styles.css` và `styles-indexer.css` chỉ dùng `var(--token)`, không viết thẳng mã màu hay cỡ chữ (trừ các giá trị bố cục liệt kê ở cuối file này).
 - Tên token nói nó **dùng để làm gì** (`--color-text-muted`, `--color-danger`), không nói nó trông thế nào (không có `--gray-3` hay `--blue`).
-- P7-6c-5 chỉ gom giá trị, không đổi giá trị nào. Giao diện trước và sau giống hệt nhau, đã kiểm bằng computed style và ảnh chụp từng byte. Các giá trị trông "lạ" được giữ nguyên để Owner quyết ở chặng thiết kế (xem mục "Giá trị bất thường").
+- P7-6c-5 gom giá trị mà không đổi giá trị nào. P7-D1 (gồm phụ lục D1A, D1B) dọn bảng token và CÓ đổi pixel: hai mức alpha viền, một mức alpha nền, sáu cỡ chữ `rem` theo bậc gần nhất, khoảng cách `px` theo nhịp 4 px, gộp token trùng giá trị. Bố cục không đổi; kiểm bằng Playwright (không cuộn ngang, chiều cao trang Thanh khoản) và bằng chiều cao 5 trang ở 360 px không vượt main, chứ không bằng ảnh giống từng byte.
+- **Tổng: 84 token** (màu 23, chữ 17, khoảng cách 29, kích thước 4, bo góc 5, viền/bóng/độ mờ 6). Đếm: `grep -cE "^\s*--[a-z0-9-]+:" apps/web/src/styles/tokens.css`.
 - Ảnh xem trước link `public/og.png` KHÔNG đọc token. Bảng màu của nó nằm riêng trong `apps/web/scripts/og-image.ts`. Đổi token không đổi ảnh đó.
 
-## Màu (27)
+## Màu (23)
 ### Nền và chữ
 | Token | Giá trị | Dùng cho |
 |---|---|---|
@@ -33,114 +34,112 @@ File này chỉ là bảng tra cho người thiết kế. Nó không phải đ�
 | `--color-info` | `#93c5fd` | Chữ badge thông tin |
 
 ### Nền mờ và viền mờ theo trạng thái
-Độ trong suốt (alpha) khác nhau theo từng chỗ dùng. Đây là giá trị sẵn có, chưa thống nhất.
+Quy tắc (P7-D1): nền mờ alpha `0.1` cho cả bốn trạng thái; viền alpha `0.4` cho mọi viền thường (banner, badge, khối giao dịch, disclaimer); alpha `0.55` chỉ cho viền nút nguy hiểm. Khi đổi bảng màu, chỉ cần đổi bộ ba số RGB, giữ alpha.
 | Token | Giá trị | Dùng cho |
 |---|---|---|
-| `--color-success-bg` | `rgba(52, 211, 153, 0.08)` | Nền banner OK (/activity) |
-| `--color-success-border` | `rgba(52, 211, 153, 0.4)` | Viền banner OK, viền badge OK |
-| `--color-success-border-strong` | `rgba(52, 211, 153, 0.45)` | Viền khối giao dịch thành công |
-| `--color-warning-bg` | `rgba(251, 191, 36, 0.08)` | Nền banner cảnh báo |
-| `--color-warning-border-soft` | `rgba(251, 191, 36, 0.35)` | Viền banner cảnh báo, viền disclaimer |
-| `--color-warning-border` | `rgba(251, 191, 36, 0.4)` | Viền badge cảnh báo |
-| `--color-warning-border-strong` | `rgba(251, 191, 36, 0.45)` | Viền khối giao dịch cảnh báo |
+| `--color-success-bg` | `rgba(52, 211, 153, 0.1)` | Nền banner OK (/activity) |
+| `--color-success-border` | `rgba(52, 211, 153, 0.4)` | Viền banner OK, badge OK, khối giao dịch thành công |
+| `--color-warning-bg` | `rgba(251, 191, 36, 0.1)` | Nền banner cảnh báo |
+| `--color-warning-border` | `rgba(251, 191, 36, 0.4)` | Viền banner cảnh báo, badge cảnh báo, khối giao dịch cảnh báo, disclaimer |
 | `--color-danger-bg` | `rgba(248, 113, 113, 0.1)` | Nền banner lỗi |
-| `--color-danger-border` | `rgba(248, 113, 113, 0.4)` | Viền banner lỗi |
-| `--color-danger-border-strong` | `rgba(248, 113, 113, 0.45)` | Viền badge lỗi, viền khối giao dịch lỗi |
-| `--color-danger-border-button` | `rgba(248, 113, 113, 0.5)` | Viền nút nguy hiểm (`.btn-danger`) |
-| `--color-info-bg` | `rgba(147, 197, 253, 0.08)` | Nền banner thông tin (/activity) |
-| `--color-info-border` | `rgba(147, 197, 253, 0.4)` | Viền banner thông tin, viền badge thông tin |
+| `--color-danger-border` | `rgba(248, 113, 113, 0.4)` | Viền banner lỗi, badge lỗi, khối giao dịch lỗi |
+| `--color-danger-border-button` | `rgba(248, 113, 113, 0.55)` | Chỉ viền nút nguy hiểm (`.btn-danger`) |
+| `--color-info-bg` | `rgba(147, 197, 253, 0.1)` | Nền banner thông tin (/activity) |
+| `--color-info-border` | `rgba(147, 197, 253, 0.4)` | Viền banner thông tin, badge thông tin |
 | `--color-range-band` | `rgba(94, 234, 212, 0.18)` | Nền dải khoảng giá của vị thế |
 | `--color-shadow` | `rgba(0, 0, 0, 0.45)` | Màu bóng đổ của tooltip |
 
-## Chữ (29)
+## Chữ (17)
 ### Họ phông (font family)
 | Token | Giá trị | Dùng cho |
 |---|---|---|
-| `--font-sans` | `Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif` | Toàn bộ chữ |
-| `--font-sans-label` | `Inter, ui-sans-serif, system-ui, sans-serif` | Nhãn của bảng xếp chồng dưới 480 px (danh sách phông ngắn hơn) |
+| `--font-sans` | `Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif` | Toàn bộ chữ, kể cả nhãn bảng xếp chồng |
 | `--font-mono` | `ui-monospace, 'JetBrains Mono', Menlo, monospace` | Địa chỉ, hash, số thô (`.mono`) |
 
 ### Cỡ chữ (font size)
+Sáu bậc, chỉ dùng `rem` (1rem = 16 px mặc định của trình duyệt). Không thêm bậc mới; chọn bậc gần nhất.
 | Token | Giá trị | Dùng cho |
 |---|---|---|
-| `--font-size-body` | `15px` | Chữ thân trang. Các cỡ theo `em` tính từ đây |
-| `--font-size-mono` | `max(12px, 0.85em)` | `.mono`: 0,85 lần chữ xung quanh, không dưới 12 px |
-| `--font-size-badge` | `0.72rem` | Badge |
-| `--font-size-caption` | `0.75rem` | Dòng phụ dưới tên brand; nhãn bảng xếp chồng |
-| `--font-size-note` | `0.78rem` | Disclaimer; nhãn thanh khoảng giá |
-| `--font-size-button-small` | `0.8rem` | Nút Copy |
-| `--font-size-small` | `0.82rem` | Chữ nhỏ (`.fine`), dòng network, bảng nhãn-giá trị, tooltip, trang /activity và /lab |
-| `--font-size-table` | `0.84rem` | Bảng; gợi ý (`.hint`) |
-| `--font-size-field` | `0.85rem` | Nhãn ô nhập, token box, chi tiết thô, thông báo ví |
-| `--font-size-row` | `0.88rem` | Dòng quote, khối giao dịch, các bước |
-| `--font-size-message` | `0.9rem` | Chữ lỗi, banner |
-| `--font-size-summary` | `0.92rem` | Dòng tóm tắt swap |
-| `--font-size-fold` | `13px` | Dòng tiêu đề của mục gập (`details.fold`) |
-| `--font-size-subheading` | `1rem` | Tiêu đề kịch bản ở /lab |
-| `--font-size-card-title` | `1.02rem` | Tiêu đề card (h2) |
-| `--font-size-amount` | `1.05rem` | Ký hiệu token trong token box của swap |
-| `--font-size-brand` | `1.15rem` | Chữ "LiqSentry" ở sidebar |
+| `--font-size-xs` | `0.75rem` (12 px) | Badge, dòng phụ brand, nhãn bảng xếp chồng dưới 480 px, disclaimer, nhãn thanh khoảng giá |
+| `--font-size-sm` | `0.8125rem` (13 px) | Chữ nhỏ (`.fine`), dòng network, bảng nhãn-giá trị (`.kv`), tooltip, bảng, gợi ý (`.hint`), chữ nhỏ /activity (`.sync-facts`, `.sync-expert`) và /lab (`.scenario h4`), dòng tiêu đề mục gập, nút Copy |
+| `--font-size-md` | `0.875rem` (14 px) | Nhãn ô nhập, token box, chi tiết thô, thông báo ví, dòng quote (`.row`), khối giao dịch, các bước, banner, chữ lỗi |
+| `--font-size-base` | `0.9375rem` (15 px) | Chữ thân trang, dòng tóm tắt swap |
+| `--font-size-lg` | `1.0625rem` (17 px) | Tiêu đề card (h2), tiêu đề kịch bản /lab, ký hiệu token trong token box |
+| `--font-size-xl` | `1.1875rem` (19 px) | Chữ "LiqSentry" ở sidebar |
+| `--font-size-mono` | `max(12px, 0.85em)` | `.mono`: 0,85 lần chữ xung quanh, không dưới 12 px (giữ `px` có chủ đích: sàn dễ đọc, test kiểm ≥ 12 px) |
+
+#### Ánh xạ từ 16 token cỡ chữ cũ (main `161d66b`) sang 6 bậc
+Mọi token lấy bậc **gần nhất** (P7-D1A). Ca hòa duy nhất là 16 px (cách đều 15 và 17): chọn lg 17 để tiêu đề vẫn lớn hơn chữ thân.
+| Token cũ | Giá trị cũ | Bậc mới | Chỗ dùng |
+|---|---|---|---|
+| `--font-size-badge` | `0.72rem` (11.52 px) | xs 12 | `.badge` |
+| `--font-size-caption` | `0.75rem` (12 px) | xs 12 | `.brand-sub`; nhãn bảng xếp chồng `.table-stack td[data-label]::before` |
+| `--font-size-note` | `0.78rem` (12.48 px) | xs 12 | `.disclaimer`, `.rangebar-labels` |
+| `--font-size-button-small` | `0.8rem` (12.8 px) | sm 13 | `.copy-btn` |
+| `--font-size-fold` | `13px` | sm 13 | `details.fold > summary` |
+| `--font-size-small` | `0.82rem` (13.12 px) | sm 13 | `.fine`, `.net`, `.kv`, `.tip`, `.sync-facts`, `.sync-expert`, `.scenario h4` |
+| `--font-size-table` | `0.84rem` (13.44 px) | sm 13 | `.table`, `.hint` |
+| `--font-size-field` | `0.85rem` (13.6 px) | md 14 | `.field`, `.token-box`, `.raw`, `.wallet-msg` |
+| `--font-size-row` | `0.88rem` (14.08 px) | md 14 | `.row`, `.tx`, `.steps` |
+| `--font-size-message` | `0.9rem` (14.4 px) | md 14 | `.err`, `.banner` |
+| `--font-size-summary` | `0.92rem` (14.72 px) | base 15 | `.summary` |
+| `--font-size-body` | `15px` | base 15 | `body` |
+| `--font-size-subheading` | `1rem` (16 px) | lg 17 (hòa) | `.scenario h3` |
+| `--font-size-card-title` | `1.02rem` (16.32 px) | lg 17 | `.card-head h2` |
+| `--font-size-amount` | `1.05rem` (16.8 px) | lg 17 | `.token-box strong` |
+| `--font-size-brand` | `1.15rem` (18.4 px) | xl 19 | `.brand` |
+| `--font-size-mono` | `max(12px, 0.85em)` | giữ nguyên | `.mono` |
 
 ### Độ đậm, giãn dòng, giãn chữ
 | Token | Giá trị | Dùng cho |
 |---|---|---|
 | `--font-weight-regular` | `400` | Dòng phụ brand, tooltip |
 | `--font-weight-medium` | `500` | Tiêu đề cột bảng |
-| `--font-weight-semibold` | `600` | Badge, cờ đồng bộ ở /activity |
-| `--font-weight-strong` | `650` | Nút chính, nút đổi ngôn ngữ |
+| `--font-weight-semibold` | `600` | Badge, cờ đồng bộ ở /activity, nút chính, nút đổi ngôn ngữ |
 | `--font-weight-bold` | `700` | Brand |
 | `--line-height-body` | `1.45` | Chữ thân trang |
 | `--line-height-tooltip` | `1.4` | Tooltip |
 | `--letter-spacing-brand` | `0.01em` | Brand |
 | `--letter-spacing-badge` | `0.02em` | Badge |
 
-## Khoảng cách (35)
+## Khoảng cách (29)
+Quy tắc (P7-D1): khoảng cách dùng `px`, theo nhịp 4 px (4/8/12/16/20...); 2, 6, 10 px là nửa bậc được giữ. Giá trị lẻ chỉ còn ở chỗ là hình học, ghi rõ bên dưới. Trang /activity và /lab dùng chung thang `--space-*` (không còn thang riêng).
 ### Thang px cho gap và margin
 | Token | Giá trị | Dùng cho |
 |---|---|---|
 | `--space-2xs` | `2px` | Khoảng sát nhất: giữa nhãn và giá trị xếp dọc, dòng phụ brand |
-| `--space-xs` | `4px` | Gap giữa mục nav, mục segmented control, dòng trong khối giao dịch |
+| `--space-xs` | `4px` | Gap giữa mục nav, mục segmented control, dòng trong khối giao dịch; gap nhỏ ở dòng đồng bộ và bảng chi tiết (/activity, /lab) |
 | `--space-sm` | `6px` | Gap trong ô nhập, cờ, nhóm inline; khoảng giữa thuật ngữ và tooltip |
-| `--space-md` | `8px` | Gap phổ biến nhất giữa các phần tử cùng hàng |
+| `--space-md` | `8px` | Gap phổ biến nhất giữa các phần tử cùng hàng; gap dòng đồng bộ, danh sách (/activity, /lab) |
 | `--space-lg` | `10px` | Margin giữa các khối trong card |
-| `--space-xl` | `12px` | Margin dưới banner/disclaimer, trên nút chính và khối giao dịch |
-| `--space-2xl` | `16px` | Khoảng giữa các card và các vùng của trang |
-| `--space-message` | `0.4rem` | Trên và dưới chữ nhỏ và chữ lỗi |
-
-### Thang rem của trang /activity và /lab
-| Token | Giá trị | Dùng cho |
-|---|---|---|
-| `--indexer-space-1` | `0.25rem` | Gap nhỏ ở dòng đồng bộ, bảng chi tiết |
-| `--indexer-space-2` | `0.5rem` | Gap dòng đồng bộ, danh sách |
-| `--indexer-space-3` | `0.75rem` | Margin của khối chi tiết Chuyên sâu, tiêu đề h4 |
-| `--indexer-space-4` | `1rem` | Gap ngang giữa các mục đồng bộ |
+| `--space-xl` | `12px` | Margin dưới banner/disclaimer, trên nút chính và khối giao dịch; margin khối chi tiết Chuyên sâu và tiêu đề h4 (/activity, /lab) |
+| `--space-2xl` | `16px` | Khoảng giữa các card và các vùng của trang; gap ngang giữa các mục đồng bộ (/activity) |
+| `--space-message` | `6px` | Trên và dưới chữ nhỏ và chữ lỗi |
 
 ### Padding và độ lệch của từng thành phần
 | Token | Giá trị | Dùng cho |
 |---|---|---|
-| `--main-padding` | `18px 24px 40px` | Cột nội dung chính |
-| `--main-padding-narrow` | `14px 16px 32px` | Cột nội dung chính dưới 860 px |
-| `--sidebar-padding` | `20px 14px` | Sidebar |
+| `--main-padding` | `16px 24px 40px` | Cột nội dung chính |
+| `--main-padding-narrow` | `12px 16px 32px` | Cột nội dung chính dưới 860 px |
+| `--sidebar-padding` | `20px 12px` | Sidebar |
 | `--sidebar-padding-narrow` | `12px 16px` | Sidebar thành thanh trên cùng dưới 860 px |
-| `--sidebar-gap` | `18px` | Khoảng giữa brand và nav trong sidebar |
-| `--topbar-margin-bottom` | `14px` | Dưới thanh trạng thái network/ví |
-| `--card-padding` | `18px` | Card |
-| `--box-padding` | `10px 12px` | Khối bên trong: ô nhập, token box, quote, khối giao dịch, cờ, các bước, chi tiết thô, khối rỗng |
-| `--banner-padding` | `10px 14px` | Banner |
-| `--button-padding` | `9px 14px` | Nút |
-| `--nav-padding` | `9px 12px` | Mục nav |
-| `--badge-padding` | `2px 9px` | Badge |
-| `--input-small-padding` | `7px 9px` | Ô nhập nhỏ (`input.small`) |
-| `--seg-padding` | `3px` | Khung segmented control |
-| `--seg-button-padding` | `7px` | Nút trong segmented control |
-| `--seg-compact-padding` | `0 14px` | Nút Dễ hiểu/Chuyên sâu |
-| `--table-cell-padding` | `7px 6px` | Ô bảng |
-| `--stacked-cell-padding` | `3px 0` | Ô bảng xếp chồng dưới 480 px |
-| `--list-indent` | `18px` | Thụt lề danh sách rủi ro |
-| `--steps-list-indent` | `1.3rem` | Thụt lề danh sách các bước |
+| `--sidebar-gap` | `16px` | Khoảng giữa brand và nav trong sidebar |
+| `--topbar-margin-bottom` | `12px` | Dưới thanh trạng thái network/ví |
+| `--card-padding` | `16px` | Card |
+| `--box-padding` | `10px 12px` | Khối bên trong: ô nhập, token box, quote, khối giao dịch, cờ, các bước, chi tiết thô, khối rỗng, banner |
+| `--button-padding` | `8px 12px` | Nút (chiều cao do `--touch-target` quyết) |
+| `--nav-padding` | `8px 12px` | Mục nav |
+| `--badge-padding` | `2px 8px` | Badge |
+| `--input-small-padding` | `8px` | Ô nhập nhỏ (`input.small`) |
+| `--seg-padding` | `4px` | Khung segmented control |
+| `--seg-button-padding` | `8px` | Nút trong segmented control |
+| `--seg-compact-padding` | `0 12px` | Nút Dễ hiểu/Chuyên sâu |
+| `--table-cell-padding` | `8px 6px` | Ô bảng |
+| `--stacked-cell-padding` | `3px 0` | Ô bảng xếp chồng dưới 480 px. **Giữ lẻ (hình học bảng dày)**: padding dọc của ô bảng xếp chồng là hình học của bảng, không phải khoảng cách bố cục; 1 px nhân với số ô (/lab có 292 ô, /activity 80 ô ở 360 px) nên không áp nhịp 4 (P7-D1B, Owner quyết) |
+| `--list-indent` | `20px` | Thụt lề mọi danh sách: danh sách rủi ro và danh sách các bước |
 | `--terms-margin` | `-4px 0 6px` | Dòng điều khoản ngay dưới tiêu đề |
-| `--checkbox-offset` | `3px` | Đẩy checkbox xuống cho thẳng dòng chữ đầu |
-| `--term-underline-offset` | `3px` | Khoảng cách gạch chân chấm của thuật ngữ |
+| `--checkbox-offset` | `3px` | Đẩy checkbox xuống cho thẳng dòng chữ đầu. **Giữ lẻ (hình học)**: canh hộp checkbox với dòng chữ đầu, là độ lệch tinh chỉnh chứ không phải khoảng cách giữa khối |
+| `--term-underline-offset` | `3px` | Khoảng cách gạch chân chấm của thuật ngữ. **Giữ lẻ (chữ)**: đo từ đường chân chữ, thuộc kiểu chữ chứ không thuộc nhịp khoảng cách bố cục |
 
 ## Kích thước (4)
 | Token | Giá trị | Dùng cho |
@@ -165,22 +164,24 @@ File này chỉ là bảng tra cho người thiết kế. Nó không phải đ�
 | `--border-width` | `1px` | Mọi viền và đường kẻ |
 | `--focus-ring-width` | `2px` | Vòng focus bàn phím |
 | `--focus-ring-offset` | `2px` | Khoảng giữa vòng focus và phần tử |
-| `--shadow-nav-active` | `inset 3px 0 0 var(--color-accent)` | Vạch bên trái mục nav đang chọn |
+| `--shadow-nav-active` | `inset 3px 0 0 var(--color-accent)` | Vạch bên trái mục nav đang chọn (3 px là độ dày nét, không phải khoảng cách: giữ) |
 | `--shadow-tooltip` | `0 8px 24px var(--color-shadow)` | Bóng đổ tooltip |
 | `--opacity-disabled` | `0.45` | Nút bị tắt |
 
 ## Chuyển động (0)
 Web app hiện không có `transition` hay `animation`, nên chưa có token chuyển động. Khi thêm, đặt token ở cuối `tokens.css` (ví dụ `--duration-fast`).
 
-## Giá trị bất thường (giữ nguyên, chờ Owner quyết)
-1. Alpha của viền trạng thái không thống nhất: 0.35, 0.4, 0.45, 0.5. Badge dùng 0.4, riêng badge lỗi dùng 0.45. Khối giao dịch dùng 0.45. Nút nguy hiểm dùng 0.5.
-2. Nền mờ: 0.08 cho OK, cảnh báo và thông tin, nhưng 0.1 cho lỗi.
-3. Mười cỡ chữ nhỏ sát nhau: 0.72, 0.75, 0.78, 0.8, 0.82, 0.84, 0.85, 0.88, 0.9, 0.92 rem. Có thể gom còn 3–4 bậc.
-4. Trộn đơn vị: hầu hết cỡ chữ dùng rem, nhưng chữ thân trang 15px và mục gập 13px. Trang /activity và /lab dùng thang khoảng cách rem, phần còn lại dùng px.
-5. Độ đậm 650 không phải bậc chuẩn (600/700).
-6. Hai danh sách phông sans: `--font-sans-label` thiếu `-apple-system` và `'Segoe UI'`.
-7. Khoảng cách lẻ ngoài nhịp 2/4/8: 3, 7, 9, 14, 18 px. Hai kiểu thụt lề danh sách: 18px và 1.3rem.
-8. Mục gập dùng `var(--color-text-muted, inherit)` (có giá trị dự phòng); các chỗ khác không có.
+## Token đã gộp hoặc xóa (P7-D1, 106 → 84)
+- Màu (−4): `--color-success-border-strong`, `--color-warning-border-soft`, `--color-warning-border-strong`, `--color-danger-border-strong` → gộp vào `--color-*-border` (alpha 0.4).
+- Chữ (−12): `--font-sans-label` (→ `--font-sans`); `--font-weight-strong` 650 (→ `--font-weight-semibold` 600); 16 token cỡ chữ cũ → 6 bậc `--font-size-xs..xl` (bảng ánh xạ ở mục Cỡ chữ; `--font-size-mono` giữ).
+- Khoảng cách (−6): `--steps-list-indent` (→ `--list-indent` 20px); `--indexer-space-1..4` (→ `--space-xs`/`--space-md`/`--space-xl`/`--space-2xl`, cùng 4/8/12/16 px, P7-D1A); `--banner-padding` (→ `--box-padding`, cùng `10px 12px`, P7-D1A).
+
+## Giá trị lẻ còn giữ (P7-D1) và lý do
+1. `--checkbox-offset: 3px`, `--term-underline-offset: 3px`, vạch nav `--shadow-nav-active` (`inset 3px`): hình học/độ dày nét, không phải khoảng cách giữa khối (xem từng dòng ở trên).
+2. `--stacked-cell-padding: 3px 0`: hình học ô bảng dày ở chế độ xếp chồng dưới 480 px. 1 px nhân với số ô (/lab có 292 ô ở 360 px: 4px thay 3px làm trang dài thêm 584 px) nên không áp nhịp 4 (P7-D1B).
+3. Hình học thanh khoảng giá (`.rangebar*` trong `styles.css`: 28/13/6/16/2 px): các số đi với nhau; xem mục dưới.
+4. `--font-size-mono: max(12px, 0.85em)`: sàn 12 px tính bằng `px` có chủ đích.
+5. `--color-range-band` alpha 0.18 và `--color-shadow` alpha 0.45: không phải màu trạng thái, ngoài phạm vi quy tắc 0.1/0.4/0.55.
 
 ## Giá trị còn viết thẳng (không phải token) và lý do
 - Breakpoint `480px`, `860px`, `1100px`: `@media` không nhận `var()`.

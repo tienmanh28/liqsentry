@@ -2,7 +2,8 @@
  * LiqSentry design tokens: the ONE place for the web app's colours, type, spacing, radii, borders and shadows.
  * Loaded before every other stylesheet (src/main.tsx). Change a value here and it changes everywhere it is used.
  * Names say what a value is FOR, not what it looks like. Table and notes for designers: docs/design/TOKENS.md.
- * P7-6c-5: values copied unchanged from the old styles.css; odd values (alpha 0.35/0.4/0.45/0.5, ...) are kept on purpose.
+ * P7-D1: cleaned up: two border alphas (0.4; 0.55 for the danger button), one fill alpha (0.1), six rem font sizes, px spacing on a
+ * 4 px rhythm (2/6/10 px kept as half-steps); off-rhythm values left only where they are geometry (marked below).
  */
 :root {
   /* ---- colours: surfaces and text ---- */
@@ -21,48 +22,33 @@
   --color-danger: #f87171;
   --color-info: #93c5fd;
 
-  /* ---- colours: translucent status fills and borders (alpha differs per use: kept as found) ---- */
-  --color-success-bg: rgba(52, 211, 153, 0.08); /* .banner-ok */
-  --color-success-border: rgba(52, 211, 153, 0.4); /* .banner-ok, .badge-ok */
-  --color-success-border-strong: rgba(52, 211, 153, 0.45); /* .tx-ok */
-  --color-warning-bg: rgba(251, 191, 36, 0.08); /* .banner-warn */
-  --color-warning-border-soft: rgba(251, 191, 36, 0.35); /* .banner-warn, .disclaimer */
-  --color-warning-border: rgba(251, 191, 36, 0.4); /* .badge-warn */
-  --color-warning-border-strong: rgba(251, 191, 36, 0.45); /* .tx-warn */
+  /* ---- colours: translucent status fills and borders (P7-D1: fill alpha 0.1; border alpha 0.4, danger button 0.55) ---- */
+  --color-success-bg: rgba(52, 211, 153, 0.1); /* .banner-ok */
+  --color-success-border: rgba(52, 211, 153, 0.4); /* .banner-ok, .badge-ok, .tx-ok */
+  --color-warning-bg: rgba(251, 191, 36, 0.1); /* .banner-warn */
+  --color-warning-border: rgba(251, 191, 36, 0.4); /* .banner-warn, .badge-warn, .tx-warn, .disclaimer */
   --color-danger-bg: rgba(248, 113, 113, 0.1); /* .banner-bad */
-  --color-danger-border: rgba(248, 113, 113, 0.4); /* .banner-bad */
-  --color-danger-border-strong: rgba(248, 113, 113, 0.45); /* .badge-bad, .tx-bad */
-  --color-danger-border-button: rgba(248, 113, 113, 0.5); /* .btn-danger */
-  --color-info-bg: rgba(147, 197, 253, 0.08); /* .banner-info */
+  --color-danger-border: rgba(248, 113, 113, 0.4); /* .banner-bad, .badge-bad, .tx-bad */
+  --color-danger-border-button: rgba(248, 113, 113, 0.55); /* .btn-danger only */
+  --color-info-bg: rgba(147, 197, 253, 0.1); /* .banner-info */
   --color-info-border: rgba(147, 197, 253, 0.4); /* .banner-info, .badge-info */
   --color-range-band: rgba(94, 234, 212, 0.18); /* liquidity range band fill */
   --color-shadow: rgba(0, 0, 0, 0.45); /* tooltip drop shadow */
 
   /* ---- type ---- */
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; /* all text */
-  --font-sans-label: Inter, ui-sans-serif, system-ui, sans-serif; /* labels of stacked table rows below 480 px (shorter stack: kept as found) */
   --font-mono: ui-monospace, 'JetBrains Mono', Menlo, monospace; /* addresses, hashes, raw numbers (.mono) */
-  --font-size-body: 15px; /* body text; em-based sizes follow it */
+  /* six sizes, rem only (1rem = 16 px browser default); P7-D1 */
+  --font-size-xs: 0.75rem; /* 12 px: badge, brand subtitle, labels of stacked table rows, disclaimer, range-bar labels */
+  --font-size-sm: 0.8125rem; /* 13 px: fine print, network, key-value lists, tooltip, tables, hints, /activity and /lab small text, folded-section summary, Copy button */
+  --font-size-md: 0.875rem; /* 14 px: field labels, token boxes, raw details, wallet message, quote rows, transaction box, steps, banners, error text */
+  --font-size-base: 0.9375rem; /* 15 px: body text, summary */
+  --font-size-lg: 1.0625rem; /* 17 px: card heading (h2), lab scenario title, token symbol in a swap token box */
+  --font-size-xl: 1.1875rem; /* 19 px: "LiqSentry" in the sidebar */
   --font-size-mono: max(12px, 0.85em); /* .mono: 0.85 of the text around it, never below 12 px */
-  --font-size-badge: 0.72rem; /* .badge */
-  --font-size-caption: 0.75rem; /* brand subtitle; labels of stacked table rows */
-  --font-size-note: 0.78rem; /* disclaimer; range-bar labels */
-  --font-size-button-small: 0.8rem; /* Copy button */
-  --font-size-small: 0.82rem; /* fine print, network line, key-value lists, tooltip, indexer pages */
-  --font-size-table: 0.84rem; /* tables; hints */
-  --font-size-field: 0.85rem; /* field labels, token boxes, raw details, wallet message */
-  --font-size-row: 0.88rem; /* quote rows, transaction box, steps */
-  --font-size-message: 0.9rem; /* error text, banners */
-  --font-size-summary: 0.92rem; /* swap summary */
-  --font-size-fold: 13px; /* summary line of a folded section (px, not rem: kept as found) */
-  --font-size-subheading: 1rem; /* lab scenario title */
-  --font-size-card-title: 1.02rem; /* card heading (h2) */
-  --font-size-amount: 1.05rem; /* token symbol in a swap token box */
-  --font-size-brand: 1.15rem; /* "LiqSentry" in the sidebar */
   --font-weight-regular: 400;
   --font-weight-medium: 500; /* table headers */
-  --font-weight-semibold: 600; /* badges, sync flag */
-  --font-weight-strong: 650; /* primary button, language button (650: kept as found) */
+  --font-weight-semibold: 600; /* badges, sync flag, primary button, language button */
   --font-weight-bold: 700; /* brand */
   --line-height-body: 1.45;
   --line-height-tooltip: 1.4;
@@ -77,37 +63,30 @@
   --space-lg: 10px;
   --space-xl: 12px;
   --space-2xl: 16px; /* gap between cards and page sections */
-  --space-message: 0.4rem; /* above and below fine print and error text */
-  /* spacing of the indexer pages (/activity, /lab): rem scale, kept apart from the px scale above */
-  --indexer-space-1: 0.25rem;
-  --indexer-space-2: 0.5rem;
-  --indexer-space-3: 0.75rem;
-  --indexer-space-4: 1rem;
+  --space-message: 6px; /* above and below fine print and error text */
 
   /* ---- spacing: padding and offsets of a given component ---- */
-  --main-padding: 18px 24px 40px; /* main column */
-  --main-padding-narrow: 14px 16px 32px; /* main column below 860 px */
-  --sidebar-padding: 20px 14px;
+  --main-padding: 16px 24px 40px; /* main column */
+  --main-padding-narrow: 12px 16px 32px; /* main column below 860 px */
+  --sidebar-padding: 20px 12px;
   --sidebar-padding-narrow: 12px 16px; /* sidebar becomes a top bar below 860 px */
-  --sidebar-gap: 18px;
-  --topbar-margin-bottom: 14px;
-  --card-padding: 18px;
-  --box-padding: 10px 12px; /* inner boxes: inputs, token boxes, quote, transaction, flag, steps, raw, empty */
-  --banner-padding: 10px 14px;
-  --button-padding: 9px 14px;
-  --nav-padding: 9px 12px;
-  --badge-padding: 2px 9px;
-  --input-small-padding: 7px 9px;
-  --seg-padding: 3px; /* segmented control frame */
-  --seg-button-padding: 7px;
-  --seg-compact-padding: 0 14px; /* Easy/Expert switch */
-  --table-cell-padding: 7px 6px;
-  --stacked-cell-padding: 3px 0; /* table cell below 480 px */
-  --list-indent: 18px; /* risk list */
-  --steps-list-indent: 1.3rem; /* numbered steps (rem: kept as found) */
+  --sidebar-gap: 16px;
+  --topbar-margin-bottom: 12px;
+  --card-padding: 16px;
+  --box-padding: 10px 12px; /* inner boxes: inputs, token boxes, quote, transaction, flag, steps, raw, empty, banners */
+  --button-padding: 8px 12px;
+  --nav-padding: 8px 12px;
+  --badge-padding: 2px 8px;
+  --input-small-padding: 8px;
+  --seg-padding: 4px; /* segmented control frame */
+  --seg-button-padding: 8px;
+  --seg-compact-padding: 0 12px; /* Easy/Expert switch */
+  --table-cell-padding: 8px 6px;
+  --stacked-cell-padding: 3px 0; /* table cell below 480 px (dense-table geometry: 1 px x every cell, kept off the 4 px rhythm) */
+  --list-indent: 20px; /* risk list and numbered steps */
   --terms-margin: -4px 0 6px; /* terms line under a heading */
-  --checkbox-offset: 3px; /* aligns a checkbox with the first text line */
-  --term-underline-offset: 3px; /* dotted underline of a glossary term */
+  --checkbox-offset: 3px; /* aligns a checkbox with the first text line (geometry: kept off the 4 px rhythm) */
+  --term-underline-offset: 3px; /* dotted underline of a glossary term (typography: kept off the 4 px rhythm) */
 
   /* ---- sizes ---- */
   --touch-target: 44px; /* minimum height/width of anything tappable (NFR-04) */
@@ -126,7 +105,7 @@
   --border-width: 1px;
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
-  --shadow-nav-active: inset 3px 0 0 var(--color-accent); /* bar left of the selected nav item */
+  --shadow-nav-active: inset 3px 0 0 var(--color-accent); /* bar left of the selected nav item (3 px: stroke width, not spacing) */
   --shadow-tooltip: 0 8px 24px var(--color-shadow);
   --opacity-disabled: 0.45; /* disabled buttons */
 
