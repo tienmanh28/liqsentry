@@ -23,7 +23,7 @@ File này chỉ là bảng tra cho người thiết kế. Nó không phải đ�
 | `--color-border` | `#363d30` | Viền và đường kẻ mặc định; trục của thanh khoảng giá |
 | `--color-text` | `#eaeaea` | Chữ chính; vạch "giá hiện tại" trên thanh khoảng giá |
 | `--color-text-muted` | `#9b9b9b` | Chữ phụ, nhãn, tiêu đề cột bảng |
-| `--color-accent` | `#76b900` | Dấu ◆ của brand, nút chính, vòng focus, vạch nav đang chọn, viền dải khoảng giá, chữ và gạch chân thuật ngữ glossary (`[data-testid^="term-"]`, P7-D4) |
+| `--color-accent` | `#76b900` | Dấu ◆ của brand, nút chính, vòng focus, vạch nav đang chọn, viền dải khoảng giá, chữ và gạch chân thuật ngữ glossary (`[data-testid^="term-"]`, P7-D4; trừ term nằm trong `.disclaimer`, `.banner-warn`, `.banner-bad`: ở đó term lấy màu của khối, P7-D4A) |
 | `--color-on-accent` | `#0a1400` | Chữ trên nền accent (nút chính) |
 
 ### Trạng thái
