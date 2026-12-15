@@ -1,4 +1,5 @@
 # CHECKLIST P7-4 — deploy LiqSentry lên Sepolia, từng bước (dành cho Owner)
+> **Ghi chú 16/12/2026:** các số dòng Master Spec trong tài liệu này tính theo bản Spec ngày 03/12/2026, nay đã dịch chuyển; tìm theo mã (P0-D06, FR-022, R2-L1…) thay vì số dòng. Trích dẫn bên trong giữ nguyên như bản ghi.
 
 **Phạm vi.** Lần deploy thật đầu tiên lên Sepolia (testnet) của bộ demo P7-3b: token giả, adapter Chainlink ETH/USD, hook TradeGuard, một pool.
 **Căn cứ.** `docs/deploy/deploy-plan-sepolia.md` (kế hoạch, tham số, gas), `docs/deploy/RUNBOOK-R2-L3.md` (khi pool đã bị khởi tạo/dời giá),
