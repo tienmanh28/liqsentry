@@ -16,6 +16,12 @@ liquidity-management layer on top of the official Uniswap v4 contracts**, with a
 > the service sleeps can take tens of seconds (two cold starts measured 28.6 s and 39.7 s; the
 > hosting runbook allows up to 120 s).
 
+This is a portfolio project, not a maintained service. The Sepolia demo runs on free hosting and may
+be slow, out of date or offline. Anyone can mint both demo tokens and anyone can burn mWETH from any
+address, so the pool may be in any state. Nothing this repository claims depends on the demo being up:
+the four contracts it deployed are verified on Sepolia Etherscan, the evidence files record what was
+measured and when, and the tests run in CI.
+
 ## Live demo
 
 - Web app: https://liqsentry.pages.dev (Sepolia, chain 11155111; connect a test wallet)

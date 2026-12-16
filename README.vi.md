@@ -17,6 +17,12 @@ theo giá Chainlink trước khi swap chạy.
 > thể mất vài chục giây (hai lần đo khởi động lạnh: 28,6 s và 39,7 s; runbook hosting cho phép tới
 > 120 s).
 
+Đây là dự án portfolio, không phải dịch vụ được bảo trì. Bản demo trên Sepolia chạy trên hosting miễn
+phí, có thể chậm, cũ hoặc ngừng chạy. Ai cũng mint được cả hai token demo và ai cũng đốt được mWETH ở
+bất kỳ địa chỉ nào, nên pool có thể ở bất kỳ trạng thái nào. Không điều gì repo này khẳng định phụ thuộc
+vào việc demo còn chạy: bốn hợp đồng dự án đã deploy được verify trên Sepolia Etherscan, các file bằng
+chứng ghi lại đã đo gì và khi nào, và test chạy trên CI.
+
 ## Demo
 
 - Web: https://liqsentry.pages.dev (Sepolia, chain 11155111; nối bằng ví thử)
