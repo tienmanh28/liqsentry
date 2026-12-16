@@ -241,7 +241,7 @@ Dòng `WEB og:image served` (P7-6c-2b): smoke GET chính URL trong `og:image` (k
 
 **`LIQSENTRY_TRUSTED_PROXY_HOPS` — quyết định mở.** Tài liệu Render đã đọc **không nói** có bao nhiêu proxy đứng trước container. Repo gửi `0` (khóa rate-limit = địa chỉ TCP đối tác, bỏ qua `X-Forwarded-For`).
 Nếu Render có load balancer ở trước, với `0` **mọi người dùng chung MỘT bucket** (an toàn nhưng một client xấu làm 429 cho người khác; bucket mặc định 10 yêu cầu rồi 1 yêu cầu/giây). Giá trị lớn hơn thực tế thì khóa lấy từ phần do client tự viết (giả mạo được).
-Thí nghiệm gợi ý, chỉ đọc: đặt `LIQSENTRY_TRUSTED_PROXY_HOPS=1`, từ hai mạng khác nhau (mạng nhà, hotspot điện thoại) gọi `/v1/health` liên tục >10 lần từ máy A rồi gọi từ máy B: B không bị 429 thì khóa đang theo từng client. Tài liệu repo (`services/indexer/README.md`, mục "Hosting behind a reverse proxy") nói rõ điều kiện an toàn khi N > 0. **Quyết định giữ 0 hay đổi do Owner; ghi kết quả vào báo cáo.**
+Thí nghiệm gợi ý, chỉ đọc: đặt `LIQSENTRY_TRUSTED_PROXY_HOPS=1`, từ hai mạng khác nhau (mạng nhà, hotspot điện thoại) gọi `/v1/health` liên tục >10 lần từ máy A rồi gọi từ máy B: B không bị 429 thì khóa đang theo từng client. Tài liệu repo (`services/indexer/README.md`, mục "Hosting behind a reverse proxy") nói rõ điều kiện an toàn khi N > 0. **Quyết định giữ 0 hay đổi do Owner; ghi kết quả vào báo cáo.** *(P7-F5G G2, 16/12/2026: Owner giữ `0` cho bản demo testnet, ACCEPTED AS BUILT; lý do ở `LIQSENTRY_MASTER_SPEC.md` §11.1, dòng B07-D01..04. Hệ quả: sau proxy của Render mọi người dùng chung một bucket rate-limit. Bản mainnet cần rate limit ở biên rồi mới đo số hop, `THREAT-MODEL.md` §9.)*
 
 ## 10. Giới hạn, chi phí, và dừng/xóa
 
@@ -278,7 +278,7 @@ Thí nghiệm gợi ý, chỉ đọc: đặt `LIQSENTRY_TRUSTED_PROXY_HOPS=1`, t
 
 **Còn chưa chứng minh (đừng coi là đã kiểm):**
 1. Blueprint `render.yaml` chưa từng được chạy trên Render.
-2. `LIQSENTRY_TRUSTED_PROXY_HOPS`: số hop của proxy Render chưa được đo; vẫn là `0` (mục 9, quyết định mở của Owner).
+2. `LIQSENTRY_TRUSTED_PROXY_HOPS`: số hop của proxy Render chưa được đo; vẫn là `0` (mục 9; Owner giữ `0` cho bản demo, P7-F5G G2, 16/12/2026).
 3. Mức tiêu thụ CU-giờ Neon thật theo tháng; bộ nhớ/CPU thật dưới 0,1 CPU / 512 MB trong thời gian dài (số ở mục 10 là số cục bộ); chưa có đo chủ động trên Render (nhật ký của Owner không ghi OOM nhưng đó không phải phép đo).
 4. Thời gian bắt kịp sau một kỳ ngủ dài (~40 phút cho ~2,6 ngày là phép ước tính từ tốc độ đo, chưa quan sát); khởi động nguội mới có 2 mẫu.
 5. RPC của worker: chỉ một nhà cung cấp (Tenderly gateway) đã kiểm chứng; chưa có RPC dự phòng/failover (để P7-6c); chính sách của nhà cung cấp có thể đổi. Từ P7-6c-15 (LIM-16), khi worker đang DEGRADED `/v1/sync` trả `lagBlocks: null` kèm `lagUnknownReason` thay vì lag 0 như trước (phân tích gốc ở `P76A-REPORT.md` §7(ii)).
