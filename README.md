@@ -45,7 +45,7 @@ Screenshots show the Vietnamese UI; the app ships with an English mode (EN toggl
 | Swap allowed (Expert mode) | Swap blocked (Expert mode) |
 |---|---|
 | ![Expert view of an allowed swap: oracle, pool price, deviation, direction and fee](docs/images/02-swap-allowed-expert.png) | ![Expert view of a blocked swap: hook error WorseningSwapBlocked with its two arguments](docs/images/04-swap-blocked-expert.png) |
-| Oracle 1,473.95 · pool 1,522.97 · deviation 333 bps · direction improving · fee 10 bps (block 12,322,847). | `WorseningSwapBlocked`, selector `0xdbbb4541`; arguments are the spot price18 and the oracle price18 (block 12,322,853). |
+| Oracle 1,473.95 · pool 1,522.97 · deviation 333 bps · direction improving · fee 10 bps (block 12,322,847). | `WorseningSwapBlocked`, selector `0xdbbb4541`; arguments are the spot price18 and the oracle price18 (verdict from a V4Quoter `eth_call` of this exact swap at block 12,322,853; no transaction was sent). |
 
 ## How it works
 
@@ -121,7 +121,7 @@ arguments, `1522974696659658899566` (spot price18) and `1473958000910000000000` 
 1,522.974696659658899566 / 1,473.958000910 = 1.033255  →  332.6 bps  >  M = 200 bps
 ```
 
-The hook rounds the deviation up (`src/tradeguard/libraries/DeviationMath.sol:26`), so the UI shows 333 bps.
+The hook rounds the deviation up (`deviationBps` in `src/tradeguard/libraries/DeviationMath.sol:27-31`), so the UI shows 333 bps.
 
 ## More screens
 
@@ -182,8 +182,16 @@ shown to fail on planted bugs before passing on the real code: `apps/web/test/am
 (2); all 5 were caught. Those 5 mutants are in the web app and the SDK, not in the hook, and their logs
 are kept outside this repository. The Security Lab runs its 11 scenarios
 on a fresh local Anvil node with a mock oracle; the `/lab` page shows that report, not a Sepolia result.
-The three workflows behind the badges run on every push to `main` and on pull requests; what each
-runs is in [`docs/RUNNING.md`](docs/RUNNING.md#ci).
+The three workflows behind the badges do not all run on every change. The Foundry workflow (`ci.yml`)
+runs on every push to `main` and on every pull request. The two indexer workflows run on a push to
+`main` or a pull request only when it changes a file in their `paths:` filter: `indexer.yml` watches
+`services/indexer/`, `packages/sdk/`, `apps/web/`, `infra/docker/` and its own file; `indexer-anvil.yml`
+watches `services/indexer/`, the contracts and how they are built (`src/`, `lib/`, `foundry.toml`,
+`remappings.txt`, `.gitmodules`, `script/local/`, `script/ci/bootstrap.sh`, `script/ci/staged_build.sh`,
+`test/integration/v4/helpers/`), the parts of `apps/web` and `packages/sdk` its tests import,
+`infra/docker/` and its own file. The full lists are under `paths:` in each workflow file. For example,
+merge commit `238467e` changed only documentation, and only the Foundry workflow ran on it. All three
+can also be started by hand (`workflow_dispatch`). What each runs is in [`docs/RUNNING.md`](docs/RUNNING.md#ci).
 
 ## Security posture
 
@@ -195,9 +203,9 @@ limitations are in [`THREAT-MODEL.md`](THREAT-MODEL.md).
 ## Known security limitations (not fixed by this repo)
 
 - **The hook checks only before the swap** (TH-021, TH-049, LIM-05): it never sees the post-swap price, so one large improving swap can overshoot past the oracle, and one transaction with several swaps can trade a worsening amount beyond M or avoid the 30 bps tier. This is the accepted design (ADR-0002); see `src/tradeguard/LiqSentryHook.sol:43-46`.
-- **Same-direction sandwich through the fee tier** (TH-024, **OPEN**): an attacker who is not an LP made +18.484787 MockUSDC in fixture ADV-P4-02c, up to 37.67 at M = 200 bps.
+- **Same-direction sandwich through the fee tier** (TH-024, **OPEN**): an attacker who is not an LP made +18.484787 MockUSDC in fixture ADV-P4-02c (reproduced by `forge test --match-test test_ADV_P4_02c -vv`). An earlier AI review measured up to 37.67 MockUSDC at M = 200 bps with a proof of concept kept outside this repository; no test here prints that number, and the measurement is recorded in the Master Spec §8.3.
 - **Sandwich within the user's slippage** (TH-022): thin liquidity and a public mempool allow sandwiches within the user's tolerance. Not mitigated beyond the slippage bound; there is no private relay.
-- **An LP holding all of a pool's liquidity can block one direction** (A-07): it can push the price 216 bps from the oracle (above M = 200 bps) and block one swap direction for everyone else; the direction back toward the oracle always passes. Accepted for the Sepolia demo.
+- **An LP holding all of a pool's liquidity can block one direction** (A-07): it can push the price beyond M = 200 bps from the oracle and block one swap direction for everyone else (an earlier AI review measured 216 bps with a proof of concept kept outside this repository, recorded in the Master Spec §11.1; the test in this repository, ADV-P4-02b, checks only that the push goes beyond M); the direction back toward the oracle always passes. Accepted for the Sepolia demo.
 - **Official v4 contract behaviours an application must handle** (reproduced by tests, not patched): an approved operator of an LP NFT can withdraw its value to any recipient (`test/integration/v4/V4PositionManager.t.sol:252`); `setApprovalForAll` stays with the owner, so it applies again when an NFT comes back (`test/integration/v4/V4PositionAdversarial.t.sol:145`); an unused NFT permit becomes valid again if the NFT returns to the signer (`test/integration/v4/V4PositionPermit.t.sol:241`); minting to a contract that cannot manage NFTs can lock a position (`test/integration/v4/V4PositionAdversarial.t.sol:381`); a subscriber installed by an operator can block the owner's LP actions until the owner unsubscribes (`test/integration/v4/V4PositionSubscriber.t.sol:242`).
 - **Recipient and approval guards are off-chain checks, not on-chain protections** (LIM-06): the contracts accept whatever an authorized caller encodes, so code that calls them directly bypasses these guards. They live in the SDK (`packages/sdk/src/recipient.ts`, `packages/sdk/src/approvals.ts`) and the web app (`apps/web/src/app/executor.ts`).
 
@@ -215,14 +223,28 @@ Not covered by the SDK or tests: fee-on-transfer and rebasing tokens, and native
 Linux x86_64 with git, curl, Python 3, Node.js ≥ 22.18 and Foundry 1.7.1. Everything below runs on
 your machine or a local Anvil node (chain 31337) and signs nothing on a public network.
 
+Foundry must be exactly 1.7.1 (commit `4072e48`). With Foundry's installer `foundryup` on your `PATH`,
+`foundryup --install v1.7.1` installs that version and makes it the active `forge`, `cast` and `anvil`
+(this replaces the version you had; `foundryup --list` shows the installed ones and `foundryup --use <version>`
+switches back). `forge --version` must then print `Version: 1.7.1`. If `forge`, `cast` or `anvil` is
+another version, `bootstrap.sh` stops with exit 3. Setting `P204_ALLOW_FOUNDRY_DRIFT=1` skips that stop,
+at a cost: the Solidity compilers stay pinned in `.tools/`, but `forge fmt`, the test runner, its
+cheatcodes and Anvil are then not the versions CI uses, so a pass or a failure on that machine says less,
+and the counts may differ from the ones above.
+
 ```bash
 script/ci/bootstrap.sh                                          # pinned submodules, checksum-verified compilers
 export FOUNDRY_OFFLINE=true FOUNDRY_SOLC=$PWD/.tools/solc-0.8.26
-script/ci/staged_build.sh                                       # memory-bounded build, about 14 minutes cold
+script/ci/staged_build.sh                                       # memory-bounded build, see the timing below
 forge test                                                      # Foundry: unit, fuzz, invariant
+(cd services/indexer && npm ci --ignore-scripts --no-audit --no-fund)  # the Lab needs the indexer's packages
 script/local/p6_lab_run.sh                                      # Security Lab, 11 scenarios on a fresh Anvil node
 (cd apps/web && npm run devstack)                               # local Anvil + v4 stack; then `npm run dev` in apps/web
 ```
+
+A cold staged build takes roughly 14 to 18 minutes on a machine like the ones it was measured on:
+822 s on a GitHub-hosted runner and 1,032 s on a WSL2 machine with about 10 GB of RAM (other programs
+running). Expect longer on a smaller or busier machine; later runs reuse `out/`.
 
 Do not run a single cold `forge build`: one compiler job can use more than 3.8 GB of RAM.
 The full check (`script/ci/verify.sh`), the indexer suites, the local web demo with a wallet, the

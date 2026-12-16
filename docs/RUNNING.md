@@ -14,6 +14,22 @@ Linux x86_64, git, curl, Python 3, Node >= 22.18, Foundry **1.7.1** on `PATH`. D
 for the indexer's PostgreSQL tests (`test:pg`, `test:anvil`); it is not needed for the rest. The
 indexer declares Node >= 22.18 (`engines`) and runs its `.ts` files directly; CI uses 24.19.0.
 
+Foundry has to be exactly 1.7.1, commit `4072e48705af9d93e3c0f6e29e93b5e9a40caed8` (the pin in
+`script/ci/bootstrap.sh`; CI installs the same version, `v1.7.1`, in `.github/workflows/ci.yml`). With Foundry's
+installer `foundryup` on `PATH`:
+
+```bash
+foundryup --install v1.7.1   # installs 1.7.1 and makes it the active forge, cast and anvil
+forge --version              # must print "Version: 1.7.1" and the commit above
+foundryup --list             # installed versions; `foundryup --use <version>` switches back later
+```
+
+`bootstrap.sh` checks `forge`, `cast` and `anvil`; if any of them is another version it prints
+`STOP: <tool> is not Foundry 1.7.1 (...)` and exits with status 3. `P204_ALLOW_FOUNDRY_DRIFT=1` skips that
+check. Use it only if you accept what it costs: the Solidity compilers are still the checksum-verified ones in
+`.tools/`, but `forge fmt --check`, the test runner and its cheatcodes, and Anvil are not the versions CI runs,
+so a result on that machine (pass or fail, and the test counts) cannot be compared with CI's.
+
 ## Build and full check
 
 ```bash
@@ -32,7 +48,9 @@ A monolithic cold `forge build` needs one solc job above 3.8 GB and can exhaust 
 minutes, not seconds: 827 s (49 viaIR stages plus the full build, measured on one WSL2 machine
 with about 10 GB RAM on 2026-11-26, at commit `281a04a`); `bootstrap.sh` took 56 s there. `main` at
 `45f4772` has 59 viaIR stages; its staged build took 822 s in CI (GitHub-hosted runner, run 49804527159,
-2026-12-16). Later runs reuse `out/`.
+2026-12-16). A clean-clone run on a WSL2 machine with about 10 GB RAM (other programs running) took 1,032 s
+on `main` at `238467e` (2026-12-16). Expect roughly 14 to 18 minutes on machines like these, longer on a
+smaller or busier one. Later runs reuse `out/`.
 
 `verify.sh` does **not** run the indexer suites (`services/indexer`) or the Security Lab; they have
 their own commands below and their own workflows (`indexer.yml`, `indexer-anvil.yml`).
