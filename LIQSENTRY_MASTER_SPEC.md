@@ -30,7 +30,7 @@
 |---|---|---|
 | Official contracts | Pinned PoolManager/Permit2/UniversalRouter + PositionManager/PositionDescriptor | P3-00 new official LP NFTs/mint/increase/decrease/collect/transfer/burn PASS in Foundry EVM; P2-03 seeded positions remain separate/locked; §11.20 |
 | Custom contracts | LiqSentryHook + oracle adapter + deviation-adaptive LP fee, WETH/MockUSDC fixture | Chưa source/artifacts/deployment; A/B/domain/feed/fee policy vẫn OPEN |
-| Frontend | React/TS/Vite, wagmi/viem, wallet, swap/LP, original-chain transaction jobs | Dependency candidates §3.L.1; chưa app/typecheck/browser/E2E |
+| Frontend | React/TS/Vite, viem, wallet, swap/LP, original-chain transaction jobs | Dependency candidates §3.L.1; chưa app/typecheck/browser/E2E *(P7-F5D, 16/12/2026: stack thật là React + TypeScript + Vite + viem, không wagmi, Tailwind hay TanStack Query: §11.28, `apps/web/package.json`; OWN-D16-04. Câu "chưa app/typecheck/browser/E2E" là ảnh chụp trước WP-3: app, typecheck và E2E đã có từ §11.28 và §11.34.)* |
 | Backend | Node/TS/PostgreSQL, canonical indexer, read-only API, generation rebuild/reorg | Logical schema/routes §9; chưa DB/service/indexing runtime |
 | Learning Lab | Math + mock custody/swap/internal LP shares/add/remove + independent stateful model | P1-04 local unit/fuzz/invariants PASS, Low return-data fix; test-only; §11.12 |
 
@@ -292,7 +292,7 @@ LiqSentry là ứng dụng DEX **có thể giao dịch thật trên môi trườ
 - Swap exact-input + exact-output, **single-hop**; approvals với phạm vi tối thiểu cần thiết (Permit2 nếu được tích hợp/kiểm thử đúng; không bắt buộc signature permit phức tạp trong v1).
 - LP concentrated liquidity: mint position, increase, decrease, collect; hiển thị tokenId, tick range và trạng thái in/out of range.
 - 1 hook `beforeSwap`: oracle freshness/validity + cơ chế direction-aware guard + fee override (không sử dụng return-delta permissions).
-- Frontend React + TypeScript + wagmi + viem, UX lỗi minh bạch, không tự động ký.
+- Frontend React + TypeScript + viem, UX lỗi minh bạch, không tự động ký. *(P7-F5D, 16/12/2026: stack thật là React + TypeScript + Vite + viem, không wagmi, Tailwind hay TanStack Query: §11.28, `apps/web/package.json`; OWN-D16-04.)*
 - Indexer đơn giản, đọc on-chain events, hỗ trợ replay/dedup/reorg tối thiểu và hiển thị data source.
 - Security tests + Security Lab chạy local, GitHub Actions, tài liệu/ADR/PR.
 
@@ -313,7 +313,7 @@ LiqSentry là ứng dụng DEX **có thể giao dịch thật trên môi trườ
 ```text
 User Wallet (MetaMask / EIP-1193)
      |
-React/Vite/TypeScript + wagmi/viem
+React/Vite/TypeScript + viem   (P7-F5D: không wagmi, xem §11.28)
      |---- readonly calls: StateView / Quoter / chain client
      |---- execute swaps: Uniswap Universal Router (+ Permit2 allowance, khi dùng)
      |---- manage LP: v4 PositionManager
@@ -488,7 +488,7 @@ Security Lab: isolated Anvil + reproducible fixtures + no real funds
 **Mục tiêu:** Người dùng ngoài repo có thể tự thao tác từ UI.
 
 **Xây dựng:**
-- React/Vite/TS/Tailwind, wagmi/viem; 4 trang Swap, Liquidity, History shell, Guard Panel.
+- React/Vite/TS, viem; 4 trang Swap, Liquidity, History shell, Guard Panel. *(P7-F5D, 16/12/2026: stack thật là React + TypeScript + Vite + viem, không wagmi, Tailwind hay TanStack Query: §11.28, `apps/web/package.json`; OWN-D16-04.)*
 - Exact input/output, amount parsing bigint, quote refresh, fee/slippage/price impact rõ, wallet state và receipt link.
 - LP mint/increase/decrease/collect, whitelist token local, allowance/rejection handling.
 - UI cảnh báo oracle test fixture và hạn chế “not audited / testnet only”.
@@ -598,7 +598,7 @@ liqsentry/
 ├── README.md
 ├── pnpm-lock.yaml
 ├── apps/
-│   └── web/                  # Vite/React/TS, wagmi, viem
+│   └── web/                  # Vite/React/TS, viem (P7-F5D: không wagmi, §11.28)
 ├── contracts/
 │   ├── src/
 │   │   ├── LiqSentryHook.sol
@@ -620,7 +620,7 @@ liqsentry/
 
 #### Công nghệ v1
 - **Contracts:** Solidity compiler version tương thích v4 pinned, Foundry, Uniswap v4-core & v4-periphery, OpenZeppelin utilities chọn lọc; Slither.
-- **Frontend:** React, TypeScript, Vite, Tailwind, wagmi, viem, TanStack Query.
+- **Frontend:** React, TypeScript, Vite, viem. *(P7-F5D, 16/12/2026: stack thật là React + TypeScript + Vite + viem, không wagmi, Tailwind hay TanStack Query: §11.28, `apps/web/package.json`; OWN-D16-04.)*
 - **Data:** Node.js / TypeScript, PostgreSQL; `ethers` không cần dùng song song với viem khi không có lý do.
 - **Testing:** Forge unit/fuzz/invariant, integration on Anvil, Playwright, GitHub Actions.
 - **Networks:** Anvil first; Ethereum Sepolia demo last; no mainnet.
@@ -736,7 +736,7 @@ Next permitted action:
 - **Swap:** single-hop exact-input và exact-output; quote có block/time context; deadline, slippage limits, allowance đúng spender; receipt-based reconciliation.
 - **LP:** PositionManager mint/increase/decrease/collect với tick range hợp lệ và spend/receive bounds; hiển thị đúng tokenId/owner.
 - **Guard:** policy minh bạch (oracle fail-closed cho swap, direction-aware guard theo design baseline, fee tier override). **Phương án afterSwap đang OPEN**, không giả định đã có bảo đảm giá hậu giao dịch.
-- **Web3 FE:** React/TypeScript, wagmi/viem; 7 chức năng/màn hình theo UX spec, trạng thái lỗi/loading/pending, responsive và accessibility.
+- **Web3 FE:** React/TypeScript, viem *(P7-F5D, 16/12/2026: stack thật là React + TypeScript + Vite + viem, không wagmi, Tailwind hay TanStack Query: §11.28, `apps/web/package.json`; OWN-D16-04.)*; 7 chức năng/màn hình theo UX spec, trạng thái lỗi/loading/pending, responsive và accessibility.
 - **History / Analytics:** nguồn dữ liệu on-chain/indexer rõ ràng, eventual consistency, reorg/replay/dedup. Không tính USD-denominated volume bằng mock-token assumption.
 - **Security Lab:** chỉ đọc evidence / chạy fixture local cách ly; tuyệt đối không ký giao dịch bằng ví người dùng trên UI của Lab.
 - **Engineering:** tests + CI và evidence logs và các mục ADR/limitations trong Master Spec, sign-off từng phase; Owner có thể giải thích core decisions.
@@ -1309,6 +1309,8 @@ Preflight khớp checkpoint: workspace `/home/tienm/blockchain/liqsentry`; branc
 
 Không cần ethers song song, global Redux cho on-chain cache, custom wallet kit, arbitrary connector SDK, hoặc AMM SDK chỉ để tạo quote. Injected EIP-1193 connector là baseline candidate; WalletConnect/project keys/extra chains chỉ bổ sung khi có use case và review. Router/PosM encoding có thể dùng viem với exact official tuple đã review; Uniswap SDK encoder nếu dùng phải pin/review riêng, chứng minh tương thích `minHopPriceX36`/actions ở ADR-0004. **Không có SDK package version nào được coi VERIFIED ở P0-06**. Routing library/test runner patches cũng phải được chọn khi scaffold có quyền; route contract không phụ thuộc lựa chọn đó.
 
+*(P7-F5D, 16/12/2026: bảng và đoạn trên là ứng viên dependency P0-06 ngày 13/11/2026, giữ làm hồ sơ. Web đã ship không dùng wagmi, TanStack Query hay Tailwind, nên `WagmiProvider`/`QueryClientProvider` ở L.2 cũng chỉ là thiết kế ứng viên; stack thật ở §11.28 và `apps/web/package.json` (OWN-D16-04).)*
+
 #### L.2 Module boundaries, providers và security authority
 
 Giữ folder proposal §3.D; dưới đây là trách nhiệm cụ thể, chưa tạo files. Feature UI → application orchestration → shared domain/chain adapters; shared không import features; pure domain không import React, wallet hoặc API client.
@@ -1850,7 +1852,7 @@ Có thể thêm mục (ví dụ quote, spender, calldata, receipt) khi UI dùng;
 | Hook riêng | `beforeSwap` only, oracle validity, deviation direction, dynamic LP fee |
 | Swap | Single-hop, exact input + exact output |
 | LP | Mint/increase/decrease/collect trên PositionManager |
-| FE | React/Vite/TS/wagmi/viem; 7 màn hình chức năng + 404 |
+| FE | React/Vite/TS/viem; 7 màn hình chức năng + 404 *(P7-F5D, 16/12/2026: stack thật là React + TypeScript + Vite + viem, không wagmi, Tailwind hay TanStack Query: §11.28, `apps/web/package.json`; OWN-D16-04.)* |
 | Data | Indexer Node/TS/Postgres với confirmations/reorg semantics |
 | Testing | Foundry + Anvil + Playwright + CI + Security Lab local |
 | Out | Multi-hop, limit order, cross-chain, staking, mainnet, funds thật, custody |
@@ -1981,7 +1983,7 @@ Phases có thể được thực hiện song song **chỉ khi dependency đã đ
 1. **P0-D01 — App name:** LiqSentry; chưa coi tên miền/trademark đã được xác minh pháp lý.
 2. **P0-D02 — FE style:** dark palette, VN default, desktop+mobile wireframes theo FE spec. *(v2.39: ngôn ngữ và chế độ hiển thị đã có quyết định Owner 18/11/2026 — §3.M; palette/tokens vẫn PROPOSED.)*
 3. **P0-D03 — Slippage/Deadline:** default 50 bps (v2.47, Owner 02/12/2026, theo code, §11.35) / deadline 5 phút = 300 s (Owner 18/11/2026, v2.40; đổi deadline là đổi calldata nên cần Owner duyệt); custom Swap 10–500 bps, Liquidity 5–500 bps, cấm 0, > 100 bps cảnh báo (v2.47, theo code); confirm UI.
-4. **P0-D04 — Oracle config:** mock feed, heartbeat/maxAge, threshold `maxDeviationBps`, decimals policy. **Chưa chốt giá trị maxAge, maxDeviation trong v1**.
+4. **P0-D04 — Oracle config:** mock feed, heartbeat/maxAge, threshold `maxDeviationBps`, decimals policy. **Chưa chốt giá trị maxAge, maxDeviation trong v1**. *(P7-F5D, 16/12/2026: câu in đậm là ghi chép cũ. Owner ĐÃ ĐÓNG 16/12/2026 (§0.5): Chainlink ETH/USD, `maxAge` 7200 s, `maxDeviationBps` 200; xem dòng P0-D04 ở §11.1.)*
 5. **P0-D05 — Fee policy:** exact 10/30/60 bps tiers cho swap worsening; swap improving = 10 bps ở mọi độ lệch (ADR-0003 Option B, Owner quyết định 17/11/2026, p4-13 `b0bc8d3`; ADR-0003 ACCEPTED (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 (hiệu chỉnh fee/tier cho môi trường thật (kinh tế TH-024 với oracle thật)) vẫn PROPOSED), validation on chain.
 6. **P0-D06 — Sepolia guard reject evidence (đã chốt, v2.48; chỉ thị Owner P7-6c-12, 10/12/2026):** bằng chứng chính cho “swap bị chặn” là `eth_call` tại một block xác định (kèm block context và revert bytes), KHÔNG phải giao dịch revert thật on-chain; không trả phí gas cho reverted tx chỉ để có hash. Tiêu chí P7 (§1 PASS khi, FR-022) đã sửa theo. Tuyệt đối không dùng kết quả eth_call như bằng chứng “confirmed transaction”; mọi phần trình bày phải mô tả đúng loại bằng chứng này.
 7. **P0-D07 — Indexer:** confirmations, reorg window, query limitations/approach before implement.
@@ -2100,7 +2102,7 @@ Chương này liên kết FR-001..022/NFR-01..09 ở §2 với integration contr
 
 ```mermaid
 flowchart LR
-    W["User wallet"] -->|"account and signatures"| FE["React TypeScript - wagmi viem"]
+    W["User wallet"] -->|"account and signatures"| FE["React TypeScript - viem"]
     FE -->|"reviewed signing request"| W
     W -->|"execute with deadline"| UR["Universal Router"]
     W -->|"modifyLiquidities"| POSM["PositionManager"]
@@ -2596,7 +2598,7 @@ Token-denominated volume phải nêu token/decimals, tránh đếm cả input v�
 
 ### 6.10 Frontend integration contract và transaction lifecycle — PROPOSED
 
-Giữ React/TypeScript/wagmi/viem và UI §3. Các use* dưới đây là conceptual app adapters, không tuyên bố tên SDK API đã pin. Components không tự encode arbitrary calldata; chain/domain layer giữ integer math, ABI và approved manifest.
+Giữ React/TypeScript/viem và UI §3. *(P7-F5D, 16/12/2026: stack thật là React + TypeScript + Vite + viem, không wagmi, Tailwind hay TanStack Query: §11.28, `apps/web/package.json`; OWN-D16-04.)* Các use* dưới đây là conceptual app adapters, không tuyên bố tên SDK API đã pin. Components không tự encode arbitrary calldata; chain/domain layer giữ integer math, ABI và approved manifest.
 
 | UI component / route | Hook/service boundary | Contract/API → result | FR / phase |
 |---|---|---|---|
@@ -3261,7 +3263,7 @@ Periphery standalone [foundry.toml](https://github.com/Uniswap/v4-periphery/blob
 
 ### 8.2 ADR-0002 — Pool, Oracle & Price Guard
 
-**Decision ID:** ADR-0002. **Status:** **ACCEPTED** (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 (nguồn oracle Chainlink trên Sepolia (source/decimals/orientation/provenance), giá trị `maxAge`/`maxDeviationBps` thật cho testnet, M tối ưu khi có oracle thật (đo chặn nhầm); init+mint nguyên tử ngoài script Anvil; RUNBOOK R2-L3 và phương án (i)/(ii)/(iii)) vẫn PROPOSED (thu hẹp theo Owner 18/11/2026, v2.37). Phạm vi P4 = Anvil local 31337, `MockPriceOracleAdapter`, TradeGuard chỉ `beforeSwap` (A), ngưỡng equality, saturate, init+mint nguyên tử trong `script/local/P4TradeGuardLocal.s.sol`; M=200 bps/maxAge=3600 s chỉ là tham số fixture P4. Đúng nội dung đã ghi ở docs-01/docs-02/docs-03 (gồm bản cập nhật §8.2.2: ngưỡng equality, đường saturate, init+mint nguyên tử, R2-L3; R2-I1 ở §8.2.2). Điều kiện còn mở trước P7: §11.30 (RUNBOOK R2-L3, TH-024 và đo chặn nhầm với oracle thật). Bằng chứng: commit `86ec5c3`..`275d83d` trên `feat/p4-tradeguard`, review lần 1/2 (`~/liqsentry-clean-checks/review-p4-20261117-0438.md`, `~/liqsentry-clean-checks/review2-20261117-2307.md`, Claude, cùng họ model), mutation `~/liqsentry-clean-checks/p4-e/`. Trước 18/11: PROPOSED (bản cập nhật §8.2.2 Owner duyệt 17/11/2026). **Owner Approval Required:** YES — đã có cho phạm vi P4 (18/11/2026); phần P7 cần Owner duyệt riêng; mọi thay đổi sau (bounded-domain DoS, M/maxAge, nguồn giá, A/B) cần Owner duyệt lại.
+**Decision ID:** ADR-0002. **Status:** **ACCEPTED** (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 (decimals/orientation/provenance của feed, M tối ưu khi có oracle thật (đo chặn nhầm); init+mint nguyên tử ngoài script Anvil; RUNBOOK R2-L3 và phương án (i)/(ii)/(iii)) vẫn PROPOSED (thu hẹp theo Owner 18/11/2026, v2.37). *(P7-F5D, 16/12/2026: nguồn oracle Chainlink trên Sepolia và giá trị `maxAge`/`maxDeviationBps` thật cho testnet đã được bỏ khỏi danh sách PROPOSED này vì Owner ĐÃ ĐÓNG 16/12/2026 (§0.5, dòng P0-D04 ở §11.1): Chainlink ETH/USD qua `ChainlinkOracleAdapter`, `maxAge` 7200 s, `maxDeviationBps` 200. Phần còn lại của danh sách giữ nguyên.)* Phạm vi P4 = Anvil local 31337, `MockPriceOracleAdapter`, TradeGuard chỉ `beforeSwap` (A), ngưỡng equality, saturate, init+mint nguyên tử trong `script/local/P4TradeGuardLocal.s.sol`; M=200 bps/maxAge=3600 s chỉ là tham số fixture P4. Đúng nội dung đã ghi ở docs-01/docs-02/docs-03 (gồm bản cập nhật §8.2.2: ngưỡng equality, đường saturate, init+mint nguyên tử, R2-L3; R2-I1 ở §8.2.2). Điều kiện còn mở trước P7: §11.30 (RUNBOOK R2-L3, TH-024 và đo chặn nhầm với oracle thật). Bằng chứng: commit `86ec5c3`..`275d83d` trên `feat/p4-tradeguard`, review lần 1/2 (`~/liqsentry-clean-checks/review-p4-20261117-0438.md`, `~/liqsentry-clean-checks/review2-20261117-2307.md`, Claude, cùng họ model), mutation `~/liqsentry-clean-checks/p4-e/`. Trước 18/11: PROPOSED (bản cập nhật §8.2.2 Owner duyệt 17/11/2026). **Owner Approval Required:** YES — đã có cho phạm vi P4 (18/11/2026); phần P7 cần Owner duyệt riêng; mọi thay đổi sau (bounded-domain DoS, M/maxAge, nguồn giá, A/B) cần Owner duyệt lại.
 
 **Context:** FR-002/012/013/015 và TH-011..021/025/031 cần định nghĩa units, direction và guarantee có thể kiểm. §6.8 là baseline; §7.7 đã có overshoot counterexample.
 
@@ -3389,14 +3391,14 @@ Kiểm tra đọc source 16/11/2026 (Claude, chưa có review độc lập; chư
 | 5 | `amountSpecified < 0` = exact-input, `> 0` = exact-output; kiểm tra price limit/hướng chỉ dùng `zeroForOne`, không dùng dấu amount | `core/types/PoolOperation.sol:20-25`; `core/libraries/Pool.sol:311-314,322-338` | Khớp (§6.8.2 "không đổi direction theo dấu amountSpecified") |
 | 6 | `beforeSwap` chạy trước `Pool.swap` và chỉ thấy pre-state; không có post-price trong callback; V4Router đặt cứng `sqrtPriceLimitX96` = MIN+1 / MAX−1 nên trader không giới hạn được giá cuối qua router | `core/PoolManager.sol:202-216`; `peri/V4Router.sol:205-211` | Khớp §6.8.5 (không post-bound); phát hiện mới TH-049 |
 
-Kết luận P4-00: **không có mâu thuẫn** giữa source đã pin và §6.8/ADR-0002 → không STOP. Trạng thái ADR-0002 giữ **PROPOSED**; tham số làm việc theo OWN-D16-02.
+Kết luận P4-00: **không có mâu thuẫn** giữa source đã pin và §6.8/ADR-0002 → không STOP. Trạng thái ADR-0002 giữ **PROPOSED**; tham số làm việc theo OWN-D16-02. *(P7-F5D, 16/12/2026: ghi chép lịch sử, viết trước 18/11/2026. Trạng thái hiện hành ở dòng Status đầu §8.2: ACCEPTED phạm vi P4/Anvil (Owner 18/11/2026), phần P7 PROPOSED.)*
 
 #### 8.2.5 P4-01..P4-05 — EXECUTED (Foundry EVM + local Anvil; Claude; chưa review độc lập)
 
 - **Toán (P4-01):** vector cố định sinh bởi bản tham chiếu Python `fractions` độc lập (`test/tradeguard/reference/tradeguard_reference.py`, CI chạy `--check`) khớp thư viện: 27 vector giá (gồm hai giá trị biên S=2^128−1 đã ghi ở §8.2.1), 11 vector oracle, 37 vector độ lệch/phí/hướng. Fuzz kiểm **định nghĩa floor** bằng phép nhân 512-bit viết riêng trong test (không dùng FullMath).
 - **Hook (P4-03):** ma trận 2 thứ tự × 2 hướng × exact-in/out qua UniversalRouter + Permit2 thật; fee thực thi đọc từ event `Swap`; ±1 đơn vị P18 tại 50 và 200 bps; mọi lỗi oracle trong cả hai thứ tự và hai mode. Revert mà trader thấy là `WrappedError(hook, beforeSwap.selector, reason, HookCallFailed)` **không** bọc `ExecutionFailed` vì V4_SWAP gọi `_executeActions` trực tiếp (`ur/base/Dispatcher.sol:273-275`).
 - **Lifecycle/invariant (P4-04):** xem §10.6. **Adversarial (P4-05):** §7.5.2 — overshoot +301 → −737 bps xác nhận giới hạn phương án A.
-- Không có mâu thuẫn mới với §6.8/§8.2.4. **Status ADR-0002: PROPOSED** (A/B, M, maxAge, domain cap TH-025 vẫn chờ Owner).
+- Không có mâu thuẫn mới với §6.8/§8.2.4. **Status ADR-0002: PROPOSED** (A/B, M, maxAge, domain cap TH-025 vẫn chờ Owner). *(P7-F5D, 16/12/2026: ghi chép lịch sử, viết trước 18/11/2026. Trạng thái hiện hành ở dòng Status đầu §8.2: ACCEPTED phạm vi P4/Anvil (Owner 18/11/2026), phần P7 PROPOSED.)*
 
 ### 8.3 ADR-0003 — Dynamic Fee Policy
 
@@ -4297,12 +4299,12 @@ Bảng gồm cả dòng đã quyết lẫn dòng còn chờ; cột Trạng thái
 | DOC-01 | Dùng **duy nhất `LIQSENTRY_MASTER_SPEC.md`** làm đặc tả xuyên suốt | Owner yêu cầu; quy tắc quản lý tài liệu có hiệu lực |
 | P0-D01 | Tên thương hiệu LiqSentry, tên miền/trademark | PROPOSED |
 | P0-D02 | Phong cách FE, ngôn ngữ, tokens | Ngôn ngữ + chế độ hiển thị: **Owner quyết định 18/11/2026** (Vietnamese-first + nút EN; công tắc Dễ hiểu/Chuyên sâu, mặc định Dễ hiểu; §3.M, v2.39). Palette/tokens: PROPOSED |
-| P0-D03 | Default slippage, deadline, quote expiry | Slippage: DECIDED theo code (Owner 02/12/2026, v2.47, §11.35): mặc định 0,5% (50 bps); Swap 0,1–5% (10–500 bps), Liquidity 0,05–5% (5–500 bps); cấm 0; > 1% cảnh báo; > 5% từ chối; tối đa 2 chữ số thập phân; SDK chặn cứng > 10%. Deadline 300 s: DECIDED (Owner 18/11/2026, v2.40). Quote expiry: PROPOSED |
-| P0-D04 | Oracle mock/Chainlink, age/deviation, access policy | PENDING |
+| P0-D03 | Default slippage, deadline, quote expiry | Slippage: DECIDED theo code (Owner 02/12/2026, v2.47, §11.35): mặc định 0,5% (50 bps); Swap 0,1–5% (10–500 bps), Liquidity 0,05–5% (5–500 bps); cấm 0; > 1% cảnh báo; > 5% từ chối; tối đa 2 chữ số thập phân; SDK chặn cứng > 10%. Deadline 300 s: DECIDED (Owner 18/11/2026, v2.40). Quote expiry: 60 s theo đồng hồ trình duyệt (p5fix-07), **Owner CHẤP NHẬN 16/12/2026** (§11.34 backlog mục 3; lý do ở `THREAT-MODEL.md` mục 6). *(P7-F5D, 16/12/2026: trước đó ô này ghi "Quote expiry: PROPOSED", lệch §11.34.)* |
+| P0-D04 | Oracle mock/Chainlink, age/deviation, access policy | **ĐÃ ĐÓNG (Owner 16/12/2026, P7-F5a, §0.5):** feed Chainlink ETH/USD thật qua `ChainlinkOracleAdapter`, `maxAge` 7200 s, `maxDeviationBps` 200 (M = 200 bps, Owner giữ 18/11/2026); adapter không có hàm admin (test `test_adminSelectors_absent_noFallback` trong `test/tradeguard/ChainlinkOracleAdapter.t.sol`); bằng chứng `docs/evidence/p7/sepolia-deploy-2026-12-03.txt` mục 2. *(P7-F5D, 16/12/2026: trước đó ô này ghi PENDING, lệch §0.5.)* |
 | P0-D05 / DEC-04 | Dynamic fees; trước/sau swap; permission flags. DEC-04 (§2.10, “direction policy OPEN”) được giải quyết cùng mục này | **Owner quyết định qua chat 17/11/2026:** fee theo ADR-0003 Option B (improving 10 bps mọi độ lệch, worsening theo tier 10/30/60, worsening > M bị chặn), triển khai p4-13 `b0bc8d3`; tier 60 bps giữ làm dự phòng khi M > 200 (v2.38: thuộc hiệu chỉnh fee môi trường thật của P7; code giữ nguyên); chưa đổi M (200). Permission flags giữ beforeSwap-only. Kinh tế TH-024 vẫn OPEN; ADR-0003 ACCEPTED (Owner 18/11/2026) — phạm vi P4/Anvil; phần P7 (hiệu chỉnh fee/tier cho môi trường thật (kinh tế TH-024 với oracle thật)) vẫn PROPOSED; P4 PASS (Owner 18/11/2026, điều kiện trước P7 §11.30) |
 | P0-D06 | Local `eth_call` vs Sepolia revert tx evidence | DECIDED (v2.48; chỉ thị Owner P7-6c-12, 10/12/2026): bằng chứng chính là `eth_call` tại một block, không phải tx revert on-chain; FR-022 |
 | P0-D07 | Confirmations, canonical chain, rollback window | PENDING |
-| P0-D08 | Local docs Git checkpoint, remote CI G0B | TASK-SCOPED AUTHORIZED: P0-05..08 được cấp riêng local docs branch/commit; remote/scaffold/CI/G0B vẫn PENDING |
+| P0-D08 | Local docs Git checkpoint, remote CI G0B | TASK-SCOPED AUTHORIZED: P0-05..08 được cấp riêng local docs branch/commit. Remote, scaffold và CI **đã có**: scaffold Foundry từ P0-09 (v2.8, §0.4); Owner cấp quyền tạo repo GitHub và push, CI hosted chạy lần đầu ở §11.19 (HOSTED_CI_PASS); từ đó CI chạy trên mọi PR (`.github/workflows/`). **G0B: Owner chưa duyệt** (`G0B_OWNER_APPROVED=false`, PROJECT STATUS mục Decisions and security), vẫn PENDING. *(P7-F5D, 16/12/2026: trước đó ô này ghi "remote/scaffold/CI/G0B vẫn PENDING", lệch §11.19.)* |
 | P0-D09 | Official dependency version pin / Permit2 path | PENDING |
 | ARC-D01 | Source graph/compiler/EVM tại §6.1/§8.1; liên kết P0-D09/ADR-0001/0005 | PROPOSED / chưa build hoặc Owner duyệt |
 | ARC-D02 | Canonical price/domain/math và app amount cap §6.5/6.8 | OPEN / ADR-0002 |
@@ -4315,9 +4317,9 @@ Bảng gồm cả dòng đã quyết lẫn dòng còn chờ; cột Trạng thái
 | ARC-D09 | UI defaults/TTL/SDK/confirmation/lifecycle copy §6.10 và §3.L | OPEN / P0-06 design candidate; Owner choices và executable proof vẫn pending |
 | ARC-D10 | Gate/evidence alignment và permissions cho Git/spike/remote/on-chain | OPEN; tasks P0-05..08 cấp riêng local docs Git, không mở spike/code/remote/on-chain hoặc G0A/G0B |
 | SEC-O01..09 | P0-04 security proof/decision queue §7.11; liên kết các ARC/Owner/ADR IDs hiện có, không tạo policy đã duyệt | OPEN / PROPOSED; chờ Owner disposition và tests ở phase liên quan |
-| ADR-0001..0005 | Năm proposed technical decisions và Owner queue §8.1..8.9, traceability §8.7/readiness §8.8 | PROPOSED; Owner disposition OPEN; chưa có ACCEPTED/REJECTED |
-| FE-D01..09 | Existing visual/default/freshness/impact choices và LP/confirmation/job persistence/dependency follow-up §3.K/§3.L.14 | PROPOSED / OPEN; Owner chưa duyệt, no executable FE proof |
-| B07-D01..04 | Confirmation/recovery/retention, operational bounds, dependency pins và attribution/cursor policy §9.11 | OPEN / OWNER_DECISION_REQUIRED; no runtime proof |
+| ADR-0001..0005 | Năm proposed technical decisions và Owner queue §8.1..8.9, traceability §8.7/readiness §8.8 | Trạng thái thật theo dòng Status của từng ADR ở §8: **ADR-0001** PROPOSED; **ADR-0002** ACCEPTED (Owner 18/11/2026) phạm vi P4/Anvil, phần P7 PROPOSED; **ADR-0003** ACCEPTED (Owner 18/11/2026) phạm vi P4/Anvil, phần P7 PROPOSED; **ADR-0004** PROPOSED; **ADR-0005** PROPOSED. Chưa có ADR nào REJECTED. *(P7-F5D, 16/12/2026: trước đó ô này ghi "PROPOSED; Owner disposition OPEN; chưa có ACCEPTED/REJECTED", sai từ 18/11/2026.)* |
+| FE-D01..09 | Existing visual/default/freshness/impact choices và LP/confirmation/job persistence/dependency follow-up §3.K/§3.L.14 | PROPOSED / OPEN; Owner chưa duyệt. *(P7-F5D, 16/12/2026: bỏ câu "no executable FE proof", sai từ WP-3/P5: web có test `node --test` (`apps/web/test/`) và e2e Playwright (`apps/web/e2e/`), P5 Owner PASS 19/11/2026 ở §11.34. Trạng thái quyết định không đổi.)* |
+| B07-D01..04 | Confirmation/recovery/retention, operational bounds, dependency pins và attribution/cursor policy §9.11 | OPEN / OWNER_DECISION_REQUIRED. *(P7-F5D, 16/12/2026: bỏ câu "no runtime proof", sai từ P6: indexer có test chạy với Postgres và Anvil (`services/indexer/test/`), P6 Owner PASS 02/12/2026 ở §11.35, và chạy hosted cho Sepolia (`docs/deploy/RUNBOOK-P7-5-HOSTING.md`). Trạng thái quyết định không đổi.)* |
 | A08-01..05 | Lab/gate/toolchain/install/CI/acceptance §10.3 | P0-09 explicitly AUTHORIZED limited smoke source/install/local CI; remaining gate/Phase1/ADR choices OPEN |
 | OWN-D16-01 | Thứ tự roadmap Option A' (audit 16/11): ổn định repo → **Phase 4 TradeGuard** → phần giá trị cao của WP-4 → P5/P7/P6. WP-1..3 đã được làm trước P4 theo các prompt Owner 15/11 (không có ghi nhận đổi thứ tự trước 16/11) | PROPOSED (granted for implementation by Owner prompt 16/11), chưa APPROVED |
 | OWN-D16-02 | Tham số P4: chỉ `beforeSwap` (không afterSwap/return-delta); `MockPriceOracleAdapter` local (không Chainlink); `maxAge`, `maxDeviationBps` immutable qua constructor, fixture 3600 s / 200 bps; fee 3 bậc ≤50→10 bps, (50,200]→30 bps, >200→60 bps, độc lập hướng (1 bps = 100 pips); ngoài M chặn worsening, cho improving; WETH(18)/MockUSDC(6) cả hai thứ tự; oracle lỗi không bao giờ chặn decrease/collect/burn | PROPOSED (granted for implementation, chưa phải APPROVED); ADR-0002/0003 ACCEPTED 18/11/2026 (Owner; trước đó PROPOSED). v2.32: phần “độc lập hướng” của fee đã được thay bằng P0-D05/DEC-04 (Option B, 17/11/2026) |
