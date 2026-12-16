@@ -157,16 +157,24 @@ Look up any address on https://sepolia.etherscan.io.
 
 | Suite | Result | Where it was run |
 |---|---|---|
-| Foundry: unit, fuzz, invariant | 405 passed, 0 failed | run on `main` at `4052059` |
-| Web unit tests | 348 passed, 0 failed | run on `main` at `4052059` |
-| Web browser E2E (Playwright) | 148 passed | code tree of `4052059` |
-| SDK unit tests | 138 passed | 2026-12-10 |
-| Indexer unit tests | 316 passed | 2026-12-10 |
-| Indexer PostgreSQL and Anvil tests | run in CI | see the two Indexer badges above |
-| Security Lab (11 attack scenarios) | 11/11 PASS | Anvil 31337, 2026-11-25, not Sepolia |
+| Foundry: unit, fuzz, invariant | 405 passed, 0 failed | CI on `main` at `45f4772`, 2026-12-16 |
+| Web unit tests | 359 passed, 0 failed | CI on `main` at `45f4772`, 2026-12-16 |
+| Web browser E2E (Playwright) | 148 passed | CI on `main` at `45f4772`, 2026-12-16 |
+| SDK unit tests and SDK Anvil tests | 140 and 4 passed, 0 failed | CI on `main` at `45f4772`, 2026-12-16 |
+| Indexer unit tests | 316 passed, 0 failed | CI on `main` at `45f4772`, 2026-12-16 |
+| Indexer PostgreSQL, ABI and Anvil tests | 221, 3 and 127 passed, 0 failed | CI on `main` at `45f4772`, 2026-12-16 |
+| Security Lab (11 attack scenarios) | 11/11 PASS | Anvil 31337 in CI on `main` at `45f4772`, 2026-12-16; the `/lab` page shows the 2026-11-25 run; not Sepolia |
+
+The CI runs behind these numbers: Foundry Lab and v4 integration 49804527159 (the Foundry suite runs
+twice there, the second time with `--fuzz-runs 1024`; 405 passed both times), Indexer 49804527373,
+Indexer Anvil + Security Lab 49804527330.
 
 The TradeGuard tests were checked with mutation testing: 7 hand-made mutants of the hook and its
-math, 6 killed, 1 equivalent (`LIQSENTRY_MASTER_SPEC.md` §11.30). The Security Lab runs its 11 scenarios
+math, 6 killed, 1 equivalent (`LIQSENTRY_MASTER_SPEC.md` §11.30). Three later test files were each
+shown to fail on planted bugs before passing on the real code: `apps/web/test/amount-parse-bound.test.ts`
+(2 mutants), `packages/sdk/test/fee-growth-wrap.test.ts` (1) and `apps/web/test/sdk-high-risk-guard.test.ts`
+(2); all 5 were caught. Those 5 mutants are in the web app and the SDK, not in the hook, and their logs
+are kept outside this repository. The Security Lab runs its 11 scenarios
 on a fresh local Anvil node with a mock oracle; the `/lab` page shows that report, not a Sepolia result.
 The three workflows behind the badges run on every push to `main` and on pull requests; what each
 runs is in [`docs/RUNNING.md`](docs/RUNNING.md#ci).
@@ -204,7 +212,7 @@ your machine or a local Anvil node (chain 31337) and signs nothing on a public n
 ```bash
 script/ci/bootstrap.sh                                          # pinned submodules, checksum-verified compilers
 export FOUNDRY_OFFLINE=true FOUNDRY_SOLC=$PWD/.tools/solc-0.8.26
-script/ci/staged_build.sh                                       # memory-bounded build, about 12 minutes cold
+script/ci/staged_build.sh                                       # memory-bounded build, about 14 minutes cold
 forge test                                                      # Foundry: unit, fuzz, invariant
 script/local/p6_lab_run.sh                                      # Security Lab, 11 scenarios on a fresh Anvil node
 (cd apps/web && npm run devstack)                               # local Anvil + v4 stack; then `npm run dev` in apps/web

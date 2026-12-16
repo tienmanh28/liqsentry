@@ -157,16 +157,24 @@ Tra mọi địa chỉ trên https://sepolia.etherscan.io.
 
 | Bộ test | Kết quả | Chạy ở đâu |
 |---|---|---|
-| Foundry: unit, fuzz, invariant | 405 đạt, 0 lỗi | chạy trên `main` tại `4052059` |
-| Unit test web | 348 đạt, 0 lỗi | chạy trên `main` tại `4052059` |
-| E2E trình duyệt web (Playwright) | 148 đạt | cây mã của `4052059` |
-| Unit test SDK | 138 đạt | 2026-12-10 |
-| Unit test indexer | 316 đạt | 2026-12-10 |
-| Test PostgreSQL và Anvil của indexer | chạy trên CI | xem hai badge Indexer ở trên |
-| Security Lab (11 kịch bản tấn công) | 11/11 PASS | Anvil 31337, 2026-11-25, không phải Sepolia |
+| Foundry: unit, fuzz, invariant | 405 đạt, 0 lỗi | CI trên `main` tại `45f4772`, 2026-12-16 |
+| Unit test web | 359 đạt, 0 lỗi | CI trên `main` tại `45f4772`, 2026-12-16 |
+| E2E trình duyệt web (Playwright) | 148 đạt | CI trên `main` tại `45f4772`, 2026-12-16 |
+| Unit test SDK và test SDK trên Anvil | 140 và 4 đạt, 0 lỗi | CI trên `main` tại `45f4772`, 2026-12-16 |
+| Unit test indexer | 316 đạt, 0 lỗi | CI trên `main` tại `45f4772`, 2026-12-16 |
+| Test PostgreSQL, ABI và Anvil của indexer | 221, 3 và 127 đạt, 0 lỗi | CI trên `main` tại `45f4772`, 2026-12-16 |
+| Security Lab (11 kịch bản tấn công) | 11/11 PASS | Anvil 31337 trong CI trên `main` tại `45f4772`, 2026-12-16; trang `/lab` hiện lần chạy 2026-11-25; không phải Sepolia |
+
+Các run CI cho những con số này: Foundry Lab and v4 integration 49804527159 (bộ Foundry chạy hai lần
+ở đó, lần hai với `--fuzz-runs 1024`; cả hai lần 405 đạt), Indexer 49804527373,
+Indexer Anvil + Security Lab 49804527330.
 
 Bộ test TradeGuard đã được kiểm bằng mutation testing: 7 mutant viết tay cho hook và phần toán của
-nó, 6 bị giết, 1 tương đương (`LIQSENTRY_MASTER_SPEC.md` §11.30). Security Lab chạy 11 kịch bản trên
+nó, 6 bị giết, 1 tương đương (`LIQSENTRY_MASTER_SPEC.md` §11.30). Ba tệp test viết sau đó, mỗi tệp
+đều được chứng minh là đỏ khi cấy lỗi rồi xanh trên mã thật: `apps/web/test/amount-parse-bound.test.ts`
+(2 mutant), `packages/sdk/test/fee-growth-wrap.test.ts` (1) và `apps/web/test/sdk-high-risk-guard.test.ts`
+(2); cả 5 đều bị bắt. 5 mutant này nằm ở web và SDK, không ở hook, và log của chúng nằm ngoài repo
+này. Security Lab chạy 11 kịch bản trên
 một node Anvil local mới, với oracle giả; trang `/lab` hiện báo cáo đó, không phải kết quả trên Sepolia.
 Ba workflow sau các badge chạy ở mỗi lần push lên `main` và ở pull request; mỗi workflow chạy gì
 có trong [`docs/RUNNING.md`](docs/RUNNING.md#ci) (tiếng Anh).
@@ -205,7 +213,7 @@ máy bạn hoặc một node Anvil local (chain 31337) và không ký gì trên 
 ```bash
 script/ci/bootstrap.sh                                          # submodule ghim, compiler có kiểm checksum
 export FOUNDRY_OFFLINE=true FOUNDRY_SOLC=$PWD/.tools/solc-0.8.26
-script/ci/staged_build.sh                                       # build giới hạn RAM, khoảng 12 phút khi build lạnh
+script/ci/staged_build.sh                                       # build giới hạn RAM, khoảng 14 phút khi build lạnh
 forge test                                                      # Foundry: unit, fuzz, invariant
 script/local/p6_lab_run.sh                                      # Security Lab, 11 kịch bản trên node Anvil mới
 (cd apps/web && npm run devstack)                               # Anvil local + stack v4; rồi `npm run dev` trong apps/web
