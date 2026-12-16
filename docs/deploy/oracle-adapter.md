@@ -66,7 +66,7 @@ Constructor KHÔNG kiểm có code ở `base_`/`quote_` và không kiểm `descr
 - `maxAge` của adapter là **TRẦN**: giới hạn hiệu lực = `min(maxAge hook, maxAge adapter)`. Adapter chỉ có thể chặt hơn hook, không bao giờ lỏng hơn.
 - Ở P7-3b hai giá trị phải **BẰNG NHAU**. Nếu adapter < hook thì giá trị ghi ở hook gây hiểu lầm (thực tế chặt hơn); nếu adapter > hook thì trần của adapter vô hiệu.
   Bằng nhau thì kiểm tra sau deploy chỉ là một phép so sánh (mục 4).
-- `maxDeviationBps` (M): **200 là mặc định chờ Owner**, chưa chốt. Phép đo cho thấy 200 nằm trên p99 độ nhảy giữa hai round của cả hai feed, nhưng đo đó KHÔNG phải
+- `maxDeviationBps` (M): **200 là mặc định chờ Owner**, chưa chốt. *Cập nhật P7-F5a (16/12/2026): **ĐÃ CHỐT**, Owner giữ M = 200 bps (18/11/2026, dòng TH-024 của `THREAT-MODEL.md` mục 6); hook Sepolia deploy ngày 03/12/2026 với M = 200 (`docs/evidence/p7/sepolia-deploy-2026-12-03.txt`). Đoạn dưới là lập luận lúc chưa chốt, giữ nguyên.* Phép đo cho thấy 200 nằm trên p99 độ nhảy giữa hai round của cả hai feed, nhưng đo đó KHÔNG phải
   kinh tế tấn công; TH-024 vẫn OPEN.
 - Hook tự kiểm hướng: `oracle_.baseToken() == weth_` và `oracle_.quoteToken() == quoteToken_`, nếu không revert `OracleOrientationMismatch` (TH-017).
 - `tickSpacing_` và cấu hình pool: theo kế hoạch P7-3b/Master Spec; tài liệu này không đặt giá trị.

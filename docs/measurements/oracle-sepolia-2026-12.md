@@ -176,7 +176,7 @@ Khoảng thời gian phủ: 2026-10-15T12:41:11Z → 2026-12-02T11:24:35Z (UTC).
   adapter)); ở P7-3b hai giá trị phải đặt BẰNG NHAU (= 7200 nếu Owner đồng ý).
 - Đánh đổi: maxAge dài hơn nghĩa là oracle có thể cũ tới 2 giờ khi hook so độ lệch; đổi lại ít chặn nhầm. Đó là quyết định của Owner.
 
-**M = 200 bps (giữ mặc định, chờ Owner xem số).**
+**M = 200 bps (giữ mặc định, chờ Owner xem số).** *Cập nhật P7-F5a (16/12/2026): **ĐÃ CHỐT**, Owner giữ M = 200 bps (18/11/2026, dòng TH-024 của `THREAT-MODEL.md` mục 6); hook Sepolia deploy với M = 200 (`docs/evidence/p7/sepolia-deploy-2026-12-03.txt`). Câu "chờ Owner" ở dưới là trạng thái lúc đo. TH-024 thì vẫn mở.*
 
 - Độ nhảy giữa hai round liên tiếp: Sepolia p99 = 141,48 bps, max 254,44 bps, 1/1999 round (0,05 %) vượt 200; mainnet p99 =
   100,98 bps, max 331,87 bps, 1/1999 (0,05 %) vượt 200. Nên M = 200 nằm trên p99 độ nhảy oracle của cả hai feed: một thị trường

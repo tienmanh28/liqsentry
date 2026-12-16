@@ -66,7 +66,7 @@ Build web ở chế độ Sepolia **từ chối chạy** (không in giá trị) 
 
 **[OWNER BẤM]** Neon Free, Postgres 17, region gần Singapore (Render đặt ở Singapore và **không đổi được sau khi tạo**).
 
-Ghi chú về hiện trạng: ngày 02/12/2026 bạn đã chạy `neon-smoke` trên một database Neon (14/14 PASS, xem `services/indexer/README.md`, mục "Hosted Postgres bootstrap"). **Chưa làm và chưa kiểm trên Neon:** cho `indexer_writer`/`api_reader` quyền LOGIN + mật khẩu, và dùng endpoint direct với hai role đó.
+Ghi chú về hiện trạng: ngày 02/12/2026 bạn đã chạy `neon-smoke` trên một database Neon (14/14 PASS, xem `services/indexer/README.md`, mục "Hosted Postgres bootstrap"). **Chưa làm và chưa kiểm trên Neon:** cho `indexer_writer`/`api_reader` quyền LOGIN + mật khẩu, và dùng endpoint direct với hai role đó. *Cập nhật P7-F5a (16/12/2026): câu trên là trạng thái ngày 03/12. Việc này đã làm trên host thật ngày 06–07/12/2026: mục 11 ghi "TLS `verify` từ Render tới Neon với hai role LOGIN, endpoint direct: dịch vụ chạy và worker ghi được" (nguồn: nhật ký của Owner).*
 
 1. **[OWNER CHẠY]** xác nhận database đã đủ migration 0001..0015 và catalog đúng (chỉ đọc, mật khẩu owner chỉ ở biến môi trường của phiên):
    ```bash
