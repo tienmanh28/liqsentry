@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+### P7-FINAL — ghi nhận trạng thái dự án (17/12/2026; self-review; chưa Owner PASS)
+#### Changed
+- Master Spec (p7-202, vẫn 2.50-DRAFT): dòng `Trạng thái:` ở header lên P7, kèm lý do giữ DRAFT ((a) và (e) của §11.30 còn mở); PROJECT STATUS thêm checkpoint P7-FINAL: P0 đến P7 đã dựng, kiểm thử và triển khai lên Sepolia testnet; chưa mainnet, chưa dùng tiền thật; điều kiện (a) và (e) của §11.30 vẫn mở nên README giữ `Not audited.`. §11.34 thêm hai mục backlog, chưa sửa, không đổi code: CI-01 (`indexer.yml` kéo image postgres ẩn danh từ Docker Hub, không ghim registry, không retry) và CI-02 (thời lượng build lạnh trên CI chưa có con số so sánh được; số "14 đến 18 phút" giữ nguyên). AGENTS.md thêm mục trạng thái cho AI tiếp quản. §11.30 và THREAT-MODEL §9 không đổi.
+
+### PR #34 — P7-FIX đã merge vào `main` (17/12/2026, `5481bc1`)
+- Merge commit `5481bc1` gồm sáu commit p7-196..p7-201 ghi ở mục P7-FIX bên dưới. CI của PR #34: `ci.yml` xanh (run 49905742716, job `verify` 25m43s); `indexer.yml` trượt một lần vì Docker Hub từ chối kéo image postgres, chạy lại job thì xanh (2m49s; ghi ở Spec §11.34 mục 10, CI-01). Merge do Owner thực hiện. Phạm vi: xử lý 5 finding Low và ghi nhận Info của phiên rà soát self-review; §11.30 (a) và (e) vẫn mở.
+
 ### P7-FIX — xử lý phát hiện của phiên audit P7 (17/12/2026; self-review; chưa Owner PASS)
 Phiên audit P7 (16/12/2026) là self-review của Claude Code, không thỏa điều kiện (a) hay (e) của §11.30. Phạm vi audit: clone sạch theo README và docs/RUNNING.md, các khẳng định của README, hệ thống đang chạy trên Sepolia và hosting, mutant mới, thí nghiệm tắt optimizer. Kết quả: 0 Critical, 0 High, 5 Low (AUD-01..05), 12 Info (AUD-06..17). README vẫn ghi `Not audited.`.
 #### Fixed

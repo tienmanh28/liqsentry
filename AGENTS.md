@@ -11,6 +11,17 @@ Chạy trên Anvil local trước; Sepolia chỉ ở phase cuối khi Owner duy�
    Nếu file thiếu hoặc cũ, tự xác minh bằng `git status`, `git log -10` và log trong
    `~/liqsentry-clean-checks`; lệch thì tin Git và báo Owner.
 
+## Trạng thái dự án (P7-FINAL, 17/12/2026; chi tiết: Master Spec, mục PROJECT STATUS)
+- Phase hiện tại: P7, checkpoint P7-FINAL ghi trên `main` sau PR #34 (`5481bc1`). P0 đến P7 đã
+  dựng, kiểm thử và triển khai lên Sepolia testnet; chưa mainnet, chưa dùng tiền thật. Đây là
+  bản ghi do Claude soạn (self-review), tối đa PASS_CANDIDATE, chưa Owner sign-off.
+- Còn mở: §11.30 (a) và (e) (chưa có review độc lập khác họ model, chưa có audit chuyên nghiệp;
+  vì vậy README giữ `Not audited.` và Spec giữ hậu tố DRAFT); backlog §11.34 mục 4–11:
+  AUD-10, 11, 12, 14, 15, 16, CI-01, CI-02. Không có task nào đang dở; chờ Owner giao task mới.
+- Cấm chạm khi chưa được giao: chữ của §11.30 và `THREAT-MODEL.md` §9; câu `Not audited.` ở
+  README.md và "Chưa được audit." ở README.vi.md; `src/`, `foundry.toml`, `lib/` (mã đã deploy
+  Sepolia, xem `docs/deploy/freeze-manifest.md`); không tự đóng (a)/(e) bằng self-review.
+
 ## Lệnh (lấy từ README.md, script/ci, package.json)
 ```bash
 script/ci/bootstrap.sh     # submodule ghim, kiểm toolchain, solc 0.8.26/0.8.17 có checksum
