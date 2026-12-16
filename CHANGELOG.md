@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+### P7-FIX — xử lý phát hiện của phiên audit P7 (17/12/2026; self-review; chưa Owner PASS)
+Phiên audit P7 (16/12/2026) là self-review của Claude Code, không thỏa điều kiện (a) hay (e) của §11.30. Phạm vi audit: clone sạch theo README và docs/RUNNING.md, các khẳng định của README, hệ thống đang chạy trên Sepolia và hosting, mutant mới, thí nghiệm tắt optimizer. Kết quả: 0 Critical, 0 High, 5 Low (AUD-01..05), 12 Info (AUD-06..17). README vẫn ghi `Not audited.`.
+#### Fixed
+- SDK (p7-197, AUD-03): `planPermit2Approvals` gia hạn allowance Permit2 còn hạn nhưng hết trước deadline giao dịch (biên `min(ttl, txDeadlineSeconds)`, mặc định 300 s = deadline của web); trước đây chỉ gia hạn khi đã hết hạn, nên swap có thể revert `AllowanceExpired` (mất gas, không mất token). `packages/sdk/test/swap-approvals.test.ts` làm mạnh lên theo lệnh Owner.
+- Tài liệu (p7-196, AUD-01, 02, 05, 06, 07, 09, 17): bảy chỗ sai hoặc nói quá ở README.md, README.vi.md, docs/RUNNING.md.
+- Test (p7-198, AUD-04): guard FB4-D1 `apps/web/test/sdk-high-risk-guard.test.ts` quét mọi đuôi script Vite build được (.ts .tsx .mts .cts .js .jsx .mjs .cjs) và đỏ với đuôi lạ; trước đây chỉ .ts/.tsx nên một file .mts lọt.
+#### Changed
+- THREAT-MODEL.md và Master Spec v2.50-DRAFT (p7-199): AUD-08 (bậc 60 bps không đạt được khi M = 200), TM-NEW-10 ghi kết quả thí nghiệm tắt optimizer (hook vẫn chưa được loại trừ), sáu finding Info vào backlog §11.34. Không đổi Solidity. Chưa xử lý: AUD-13 (metadata repo GitHub, không thuộc gate nào).
+
 ### P7-F4 — vá lỗ hổng ws bằng overrides, giữ nguyên viem (self-review; chưa Owner PASS)
 #### Security
 - Phụ thuộc (p7-174): `ws` ghim 8.23.2 qua `overrides` trong package.json của apps/web, packages/sdk, services/indexer (GHSA-37g9-w4hg-h9qr, high, ws >=8.0.0 <8.23.0, kéo vào qua viem 2.57.13). viem giữ 2.57.13; mỗi lockfile chỉ đổi mục `node_modules/ws`; `npm audit` 0 lỗ hổng ở cả ba. Không mã nào ngoài test dựng WebSocket transport (THREAT-MODEL TM-NEW-05).
