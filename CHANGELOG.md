@@ -12,7 +12,8 @@ Phiên audit P7 (16/12/2026) là self-review của Claude Code, không thỏa đ
 - Tài liệu (p7-196, AUD-01, 02, 05, 06, 07, 09, 17): bảy chỗ sai hoặc nói quá ở README.md, README.vi.md, docs/RUNNING.md.
 - Test (p7-198, AUD-04): guard FB4-D1 `apps/web/test/sdk-high-risk-guard.test.ts` quét mọi đuôi script Vite build được (.ts .tsx .mts .cts .js .jsx .mjs .cjs) và đỏ với đuôi lạ; trước đây chỉ .ts/.tsx nên một file .mts lọt.
 #### Changed
-- THREAT-MODEL.md và Master Spec v2.50-DRAFT (p7-199): AUD-08 (bậc 60 bps không đạt được khi M = 200), TM-NEW-10 ghi kết quả thí nghiệm tắt optimizer (hook vẫn chưa được loại trừ), sáu finding Info vào backlog §11.34. Không đổi Solidity. Chưa xử lý: AUD-13 (metadata repo GitHub, không thuộc gate nào).
+- THREAT-MODEL.md và Master Spec v2.50-DRAFT (p7-199): AUD-08 (bậc 60 bps không đạt được khi M = 200), TM-NEW-10 ghi kết quả thí nghiệm tắt optimizer (hook vẫn chưa được loại trừ), sáu finding Info vào backlog §11.34. Không đổi Solidity.
+- Repo GitHub (AUD-13, metadata repo, không thuộc gate nào): đã xử lý theo Owner. Owner tự thao tác trực tiếp trên GitHub, ngoài repo, ngày 17/12/2026: description và website https://liqsentry.pages.dev; 10 topics (solidity, uniswap-v4, foundry, ethereum, defi, chainlink, smart-contracts, typescript, web3, sepolia); ảnh social preview PNG 1200×630; bỏ tick Releases, Deployments, Packages ở sidebar. Ghi theo báo cáo của Owner; phiên ghi dòng này (p7-200) không có mạng nên không mở GitHub để xem lại.
 
 ### P7-F4 — vá lỗ hổng ws bằng overrides, giữ nguyên viem (self-review; chưa Owner PASS)
 #### Security
