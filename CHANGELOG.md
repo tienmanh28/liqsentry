@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### P7-F4 — vá lỗ hổng ws bằng overrides, giữ nguyên viem (self-review; chưa Owner PASS)
+#### Security
+- Phụ thuộc (p7-174): `ws` ghim 8.23.2 qua `overrides` trong package.json của apps/web, packages/sdk, services/indexer (GHSA-37g9-w4hg-h9qr, high, ws >=8.0.0 <8.23.0, kéo vào qua viem 2.57.13). viem giữ 2.57.13; mỗi lockfile chỉ đổi mục `node_modules/ws`; `npm audit` 0 lỗ hổng ở cả ba. Không mã nào ngoài test dựng WebSocket transport (THREAT-MODEL TM-NEW-05).
+#### Changed
+- THREAT-MODEL.md (p7-175): thêm TM-NEW-05.
+
 ### P7-D4 — bảng màu xanh NVIDIA (self-review; chưa Owner PASS)
 #### Changed
 - Web (p7-160, p7-161): chỉ đổi màu. `apps/web/src/styles/tokens.css` đổi giá trị 22 token màu sang bảng xanh `#76b900` (nền `#12150f`, thẻ `#191d16`, chữ `#eaeaea`, chữ phụ `#9b9b9b`, cảnh báo `#e5a33c`, lỗi `#ef6a5e` (p7-164), thông tin `#8fb3d9`); `--color-shadow` giữ nguyên. Màu thành công dùng chung mã với màu nhấn, cố ý, để chỉ có một sắc xanh. Thuật ngữ glossary gạch chân mang màu nhấn (`[data-testid^="term-"]`, Owner duyệt riêng); tooltip giữ chữ sáng. Không đổi bố cục, HTML, tên class, khoảng cách, bo góc, cỡ chữ hay chữ hiển thị; không thêm hiệu ứng. Tương phản WCAG của 6 màu chữ trên thẻ, nền trang và `--color-surface-raised` ≥ 4.94:1 (thấp nhất: đỏ trên surface-raised; chữ chính ≥ 12.51:1), chữ trên nút chính 7.83:1. `docs/design/TOKENS.md` cập nhật.
