@@ -30,7 +30,9 @@ SDK suites, and the web app's typecheck, unit tests, production build and Playwr
 A monolithic cold `forge build` needs one solc job above 3.8 GB and can exhaust a small machine
 (it crashed a 7.4 GB WSL host); the staged build peaks below 1.5 GB. On a cold clone it takes
 minutes, not seconds: 827 s (49 viaIR stages plus the full build, measured on one WSL2 machine
-with about 10 GB RAM on 2026-11-26); `bootstrap.sh` took 56 s there. Later runs reuse `out/`.
+with about 10 GB RAM on 2026-11-26, at commit `281a04a`); `bootstrap.sh` took 56 s there. `main` at
+`45f4772` has 59 viaIR stages; its staged build took 822 s in CI (GitHub-hosted runner, run 49804527159,
+2026-12-16). Later runs reuse `out/`.
 
 `verify.sh` does **not** run the indexer suites (`services/indexer`) or the Security Lab; they have
 their own commands below and their own workflows (`indexer.yml`, `indexer-anvil.yml`).
