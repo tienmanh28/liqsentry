@@ -132,7 +132,7 @@ Manifest thật nằm ngoài repo và **không vào Git**: bản dry-run ở `~/
 ### Địa chỉ thật đã deploy trên Sepolia (chain 11155111, 03/12/2026)
 
 Nguồn: `~/liqsentry-clean-checks/p7/p7-4/deploy/manifest-C.json` (ngoài repo, bản cuối của chặng C). Các địa chỉ này đã được đọc lại từ chuỗi bởi `post_deploy_check.py` đủ bộ (`RESULT: PASS (38 checks)`, block 12262917)
-và được xác minh mã nguồn trên Etherscan (cả bốn "Pass - Verified"); xem `docs/evidence/p7/sepolia-checks-2026-12-03.txt`. Chờ Owner duyệt chính thức nội dung này (self-review, PASS_CANDIDATE).
+và được xác minh mã nguồn trên Etherscan (cả bốn "Pass - Verified"); xem `docs/evidence/p7/sepolia-checks-2026-12-03.txt`. ~~Chờ Owner duyệt chính thức nội dung này (self-review, PASS_CANDIDATE).~~ *P7-F5c (Owner, 16/12/2026): **ĐÃ ĐÓNG**. Kế hoạch được duyệt bằng chính việc thực thi: deploy ngày 03/12/2026 chạy đúng theo kế hoạch này, Owner tự ký từng chặng. Bằng chứng: `docs/evidence/p7/sepolia-deploy-2026-12-03.txt` (người ký là ví của Owner, keystore; ba chặng A/B/C với 11/11 giao dịch status ok, khớp mục 10; tham số constructor khớp mục 2) và `docs/evidence/p7/sepolia-checks-2026-12-03.txt` (`RESULT: PASS (38 checks)`, block 12262917; Etherscan "Pass - Verified" cả bốn).*
 
 | Hợp đồng | Địa chỉ | Tham số |
 |---|---|---|

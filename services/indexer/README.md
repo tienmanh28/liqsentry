@@ -285,8 +285,9 @@ Default `off` (local Postgres, loopback). `verify` turns TLS on with the certifi
 (`?sslmode=...`) or a libpq `PGSSL*` variable in the environment stops the process with a message that names the variable and never prints the URL. With `verify`, a server that
 does not offer TLS or a certificate that does not verify makes the connection fail before any password is sent (checked on the wire in `test/unit/db-tls.test.ts`).
 A hosted provider's connection string usually ends in `?sslmode=require...`: delete that suffix and set `LIQSENTRY_DB_TLS=verify` instead.
-`.env.example` (not touched by P7-2, the tooling blocked reading it) should gain two lines: `LIQSENTRY_DB_TLS=off   # off (default) | verify; verify for a hosted database`
-and an empty `LIQSENTRY_OWNER_DATABASE_URL=` (audit-check / neon-smoke; never a real value).
+`.env.example` already has both lines: `LIQSENTRY_DB_TLS` (`off` by default, `verify` for a hosted database) and an empty `LIQSENTRY_OWNER_DATABASE_URL=`
+(audit-check / neon-smoke; never a real value). They were added in commit `c8c51fd` (02/12/2026); the note that stood here until P7-F5B, saying the two lines still had to be
+added, was stale. Confirmed 16/12/2026 by the Owner, who opened the file (lines 8 and 9); agents may not read `.env*` files, so only the Owner can check this.
 
 ### Neon (or any hosted Postgres 17): run once by the Owner on 02/12/2026 (14/14 after the bootstrap below)
 

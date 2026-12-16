@@ -31,7 +31,7 @@ Trên Render chỉ có hai quan sát: publicnode (worker ném `receipts_missing`
 2. **Worker nghỉ 0 ms khi chưa bắt kịp** (nhật ký của Owner): pass kế tiếp chạy ngay mà không chờ. Với một lỗi kéo dài, điều đó nghĩa là không có khoảng nghỉ giữa các lần thử; chưa đo xem nó tạo bao nhiêu lời gọi.
 3. **Log lỗi thiếu chi tiết** (mục 1).
 4. **`crossCheck` tuần tự chậm.** Receipts lấy nối tiếp từng block: 100 block mất 25,0 s trong phép đo chỉ-đọc của `P76A-REPORT.md` (RPC công khai đang cấu hình lúc đó; nay 5,2 s).
-5. `/v1/sync` lag 0 giả khi `DEGRADED` (mục 1): **chưa sửa** (cần đổi `src/api/*`, ngoài phạm vi P7-6a; phân tích ở `P76A-REPORT.md` §7(ii)).
+5. `/v1/sync` lag 0 giả khi `DEGRADED` (mục 1): lúc viết nhật ký này **chưa sửa** (cần đổi `src/api/*`, ngoài phạm vi P7-6a; phân tích ở `P76A-REPORT.md` §7(ii)). *Cập nhật P7-F5a (16/12/2026): **đã sửa** ở P7-6c-15, commit `9f5aaad` (LIM-16, TM-NEW-02): khi `DEGRADED`, `STALE` hoặc chưa thấy head, `/v1/sync` trả `lagBlocks: null` kèm `lagUnknownReason`, không bao giờ trả 0 (`services/indexer/src/api/meta.ts`). Test: `LIM-16 the incident: DEGRADED with observed_head frozen at the checkpoint is NOT lag 0: lag null, reason worker_degraded` (`services/indexer/test/unit/api-sync-lag.test.ts`) và `apps/web/test/sync-lag-unknown.test.ts`; cả hai xanh trên CI ngày 15/12/2026.*
 
 ## 6. Đã làm ở P7-6a (PR #15, merge `e8d3813`)
 - **p7-48** log `pass` lỗi có `method`, `kind`, `httpStatus`/`rpcCode`, `blockNumber`, `detail` (URL bị thay, ≤ 200 ký tự).
@@ -45,7 +45,12 @@ Trên Render chỉ có hai quan sát: publicnode (worker ném `receipts_missing`
 - **Log lỗi thiếu chi tiết biến một sự cố một-dòng thành cuộc thử-từng-giả-thuyết nhiều giờ.** Mọi đường lỗi của worker nên ghi method/block/nguyên nhân từ đầu.
 - **Phiên viết mã tự review bỏ sót một lỗi High (F1, OOM).** Nó chỉ lộ ra khi review khác phiên. Review đó vẫn **cùng họ mô hình**: điều kiện (a) về review độc lập thật sự vẫn **mở**.
 - **Blueprint `render.yaml` được viết và test mà chưa từng chạy**; Render free từ chối nó (`maxShutdownDelaySeconds`). Test chỉ kiểm file khớp mã, không kiểm Render chấp nhận.
-- **Con số trấn an sai còn tệ hơn không có số** (lag 0 khi `DEGRADED`): chưa sửa, đã ghi ở mục 5 và `RUNBOOK` mục 13.
+- **Con số trấn an sai còn tệ hơn không có số** (lag 0 khi `DEGRADED`): lúc viết chưa sửa, đã ghi ở mục 5 và `RUNBOOK` mục 13. *Cập nhật P7-F5a: đã sửa ở `9f5aaad` (LIM-16), xem mục 5.*
 
 ## 8. Còn mở (P7-6c, quyết định của Owner)
 RPC dự phòng/failover có ghim một node cho cả pass; sửa `/v1/sync` không báo lag 0 khi `DEGRADED`; số đo cold start nhiều mẫu hơn; thời gian bắt kịp sau kỳ ngủ dài vẫn là ước tính (~40 phút cho ~2,6 ngày, suy từ ~8 block/s), chưa quan sát.
+
+*Cập nhật P7-F5a (16/12/2026), trạng thái từng ý:*
+- *Sửa `/v1/sync` lag 0 khi `DEGRADED`: **ĐÃ ĐÓNG** ở `9f5aaad` (LIM-16), xem mục 5.*
+- *RPC dự phòng/failover: **CHẤP NHẬN**, không làm (TM-NEW-03, `THREAT-MODEL.md` mục 6).*
+- *Thêm mẫu cold start và quan sát thời gian bắt kịp sau kỳ ngủ dài: **CHẤP NHẬN**, không làm (`THREAT-MODEL.md` mục 6, dòng INCIDENT §8).*

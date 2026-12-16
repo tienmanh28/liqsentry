@@ -4,8 +4,9 @@ The operational detail behind the short "Run locally" section of [`README.md`](.
 the full build and test commands, the local web demo on Anvil, the `/activity` and `/lab` pages, the
 web security headers, CI, and the wallet rule for every devstack rebuild.
 
-Everything here runs on a local machine or a local Anvil node (chain 31337). Nothing in this file
-signs or sends a transaction to a public network.
+Everything here runs on a local machine or a local Anvil node (chain 31337), except the last section, an
+operations note for the Sepolia demo that describes a call made from your own wallet. No command in this
+file signs or sends a transaction to a public network.
 
 ## Requirements
 
@@ -161,3 +162,27 @@ and read-only permissions:
 | Indexer Anvil + Security Lab (P6) | `.github/workflows/indexer-anvil.yml` | staged build, indexer ABI and Anvil tests, then the Security Lab |
 
 The result and test counts of each hosted run are in the repository's Actions tab.
+
+## Sepolia demo: restoring the PoolManager's token balance
+
+The two demo tokens on Sepolia (chain 11155111) are test mocks with no value, and anyone can call their `mint`
+(`THREAT-MODEL.md` TM-NEW-11). mWETH is solmate's `MockERC20`, which also has a public
+`burn(address from, uint256 value)`, so anyone can burn the mWETH that the PoolManager holds for the demo pool
+(TM-NEW-12; accepted by the Owner for the testnet on 16/12/2026).
+
+**Symptom.** A swap that pays out mWETH, or an LP withdrawal that takes mWETH out, reverts when the PoolManager
+transfers the token, because the PoolManager holds less mWETH than the pool owes.
+
+**Fix.** Anyone can put the balance back by calling the token's public `mint` with the PoolManager as the
+recipient, from any Sepolia wallet. Amounts are raw units (mWETH has 18 decimals, MockUSDC 6). This adds tokens
+to the PoolManager's balance only; it does not change the pool's state or any position.
+
+| Token | Address (Sepolia) | Function to call | Can anyone burn it? |
+|---|---|---|---|
+| mWETH ("MockWETH DEMO", 18 decimals) | `0x4E397C8Bc06ad9FB4bEaA38447758f07F02AF3D8` | `mint(address to, uint256 value)` (`lib/v4-periphery/lib/v4-core/lib/solmate/src/test/utils/mocks/MockERC20.sol:13-15`) | Yes: `burn(address from, uint256 value)` (`MockERC20.sol:17-19`) |
+| MockUSDC (6 decimals) | `0x3c16EaBca07170CeeDAB410A918CBA3AF74D437e` | `mint(address to, uint256 amount)` (`test/integration/v4/helpers/MockUSDC.sol:8`) | No: `MockUSDC` has no `burn` |
+
+Recipient `to` = the PoolManager, `0xE03A1074c86CFeDd5C142C4F04F1a1536e203543`. The addresses come from the
+deployment record `docs/evidence/p7/sepolia-deploy-2026-12-03.txt`; the PoolManager is also listed in
+`docs/deploy/sepolia-sources.md:47`. The mWETH contract is deployed by `script/sepolia/DeploySepolia.s.sol:556`.
+MockUSDC cannot be burned, so the burn above does not affect it; its `mint` is listed for completeness.
