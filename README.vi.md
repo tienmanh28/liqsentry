@@ -45,7 +45,7 @@ chứng ghi lại đã đo gì và khi nào, và test chạy trên CI.
 | Swap được phép (Chuyên sâu) | Swap bị chặn (Chuyên sâu) |
 |---|---|
 | ![Chế độ Chuyên sâu của swap được phép: oracle, giá pool, độ lệch, chiều và phí](docs/images/02-swap-allowed-expert.png) | ![Chế độ Chuyên sâu của swap bị chặn: lỗi hook WorseningSwapBlocked với hai tham số](docs/images/04-swap-blocked-expert.png) |
-| Oracle 1.473,95 · pool 1.522,97 · lệch 333 bps · chiều improving · phí 10 bps (block 12.322.847). | `WorseningSwapBlocked`, selector `0xdbbb4541`; hai tham số là spot price18 và oracle price18 (block 12.322.853). |
+| Oracle 1.473,95 · pool 1.522,97 · lệch 333 bps · chiều improving · phí 10 bps (block 12.322.847). | `WorseningSwapBlocked`, selector `0xdbbb4541`; hai tham số là spot price18 và oracle price18 (kết quả từ một `eth_call` V4Quoter của đúng swap này tại block 12.322.853; không gửi giao dịch nào). |
 
 ## Cách hoạt động
 
@@ -121,7 +121,7 @@ Swap bị chặn ở [ảnh 04](#tradeguard) hiện lỗi hook `WorseningSwapBlo
 1.522,974696659658899566 / 1.473,958000910 = 1,033255  →  332,6 bps  >  M = 200 bps
 ```
 
-Hook làm tròn độ lệch lên (`src/tradeguard/libraries/DeviationMath.sol:26`), nên giao diện hiện 333 bps.
+Hook làm tròn độ lệch lên (`deviationBps` trong `src/tradeguard/libraries/DeviationMath.sol:27-31`), nên giao diện hiện 333 bps.
 
 ## Thêm màn hình
 
@@ -182,8 +182,16 @@ nó, 6 bị giết, 1 tương đương (`LIQSENTRY_MASTER_SPEC.md` §11.30). Ba 
 (2); cả 5 đều bị bắt. 5 mutant này nằm ở web và SDK, không ở hook, và log của chúng nằm ngoài repo
 này. Security Lab chạy 11 kịch bản trên
 một node Anvil local mới, với oracle giả; trang `/lab` hiện báo cáo đó, không phải kết quả trên Sepolia.
-Ba workflow sau các badge chạy ở mỗi lần push lên `main` và ở pull request; mỗi workflow chạy gì
-có trong [`docs/RUNNING.md`](docs/RUNNING.md#ci) (tiếng Anh).
+Ba workflow sau các badge không phải lúc nào cũng chạy cả ba. Workflow Foundry (`ci.yml`) chạy ở mọi
+lần push lên `main` và mọi pull request. Hai workflow indexer chỉ chạy khi lần push lên `main` hoặc pull
+request đổi một file nằm trong bộ lọc `paths:` của chúng: `indexer.yml` theo dõi `services/indexer/`,
+`packages/sdk/`, `apps/web/`, `infra/docker/` và chính file của nó; `indexer-anvil.yml` theo dõi
+`services/indexer/`, các hợp đồng và cách build chúng (`src/`, `lib/`, `foundry.toml`, `remappings.txt`,
+`.gitmodules`, `script/local/`, `script/ci/bootstrap.sh`, `script/ci/staged_build.sh`,
+`test/integration/v4/helpers/`), các phần của `apps/web` và `packages/sdk` mà test của nó import,
+`infra/docker/` và chính file của nó. Danh sách đầy đủ nằm dưới `paths:` trong từng file workflow. Ví dụ:
+merge commit `238467e` chỉ đổi tài liệu, và chỉ workflow Foundry chạy trên commit đó. Cả ba workflow
+cũng chạy tay được (`workflow_dispatch`). Mỗi workflow chạy gì có trong [`docs/RUNNING.md`](docs/RUNNING.md#ci) (tiếng Anh).
 
 ## Tình trạng bảo mật
 
@@ -196,9 +204,9 @@ model khác. Chưa được audit. Phạm vi, tình trạng review và cách bá
 ## Giới hạn bảo mật đã biết (repo này không sửa)
 
 - **Hook chỉ kiểm trước swap** (TH-021, TH-049, LIM-05): hook không thấy giá sau swap, nên một swap improving lớn có thể vượt quá giá oracle, và một giao dịch gồm nhiều swap có thể giao dịch một lượng làm lệch thêm vượt M hoặc né bậc phí 30 bps. Đây là thiết kế đã chấp nhận (ADR-0002); xem `src/tradeguard/LiqSentryHook.sol:43-46`.
-- **Sandwich cùng chiều qua bậc phí** (TH-024, **OPEN**): kẻ tấn công không phải LP lãi +18,484787 MockUSDC trong fixture ADV-P4-02c, tới 37,67 khi M = 200 bps.
+- **Sandwich cùng chiều qua bậc phí** (TH-024, **OPEN**): kẻ tấn công không phải LP lãi +18,484787 MockUSDC trong fixture ADV-P4-02c (tái lập bằng `forge test --match-test test_ADV_P4_02c -vv`). Một lần review AI trước đó đo được tới 37,67 MockUSDC khi M = 200 bps bằng một proof of concept nằm ngoài repo này; không test nào ở đây in ra con số đó, và số đo được ghi trong Master Spec §8.3.
 - **Sandwich trong mức slippage của người dùng** (TH-022): thanh khoản mỏng và mempool công khai cho phép sandwich trong mức chịu đựng của người dùng. Không có biện pháp nào ngoài giới hạn slippage; không có private relay.
-- **LP nắm toàn bộ thanh khoản của pool có thể chặn một chiều** (A-07): LP đó có thể đẩy giá lệch 216 bps khỏi oracle (trên M = 200 bps) và chặn một chiều swap của mọi người khác; chiều kéo giá về phía oracle luôn đi qua. Đã chấp nhận cho bản demo Sepolia.
+- **LP nắm toàn bộ thanh khoản của pool có thể chặn một chiều** (A-07): LP đó có thể đẩy giá lệch khỏi oracle quá M = 200 bps và chặn một chiều swap của mọi người khác (một lần review AI trước đó đo được 216 bps bằng một proof of concept nằm ngoài repo này, ghi trong Master Spec §11.1; test trong repo này, ADV-P4-02b, chỉ kiểm rằng giá bị đẩy quá M); chiều kéo giá về phía oracle luôn đi qua. Đã chấp nhận cho bản demo Sepolia.
 - **Hành vi của hợp đồng v4 chính thức mà ứng dụng phải tự xử lý** (có test tái hiện, không vá): operator được duyệt của một LP NFT rút được giá trị của nó về bất kỳ địa chỉ nhận nào (`test/integration/v4/V4PositionManager.t.sol:252`); `setApprovalForAll` gắn với chủ sở hữu nên có hiệu lực lại khi NFT quay về (`test/integration/v4/V4PositionAdversarial.t.sol:145`); chữ ký permit NFT chưa dùng có hiệu lực lại nếu NFT quay về người ký (`test/integration/v4/V4PositionPermit.t.sol:241`); mint vào một hợp đồng không quản lý được NFT có thể khóa vị thế (`test/integration/v4/V4PositionAdversarial.t.sol:381`); subscriber do operator cài có thể chặn thao tác LP của chủ sở hữu cho tới khi chủ unsubscribe (`test/integration/v4/V4PositionSubscriber.t.sol:242`).
 - **Các guard về địa chỉ nhận và approval là kiểm tra off-chain, không phải bảo vệ on-chain** (LIM-06): hợp đồng nhận mọi thứ mà một bên được phép mã hóa, nên code gọi thẳng hợp đồng sẽ bỏ qua các guard này. Guard nằm trong SDK (`packages/sdk/src/recipient.ts`, `packages/sdk/src/approvals.ts`) và web (`apps/web/src/app/executor.ts`).
 
@@ -216,14 +224,27 @@ SDK và test chưa bao phủ: token thu phí khi chuyển (fee-on-transfer) và 
 Linux x86_64 có git, curl, Python 3, Node.js ≥ 22.18 và Foundry 1.7.1. Mọi lệnh dưới đây chạy trên
 máy bạn hoặc một node Anvil local (chain 31337) và không ký gì trên mạng công khai.
 
+Foundry phải đúng bản 1.7.1 (commit `4072e48`). Khi đã có trình cài `foundryup` của Foundry trên `PATH`,
+`foundryup --install v1.7.1` cài bản đó và đặt nó làm `forge`, `cast`, `anvil` đang dùng (thay cho bản
+bạn đang có; `foundryup --list` liệt kê các bản đã cài, `foundryup --use <phiên bản>` chuyển lại). Sau đó
+`forge --version` phải in `Version: 1.7.1`. Nếu `forge`, `cast` hoặc `anvil` là bản khác, `bootstrap.sh`
+dừng với exit 3. Đặt `P204_ALLOW_FOUNDRY_DRIFT=1` thì bỏ qua chỗ dừng đó, nhưng có giá: compiler Solidity
+vẫn được ghim trong `.tools/`, còn `forge fmt`, trình chạy test, cheatcode và Anvil không còn là bản CI dùng,
+nên kết quả đạt hay lỗi trên máy đó ít giá trị hơn, và số test có thể khác các số ở trên.
+
 ```bash
 script/ci/bootstrap.sh                                          # submodule ghim, compiler có kiểm checksum
 export FOUNDRY_OFFLINE=true FOUNDRY_SOLC=$PWD/.tools/solc-0.8.26
-script/ci/staged_build.sh                                       # build giới hạn RAM, khoảng 14 phút khi build lạnh
+script/ci/staged_build.sh                                       # build giới hạn RAM, thời gian xem bên dưới
 forge test                                                      # Foundry: unit, fuzz, invariant
+(cd services/indexer && npm ci --ignore-scripts --no-audit --no-fund)  # Lab cần package của indexer
 script/local/p6_lab_run.sh                                      # Security Lab, 11 kịch bản trên node Anvil mới
 (cd apps/web && npm run devstack)                               # Anvil local + stack v4; rồi `npm run dev` trong apps/web
 ```
+
+Build theo giai đoạn khi build lạnh mất khoảng 14 đến 18 phút trên máy giống các máy đã đo: 822 s trên
+runner GitHub-hosted và 1.032 s trên một máy WSL2 khoảng 10 GB RAM (có chương trình khác đang chạy). Máy
+nhỏ hơn hoặc bận hơn thì lâu hơn; các lần sau dùng lại `out/`.
 
 Đừng chạy một lệnh `forge build` nguyên khối khi build lạnh: một job compiler có thể dùng hơn 3,8 GB RAM.
 Kiểm tra đầy đủ (`script/ci/verify.sh`), các bộ test indexer, demo web local với ví, trang

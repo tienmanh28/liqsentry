@@ -25,7 +25,7 @@ script/local/p4_run.sh     # TradeGuard trên Anvil mới (cũng có p203_run.sh
 (cd apps/web && npm run typecheck && npm test && npm run e2e)
 ```
 - KHÔNG chạy `forge build` nguyên khối khi build lạnh: một job solc > 3,8 GB, từng làm sập
-  máy WSL 7,4 GB. Dùng `staged_build.sh` (khoảng 12 phút, đỉnh < 1,5 GB).
+  máy WSL 7,4 GB. Dùng `staged_build.sh` (khoảng 14 đến 18 phút, đỉnh < 1,5 GB).
 - Chạy test đơn lẻ bằng `--match-test`/`--match-path`: forge có thể trả exit 0 dù không khớp test nào
   ("No tests found"). Luôn kiểm số test đã chạy > 0 (dòng `Ran N tests`) và không dùng neo `^...$`.
 - Các runner Anvil tự mở node trên cổng loopback trống, chain 31337, dùng tài khoản dev

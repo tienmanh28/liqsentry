@@ -118,7 +118,7 @@ print(d)' "$MANIFEST" "$1"; }
 ```bash
 export FOUNDRY_SOLC="$PWD/.tools/solc-0.8.26"
 ```
-Nếu `out/` và `cache/` chưa có (cây mới clone) hoặc nghi ngờ, **trước hết** chạy `script/ci/bootstrap.sh` rồi `script/ci/staged_build.sh` (khoảng 12 phút, đỉnh dưới 1,5 GB RAM).
+Nếu `out/` và `cache/` chưa có (cây mới clone) hoặc nghi ngờ, **trước hết** chạy `script/ci/bootstrap.sh` rồi `script/ci/staged_build.sh` (khoảng 14 đến 18 phút, đỉnh dưới 1,5 GB RAM).
 Không chạy `forge build` nguyên khối khi build lạnh. Ở mục 2.3, nếu `forge script` in dòng `Compiling … files` với số lớn: đó là build lạnh → **Ctrl+C**, quay lại làm `staged_build.sh`.
 
 ---

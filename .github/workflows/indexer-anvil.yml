@@ -1,6 +1,6 @@
 name: Indexer Anvil + Security Lab (P6)
 
-# Separate from indexer.yml on purpose: this job needs Foundry and a cold staged build (~12 min on the dev box), indexer.yml does not.
+# Separate from indexer.yml on purpose: this job needs Foundry and a cold staged build (roughly 14 to 18 minutes, see README.md), indexer.yml does not.
 # It runs the indexer tests that need a real node + forge artifacts (`npm run test:abi`, `npm run test:anvil`) and the Security Lab.
 # Anvil runs only inside the runner on 127.0.0.1 (chain 31337, node-unlocked dev accounts): no secret, no key, no external RPC.
 # Path filter = the files these commands read (found by reading the scripts and the TypeScript import closure of lab/cli.ts and
