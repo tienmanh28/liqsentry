@@ -126,11 +126,19 @@ test('approval plan: exact two layers, nothing when sufficient, expired L2 renew
   const l2 = decodeFunctionData({ abi: permit2Abi, data: both.steps[1]!.data });
   assert.deepEqual(l2.args, [getAddress(A), deployment.universalRouter, 5n, Number(now + 600n)]);
   assert.equal(both.risk, 'LOW');
-  const none = planPermit2Approvals({ deployment, state: state({ erc20AllowanceToPermit2: 5n, permit2Amount: 5n, permit2Expiration: now + 10n }), required: 5n, now });
+  const none = planPermit2Approvals({ deployment, state: state({ erc20AllowanceToPermit2: 5n, permit2Amount: 5n, permit2Expiration: now + 600n }), required: 5n, now });
   assert.equal(none.steps.length, 0);
   const expired = planPermit2Approvals({ deployment, state: state({ erc20AllowanceToPermit2: 5n, permit2Amount: 5n, permit2Expiration: now }), required: 5n, now });
   assert.equal(expired.steps.length, 1);
   assert.equal(expired.steps[0]!.kind, 'permit2Approve');
+});
+
+test('approval plan: enough amount but 10 s left is renewed, not reused (P7-FIX AUD-03)', () => {
+  const nearExpiry = planPermit2Approvals({ deployment, state: state({ erc20AllowanceToPermit2: 5n, permit2Amount: 5n, permit2Expiration: now + 10n }), required: 5n, now });
+  assert.equal(nearExpiry.steps.length, 1);
+  assert.equal(nearExpiry.steps[0]!.kind, 'permit2Approve');
+  const l2 = decodeFunctionData({ abi: permit2Abi, data: nearExpiry.steps[0]!.data });
+  assert.deepEqual(l2.args, [getAddress(A), deployment.universalRouter, 5n, Number(now + 600n)]);
 });
 
 test('approval plan: balance shortfall reported, unlimited needs a reason', () => {

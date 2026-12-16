@@ -60,6 +60,14 @@ export type ApprovalPlan = {
 };
 
 /**
+ * Default for `txDeadlineSeconds` in planPermit2Approvals (P7-FIX, audit AUD-03): 300 s, the longest transaction
+ * deadline the app in this repository sets (apps/web/src/lib/chainTime.ts: DEFAULT_TTL_SECONDS = 300n, deadline =
+ * now + 300 s, for swaps and every LP action). The planner is not given the deadline of the transaction that will
+ * spend the allowance, so this number stands in for it. A caller with a longer deadline must pass its own.
+ */
+export const DEFAULT_TX_DEADLINE_SECONDS = 300n;
+
+/**
  * Minimal approvals for `required` tokens (SDK-B3): exact amounts and a short Permit2 expiration
  * by default. Unlimited amounts only with an explicit opt-in + reason. Never touches allowances
  * that already suffice, never changes the spender. Balance shortfall is reported, not "fixed".
@@ -70,6 +78,11 @@ export function planPermit2Approvals(p: {
   required: bigint;
   now: bigint;
   expirationSeconds?: bigint | undefined;
+  /**
+   * Seconds from `now` to the deadline of the transaction that will spend this allowance (default
+   * DEFAULT_TX_DEADLINE_SECONDS). An existing Permit2 allowance is reused only if it is still valid then.
+   */
+  txDeadlineSeconds?: bigint | undefined;
   unlimited?: { readonly reason: string } | undefined;
 }): ApprovalPlan {
   const s = p.state;
@@ -83,6 +96,8 @@ export function planPermit2Approvals(p: {
   }
   const ttl = p.expirationSeconds ?? 600n;
   if (ttl <= 0n || ttl > MAX_PERMIT2_EXPIRATION_SECONDS) fail('INVALID_INPUT', 'Permit2 expiration out of range');
+  const txDeadline = p.txDeadlineSeconds ?? DEFAULT_TX_DEADLINE_SECONDS;
+  if (txDeadline <= 0n || txDeadline > MAX_PERMIT2_EXPIRATION_SECONDS) fail('INVALID_INPUT', 'transaction deadline out of range');
   const unlimited = p.unlimited !== undefined;
   if (p.unlimited !== undefined && p.unlimited.reason.trim().length < 8) {
     fail('INVALID_INPUT', 'unlimited approval needs an explicit reason');
@@ -103,8 +118,14 @@ export function planPermit2Approvals(p: {
       warnings: unlimited ? [`unlimited ERC-20 approval: ${p.unlimited?.reason}`] : [],
     });
   }
+  // AUD-03: Permit2 reverts AllowanceExpired once block.timestamp > expiration, and the transaction may be mined
+  // up to its own deadline. The planner is not given that deadline, so txDeadline (default 300 s, the web app's)
+  // is a proxy for it: an allowance that ends before now + boundary is renewed, not reused. The boundary is capped
+  // by ttl, so an allowance this planner has just set (expiration = now + ttl) is never renewed straight away.
+  const boundary = txDeadline < ttl ? txDeadline : ttl;
   const expired = s.permit2Expiration <= p.now;
-  if (s.permit2Amount < p.required || expired) {
+  const endsTooSoon = s.permit2Expiration < p.now + boundary;
+  if (s.permit2Amount < p.required || endsTooSoon) {
     const amount = unlimited ? MAX_UINT160 : p.required;
     const expiration = p.now + ttl;
     if (expiration > MAX_UINT48) fail('INVALID_INPUT', 'expiration overflows uint48');
