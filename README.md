@@ -38,14 +38,15 @@ measured and when, and the tests run in CI.
 | Swap allowed (Easy mode) | Swap blocked (Easy mode) |
 |---|---|
 | ![Swap form with the verdict "allowed" in Easy mode](docs/images/01-swap-allowed-easy.png) | ![Swap form with the verdict "blocked" in Easy mode](docs/images/03-swap-blocked-easy.png) |
-| Selling 0.5 mWETH: the hook lets this swap through (verdict from a V4Quoter `eth_call` of this exact swap at block 12,322,787). | Selling 500 MockUSDC for mWETH: "The hook will block this swap because it pushes the deviation further beyond M. A swap in the opposite direction can still go through." (block 12,322,862) |
+| Selling 0.5 mWETH: the hook lets this swap through (verdict from a V4Quoter `eth_call` of this exact swap at block 12,397,140). | Selling 500 MockUSDC for mWETH: "The hook will block this swap because it widens the gap past M. A swap the other way may still go through." (block 12,397,141) |
 
-Screenshots show the Vietnamese UI; the app ships with an English mode (EN toggle, top right).
+Screenshots show the Vietnamese UI; the app ships with an English mode (EN toggle, top right). They were taken on
+2026-12-23, except the two History pictures (2026-12-12), which still show the earlier colours.
 
 | Swap allowed (Expert mode) | Swap blocked (Expert mode) |
 |---|---|
 | ![Expert view of an allowed swap: oracle, pool price, deviation, direction and fee](docs/images/02-swap-allowed-expert.png) | ![Expert view of a blocked swap: hook error WorseningSwapBlocked with its two arguments](docs/images/04-swap-blocked-expert.png) |
-| Oracle 1,473.95 · pool 1,522.97 · deviation 333 bps · direction improving · fee 10 bps (block 12,322,847). | `WorseningSwapBlocked`, selector `0xdbbb4541`; arguments are the spot price18 and the oracle price18 (verdict from a V4Quoter `eth_call` of this exact swap at block 12,322,853; no transaction was sent). |
+| Oracle 1,489.64 · pool 1,522.97 · deviation 224 bps · direction improving · fee 10 bps (block 12,397,140). | `WorseningSwapBlocked`, selector `0xdbbb4541`; arguments are the spot price18 and the oracle price18 (verdict from a V4Quoter `eth_call` of this exact swap at block 12,397,141; no transaction was sent). |
 
 ## How it works
 
@@ -114,14 +115,22 @@ Data synced through block 12,322,879, lag 0 blocks.
 
 ### 3. The 333 bps deviation, recomputed from the revert arguments
 
-The blocked swap in [image 04](#what-tradeguard-does) shows the hook error `WorseningSwapBlocked` with its two
-arguments, `1522974696659658899566` (spot price18) and `1473958000910000000000` (oracle price18):
+On 2026-12-12, at block 12,322,853, the hook answered a simulated swap with `WorseningSwapBlocked` and its two
+arguments, `1522974696659658899566` (spot price18) and `1473958000910000000000` (oracle price18)
+([screenshot](docs/evidence/p7/swap-blocked-2026-12-12-block-12322853.png)):
 
 ```
 1,522.974696659658899566 / 1,473.958000910 = 1.033255  →  332.6 bps  >  M = 200 bps
 ```
 
-The hook rounds the deviation up (`deviationBps` in `src/tradeguard/libraries/DeviationMath.sol:27-31`), so the UI shows 333 bps.
+The hook rounds the deviation up (`deviationBps` in `src/tradeguard/libraries/DeviationMath.sol:27-31`), so the UI showed 333 bps.
+
+The blocked swap in [image 04](#what-tradeguard-does) (2026-12-23, block 12,397,141) checks out the same way, with the
+oracle argument `1489640821720000000000`; the UI shows 224 bps:
+
+```
+1,522.974696659658899566 / 1,489.640821720 = 1.022377  →  223.8 bps  >  M = 200 bps
+```
 
 ## More screens
 
@@ -216,7 +225,7 @@ Not covered by the SDK or tests: fee-on-transfer and rebasing tokens, and native
 | Swap at 360 px | Lab at 360 px |
 |---|---|
 | ![Swap page on a 360 px wide phone screen](docs/images/10-mobile-swap.png) | ![Lab page on a 360 px wide phone screen](docs/images/11-mobile-lab.png) |
-| The navigation folds into three rows and the cards stack; nothing scrolls sideways. | The Lab report at the same width. |
+| The navigation becomes two rows of boxes and the cards stack; nothing scrolls sideways. | The Lab report at the same width. |
 
 ## Run locally
 

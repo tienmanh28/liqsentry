@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+### P7-D8 — ảnh README theo giao diện mới (24/12/2026; self-review; chưa Owner PASS)
+#### Changed
+- `docs/images/`: chụp lại 9 trên 11 ảnh từ https://liqsentry.pages.dev ngày 23/12/2026 (không ví, chỉ đọc), nén còn 256 màu. Bốn ảnh 01–04 chụp liền nhau ở hai block 12397140 và 12397141, độ lệch 224 bps, nên cảnh "được phép" và "bị chặn" cùng một giá.
+- `README.md`, `README.vi.md`: số block, giá, độ lệch, câu chữ và mô tả menu theo ảnh mới; mục 3 giữ phép tính 333 bps ngày 12/12/2026 và thêm phép tính 224 bps cho ảnh 04 mới.
+- Ảnh 04 cũ là bằng chứng được `THREAT-MODEL.md` (TM-NEW-11) và `docs/deploy/CHECKLIST-P7-4.md` dẫn, nên chuyển sang `docs/evidence/p7/swap-blocked-2026-12-12-block-12322853.png` thay vì ghi đè; hai tài liệu đó và `docs/evidence/p7/README.md` trỏ tới chỗ mới.
+- Chưa làm: ảnh 05 và 06 (Lịch sử) còn màu cũ. Đêm 23/12 worker của bản hosted ngừng cập nhật lúc 23:27 (giờ Việt Nam) khi còn chậm khoảng 17.000 khối; đang tìm nguyên nhân.
+
 ### P7-D7 — hai lỗi ở trang Swap (23/12/2026; self-review; chưa Owner PASS)
 #### Fixed
 - Bấm "Lấy báo giá" có thể làm trắng cả trang. Trang hỏi số block mỗi 4 giây, còn báo giá đọc block mới nhất; khi một block ra giữa hai lần hỏi, báo giá mới hơn số block trang đang giữ, `quoteAge` của SDK ném `INVALID_INPUT` ngay lúc React vẽ màn hình và cả trang bị gỡ. Đo trên Anvil với block 12 giây: 5 trên 30 lần bấm trước khi sửa, 0 trên 30 sau khi sửa. Sửa ở web (`headForQuote`); luật của SDK và cách dựng giao dịch không đổi.
