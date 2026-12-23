@@ -45,7 +45,7 @@ before(async () => {
   admin = await connect(pg.config, 'p75-admin');
   const port = await freePort(19950);
   rpcUrl = `http://127.0.0.1:${port}`;
-  anvil = spawn('anvil', ['--host', '127.0.0.1', '--port', String(port), '--chain-id', '11155111', '--silent'], { stdio: 'ignore' });
+  anvil = spawn('anvil', ['--host', '127.0.0.1', '--port', String(port), '--chain-id', '11155111', '--silent', '--max-persisted-states', '0'], { stdio: 'ignore' });
   for (let i = 0; i < 100; i++) {
     try { if (await rpcCall<string>('eth_chainId') === '0xaa36a7') break; } catch { await new Promise((r) => setTimeout(r, 100)); }
   }
@@ -176,7 +176,7 @@ test('a wrong start block hash is REFUSED by init (exit 2): no worker, no API, n
 
 test('a node that is not the chain of the file is refused (chain id): exit 2 before anything starts', async () => {
   const other = await freePort(20050);
-  const node = spawn('anvil', ['--host', '127.0.0.1', '--port', String(other), '--chain-id', '31337', '--silent'], { stdio: 'ignore' });
+  const node = spawn('anvil', ['--host', '127.0.0.1', '--port', String(other), '--chain-id', '31337', '--silent', '--max-persisted-states', '0'], { stdio: 'ignore' });
   const w = await world({ LIQSENTRY_RPC_URL: `http://127.0.0.1:${other}` });
   try {
     for (let i = 0; i < 100; i++) { try { await fetch(`http://127.0.0.1:${other}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' }); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }

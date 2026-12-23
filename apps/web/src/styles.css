@@ -134,11 +134,21 @@ button:disabled { opacity: var(--opacity-disabled); cursor: not-allowed; }
 
 @media (max-width: 860px) {
   .shell { grid-template-columns: 1fr; }
-  .sidebar { flex-direction: row; align-items: center; flex-wrap: wrap; padding: var(--sidebar-padding-narrow); gap: var(--space-lg); }
-  nav { flex-direction: row; flex-wrap: wrap; }
+  .sidebar { border-right: 0; padding: var(--sidebar-padding-narrow); gap: var(--space-xl); }
+  /* P7-D6: the menu is a grid of boxes: one row on a tablet, three over two on a phone */
+  nav { display: grid; grid-template-columns: repeat(5, auto); gap: var(--space-md); }
+  .nav { text-align: center; background: var(--color-surface); border: var(--border-width) solid var(--color-border-control); border-radius: var(--radius-box); }
+  .nav-on, .nav-on:hover { background: var(--color-nav-active); border-color: var(--color-accent); font-weight: var(--font-weight-semibold); }
   .main { padding: var(--main-padding-narrow); }
   .grid-2 { grid-template-columns: 1fr; }
   .swap-pair { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 600px) {
+  nav { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .nav { grid-column: span 2; padding: var(--space-md) var(--space-xs); }
+  .nav:nth-child(n + 4) { grid-column: span 3; }
+  .prefs .seg, .prefs .seg button { flex: 1 1 0; }
 }
 
 /* Liquidity page: range bar (plain CSS, neutral colours: no "good/bad" colour for in/out of range) */

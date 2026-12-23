@@ -70,7 +70,7 @@ blk() { cast block-number --rpc-url "$RPC"; }
 
 note "toolchain: $(forge --version | head -1) | $(anvil --version | head -1)"
 note "== starting local Anvil fork on ${RPC} (chain-id 11155111, URL filtered from logs)"
-anvil --host "$HOST" --port "$PORT" --chain-id 11155111 --silent \
+anvil --host "$HOST" --port "$PORT" --chain-id 11155111 --silent --max-persisted-states 0 \
   --fork-url "$LIQSENTRY_SEPOLIA_RPC_URL" \
   > >(sed -u -E 's#[a-zA-Z][a-zA-Z0-9+.-]*://[^[:space:]"]+#<url-filtered>#g' >"$OUT/anvil.log") 2>&1 &
 PIDS+=($!)

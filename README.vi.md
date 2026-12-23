@@ -155,7 +155,7 @@ Tra mọi địa chỉ trên https://sepolia.etherscan.io.
 
 - **Hợp đồng:** Solidity 0.8.26 (Permit2 dùng 0.8.17), Foundry 1.7.1, Uniswap v4-core, v4-periphery, Universal Router và Permit2 bản chính thức (git submodule ghim phiên bản), Chainlink ETH/USD.
 - **SDK:** TypeScript 6.0.3 (strict), viem 2.57.13.
-- **Web:** React 19.3.1, Vite 8.3.4, Playwright 1.64.1; host trên Cloudflare Pages.
+- **Web:** React 19.3.1, Vite 8.3.8, Playwright 1.64.1; host trên Cloudflare Pages.
 - **Indexer và API:** Node.js ≥ 22.18 (CI dùng 24.19.0), PostgreSQL 17 với pg 8.23.1; host trên Render (API và worker) và Neon (Postgres), gói miễn phí.
 - **Công cụ:** bash và thư viện chuẩn Python 3 cho các bộ kiểm trên Anvil, GitHub Actions với action ghim theo SHA; mọi dependency npm ghim đúng phiên bản kèm lockfile.
 

@@ -85,7 +85,7 @@ ANVIL="http://${HOST}:${PORT}"
 note "toolchain: $(forge --version | head -1) | $(anvil --version | head -1)"
 note "wrapper under test: ${AGAINST:+git revision $AGAINST (RED run: the scenarios the patch fixes must FAIL)}${AGAINST:-working tree}"
 note "== own Anvil fork of Sepolia on ${ANVIL} (chain-id 11155111, URL never printed)"
-anvil --host "$HOST" --port "$PORT" --chain-id 11155111 --silent --fork-url "$LIQSENTRY_SEPOLIA_RPC_URL" \
+anvil --host "$HOST" --port "$PORT" --chain-id 11155111 --silent --max-persisted-states 0 --fork-url "$LIQSENTRY_SEPOLIA_RPC_URL" \
   > >(sed -u -E 's#[a-zA-Z][a-zA-Z0-9+.-]*://[^[:space:]"]+#<url-filtered>#g' >"$OUT/anvil.log") 2>&1 &
 PIDS+=($!)
 for _ in $(seq 1 300); do cast chain-id --rpc-url "$ANVIL" >/dev/null 2>&1 && break; sleep 0.2; done

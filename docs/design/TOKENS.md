@@ -22,9 +22,9 @@ File này chỉ là bảng tra cho người thiết kế. Nó không phải đ�
 | `--color-glow` | `#02611a` | Tâm quầng sáng tĩnh ở đầu trang (`--glow-page`, P7-D5) |
 | `--color-surface` | `#012f22` | Card |
 | `--color-surface-raised` | `#06392a` | Nút, mục nav khi rê chuột, segment đang chọn, thẻ vị thế, dòng tóm tắt swap, tooltip |
-| `--color-nav-active` | `#015c33` | Mục nav đang chọn (P7-D5) |
+| `--color-nav-active` | `#015c33` | Mục nav đang chọn (P7-D5); ở màn hình ≤ 860 px kèm viền `--color-accent` (P7-D6) |
 | `--color-border` | `#064a36` | Viền và đường kẻ mặc định; trục của thanh khoảng giá |
-| `--color-border-control` | `#0b6847` | Viền nút phụ (`.btn`, `.btn-ghost`): sáng hơn viền card để nút không chìm (P7-D5) |
+| `--color-border-control` | `#0b6847` | Viền nút phụ (`.btn`, `.btn-ghost`): sáng hơn viền card để nút không chìm (P7-D5); viền ô menu ở màn hình ≤ 860 px (P7-D6) |
 | `--color-sidebar-border` | `#092e26` | Đường ngăn giữa sidebar và trang (P7-D5) |
 | `--color-text` | `#ffffff` | Chữ chính; vạch "giá hiện tại" trên thanh khoảng giá |
 | `--color-text-muted` | `#a0c3ba` | Chữ phụ, nhãn, tiêu đề cột bảng |

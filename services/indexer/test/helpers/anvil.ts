@@ -25,7 +25,7 @@ export async function freePort(from: number): Promise<number> {
 export async function startBareAnvil(fromPort: number): Promise<BareNode> {
   const port = await freePort(fromPort);
   const rpc = `http://127.0.0.1:${port}`;
-  const proc = spawn('anvil', ['--host', '127.0.0.1', '--port', String(port), '--chain-id', '31337', '--silent'], { stdio: 'ignore' });
+  const proc = spawn('anvil', ['--host', '127.0.0.1', '--port', String(port), '--chain-id', '31337', '--silent', '--max-persisted-states', '0'], { stdio: 'ignore' });
   const client = createPublicClient({ chain: foundry, transport: http(rpc) });
   for (let i = 0; i < 100; i++) {
     try {
