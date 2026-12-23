@@ -181,8 +181,8 @@ export function App() {
             [
               ['swap', t('nav.swap')],
               ['positions', t('nav.positions')],
-              ['risk', t('nav.risk')],
               ['activity', t('nav.activity')],
+              ['risk', t('nav.risk')],
               ['lab', t('nav.lab')],
             ] as const
           ).map(([k, v]) => (

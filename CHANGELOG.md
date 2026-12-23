@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### P7-D6 — menu dạng ô trên điện thoại và máy tính bảng (23/12/2026; self-review; chưa Owner PASS)
+#### Changed
+- Web, màn hình từ 860 px trở xuống: menu thành lưới ô có nền, viền và bo góc; ô đang chọn tô `--color-nav-active` và viền màu nhấn. Máy tính bảng xếp một hàng; điện thoại (từ 600 px trở xuống) xếp ba ô trên, hai ô dưới, và nút Dễ hiểu/Chuyên sâu rộng hết hàng. Bỏ vạch thừa ở mép phải đầu trang.
+- Mọi màn hình: nhãn tiếng Việt "Thanh khoản (Liquidity)" thành "Liquidity"; Lịch sử đứng trước Rủi ro & Hoạt động để hàng ba ô gồm các nhãn ngắn. Menu trên máy tính giữ nguyên kiểu.
+
 ### P7-SEC — Vite 8.3.4 → 8.3.8 (23/12/2026; self-review; chưa Owner PASS)
 #### Security
 - `apps/web`: nâng Vite lên 8.3.8 vì GHSA-p4f5-76q4-ffq7 (CVE-2026-140097, critical, vá từ 8.3.7): dev server mở ra mạng bằng `--host` hoặc `server.host` có thể bị chạy mã từ xa. Cấu hình của repo không rơi vào điều kiện đó (`apps/web/vite.config.ts` đặt `server` và `preview` ở `127.0.0.1`; bản hosted là file tĩnh). GitHub đếm thành hai cảnh báo, một cho `package.json` và một cho `package-lock.json`. Lockfile chỉ đổi mục `vite`; `npm audit` của `apps/web` về 0.

@@ -48,7 +48,7 @@ export const STRINGS = {
   },
   'brand.sub': { vi: 'Uniswap v4 · lab local · minh bạch rủi ro', en: 'Uniswap v4 · local lab · risk transparency' },
   'nav.swap': { vi: 'Swap', en: 'Swap' },
-  'nav.positions': { vi: 'Thanh khoản (Liquidity)', en: 'Liquidity' },
+  'nav.positions': { vi: 'Liquidity', en: 'Liquidity' },
   'nav.risk': { vi: 'Rủi ro & Hoạt động', en: 'Risk & Activity' },
   'nav.label': { vi: 'Mục', en: 'Sections' },
   disclaimer: { vi: 'Chỉ chạy trên Anvil local · chưa được audit · không dùng cho production', en: 'Local Anvil only · not audited · not production' },
