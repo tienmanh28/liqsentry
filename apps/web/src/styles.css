@@ -11,7 +11,7 @@ button, input, select { font: inherit; color: inherit; }
 .mono { font-family: var(--font-mono); font-size: var(--font-size-mono); overflow-wrap: anywhere; }
 .muted { color: var(--color-text-muted); }
 .fine { color: var(--color-text-muted); font-size: var(--font-size-sm); margin: var(--space-message) 0; }
-.err { color: var(--color-danger); font-size: var(--font-size-md); margin: var(--space-message) 0; }
+.err { overflow-wrap: anywhere; color: var(--color-danger); font-size: var(--font-size-md); margin: var(--space-message) 0; }
 
 .shell { display: grid; grid-template-columns: var(--sidebar-width) 1fr; min-height: 100vh; }
 .shell-msg { max-width: 640px; margin: 15vh auto; padding: 0 var(--space-2xl); }

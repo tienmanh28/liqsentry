@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### P7-D7 — hai lỗi ở trang Swap (23/12/2026; self-review; chưa Owner PASS)
+#### Fixed
+- Bấm "Lấy báo giá" có thể làm trắng cả trang. Trang hỏi số block mỗi 4 giây, còn báo giá đọc block mới nhất; khi một block ra giữa hai lần hỏi, báo giá mới hơn số block trang đang giữ, `quoteAge` của SDK ném `INVALID_INPUT` ngay lúc React vẽ màn hình và cả trang bị gỡ. Đo trên Anvil với block 12 giây: 5 trên 30 lần bấm trước khi sửa, 0 trên 30 sau khi sửa. Sửa ở web (`headForQuote`); luật của SDK và cách dựng giao dịch không đổi.
+- Trên điện thoại, thông báo lỗi có chuỗi hex dài của swap bị chặn làm trang rộng hơn màn hình (dư 308 px ở bề rộng 390 px). `.err` nay ngắt được chuỗi dài.
+- Test mới: `apps/web/test/quote-head.test.ts`, `apps/web/e2e/quote-new-block.spec.ts` (đỏ trước, xanh sau).
+
 ### P7-D6 — menu dạng ô trên điện thoại và máy tính bảng (23/12/2026; self-review; chưa Owner PASS)
 #### Changed
 - Web, màn hình từ 860 px trở xuống: menu thành lưới ô có nền, viền và bo góc; ô đang chọn tô `--color-nav-active` và viền màu nhấn. Máy tính bảng xếp một hàng; điện thoại (từ 600 px trở xuống) xếp ba ô trên, hai ô dưới, và nút Dễ hiểu/Chuyên sâu rộng hết hàng. Bỏ vạch thừa ở mép phải đầu trang.
