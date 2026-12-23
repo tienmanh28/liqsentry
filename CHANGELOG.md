@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### P7-SEC — Vite 8.3.4 → 8.3.8 (23/12/2026; self-review; chưa Owner PASS)
+#### Security
+- `apps/web`: nâng Vite lên 8.3.8 vì GHSA-p4f5-76q4-ffq7 (CVE-2026-140097, critical, vá từ 8.3.7): dev server mở ra mạng bằng `--host` hoặc `server.host` có thể bị chạy mã từ xa. Cấu hình của repo không rơi vào điều kiện đó (`apps/web/vite.config.ts` đặt `server` và `preview` ở `127.0.0.1`; bản hosted là file tĩnh). GitHub đếm thành hai cảnh báo, một cho `package.json` và một cho `package-lock.json`. Lockfile chỉ đổi mục `vite`; `npm audit` của `apps/web` về 0.
+- `NOTICE`, `README.md`, `README.vi.md`: đổi số phiên bản. `LICENSE.md` của Vite 8.3.8 không còn liệt kê mã Apache-2.0 nên bỏ giấy phép đó khỏi dòng tương ứng ở `NOTICE`.
+
 ### P7-D5 — bảng màu xanh ngọc theo ảnh mẫu (23/12/2026; self-review; chưa Owner PASS)
 #### Changed
 - Web: chỉ đổi màu, theo ảnh mẫu Owner chọn; mã màu đo từ điểm ảnh của ảnh đó. `apps/web/src/styles/tokens.css`: nền `#001512`, thẻ `#012f22`, nút và ô nổi `#06392a`, viền `#064a36`, chữ `#ffffff`, chữ phụ `#a0c3ba`, màu nhấn và màu thành công `#1ff97f`, chữ trên nút chính `#000302`. Token mới: `--color-glow`, `--color-nav-active`, `--color-border-control`, `--color-sidebar-border`, `--glow-page`; bỏ `--shadow-nav-active`. Cảnh báo `#e5a33c` và thông tin `#8fb3d9` giữ nguyên; lỗi `#ef6a5e` → `#ff8577` để đạt AA trên `--color-surface-raised` mới.

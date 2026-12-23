@@ -155,7 +155,7 @@ Look up any address on https://sepolia.etherscan.io.
 
 - **Contracts:** Solidity 0.8.26 (Permit2 0.8.17), Foundry 1.7.1, official Uniswap v4-core, v4-periphery, Universal Router and Permit2 as pinned submodules, Chainlink ETH/USD.
 - **SDK:** TypeScript 6.0.3 (strict), viem 2.57.13.
-- **Web:** React 19.3.1, Vite 8.3.4, Playwright 1.64.1; hosted on Cloudflare Pages.
+- **Web:** React 19.3.1, Vite 8.3.8, Playwright 1.64.1; hosted on Cloudflare Pages.
 - **Indexer and API:** Node.js ≥ 22.18 (CI 24.19.0), PostgreSQL 17 with pg 8.23.1; hosted on Render (API and worker) and Neon (Postgres), free tiers.
 - **Tooling:** bash and Python 3 standard library for the Anvil verifiers, GitHub Actions with SHA-pinned actions; every npm dependency is exact-pinned with a lockfile.
 
