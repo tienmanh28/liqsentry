@@ -69,7 +69,7 @@ FOUNDRY_SOLC="$PWD/.tools/solc-0.8.17" FOUNDRY_PROFILE=permit2 forge build
 forge build
 
 echo "== wrong-chain guard (disposable node, chain 1337)"
-anvil --host "$HOST" --port "$BAD_PORT" --chain-id 1337 --silent &
+anvil --host "$HOST" --port "$BAD_PORT" --chain-id 1337 --silent --max-persisted-states 0 &
 PIDS+=($!)
 wait_rpc "$BAD_RPC"
 if python3 -I -B script/local/p302_verify.py --rpc "$BAD_RPC" --guard-only; then
@@ -90,7 +90,7 @@ kill "${PIDS[0]}"
 PIDS=()
 
 echo "== fresh Anvil ${RPC} (chain 31337)"
-anvil --host "$HOST" --port "$PORT" --chain-id 31337 --silent &
+anvil --host "$HOST" --port "$PORT" --chain-id 31337 --silent --max-persisted-states 0 &
 PIDS+=($!)
 wait_rpc "$RPC"
 python3 -I -B script/local/p302_verify.py --rpc "$RPC" --guard-only

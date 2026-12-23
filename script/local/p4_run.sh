@@ -51,7 +51,7 @@ forge --version | head -1
 anvil --version | head -1
 
 echo "== fresh Anvil ${RPC} (chain 31337)"
-anvil --host "$HOST" --port "$PORT" --chain-id 31337 --silent &
+anvil --host "$HOST" --port "$PORT" --chain-id 31337 --silent --max-persisted-states 0 &
 PIDS+=($!)
 wait_rpc "$RPC"
 python3 -I -B script/local/p4_verify.py --rpc "$RPC" --guard-only

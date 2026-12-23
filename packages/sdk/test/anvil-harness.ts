@@ -48,7 +48,7 @@ export async function startNode(fromPort: number): Promise<Node> {
   const port = await freePort(fromPort);
   const rpc = `http://127.0.0.1:${port}`;
   const broadcastDir = mkdtempSync(join(tmpdir(), 'liqsentry-broadcast-'));
-  const anvil = spawn('anvil', ['--host', '127.0.0.1', '--port', String(port), '--chain-id', '31337', '--silent'], { stdio: 'ignore' });
+  const anvil = spawn('anvil', ['--host', '127.0.0.1', '--port', String(port), '--chain-id', '31337', '--silent', '--max-persisted-states', '0'], { stdio: 'ignore' });
   // Every teardown path stops the node by killing Anvil, so the broadcast directory goes with it.
   anvil.once('exit', () => rmSync(broadcastDir, { recursive: true, force: true }));
   const client = createPublicClient({ chain: foundry, transport: http(rpc) });
