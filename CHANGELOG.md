@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+### P7-D5 — bảng màu xanh ngọc theo ảnh mẫu (23/12/2026; self-review; chưa Owner PASS)
+#### Changed
+- Web: chỉ đổi màu, theo ảnh mẫu Owner chọn; mã màu đo từ điểm ảnh của ảnh đó. `apps/web/src/styles/tokens.css`: nền `#001512`, thẻ `#012f22`, nút và ô nổi `#06392a`, viền `#064a36`, chữ `#ffffff`, chữ phụ `#a0c3ba`, màu nhấn và màu thành công `#1ff97f`, chữ trên nút chính `#000302`. Token mới: `--color-glow`, `--color-nav-active`, `--color-border-control`, `--color-sidebar-border`, `--glow-page`; bỏ `--shadow-nav-active`. Cảnh báo `#e5a33c` và thông tin `#8fb3d9` giữ nguyên; lỗi `#ef6a5e` → `#ff8577` để đạt AA trên `--color-surface-raised` mới.
+- `apps/web/src/styles.css`: quầng sáng tĩnh ở đầu trang (một gradient CSS trong dải 260 px, không ảnh, không `filter`, không chuyển động); sidebar cùng nền với trang; mục nav đang chọn tô nền thay cho vạch trái; badge có nền mờ; viền nút phụ sáng hơn. Không đổi bố cục, HTML, chữ hiển thị, khoảng cách, bo góc hay cỡ chữ.
+- `public/og.png` sinh lại, `public/favicon.svg` đổi màu, `apps/web/test/og-image.test.ts:59` đổi bốn mã màu theo bảng mới (cỡ chữ, bố cục, font giữ nguyên). `docs/design/TOKENS.md` cập nhật (88 token).
+- Chưa làm: 11 ảnh trong `docs/images/` vẫn là giao diện bảng màu cũ.
+
 ### P7-FINAL — ghi nhận trạng thái dự án (17/12/2026; self-review; chưa Owner PASS)
 #### Changed
 - Master Spec (p7-202, vẫn 2.50-DRAFT): dòng `Trạng thái:` ở header lên P7, kèm lý do giữ DRAFT ((a) và (e) của §11.30 còn mở); PROJECT STATUS thêm checkpoint P7-FINAL: P0 đến P7 đã dựng, kiểm thử và triển khai lên Sepolia testnet; chưa mainnet, chưa dùng tiền thật; điều kiện (a) và (e) của §11.30 vẫn mở nên README giữ `Not audited.`. §11.34 thêm hai mục backlog, chưa sửa, không đổi code: CI-01 (`indexer.yml` kéo image postgres ẩn danh từ Docker Hub, không ghim registry, không retry) và CI-02 (thời lượng build lạnh trên CI chưa có con số so sánh được; số "14 đến 18 phút" giữ nguyên). AGENTS.md thêm mục trạng thái cho AI tiếp quản. §11.30 và THREAT-MODEL §9 không đổi.

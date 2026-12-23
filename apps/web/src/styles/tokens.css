@@ -7,32 +7,36 @@
  */
 :root {
   /* ---- colours: surfaces and text ---- */
-  --color-bg: #12150f; /* page background; inputs and inner boxes */
-  --color-surface: #191d16; /* sidebar, cards */
-  --color-surface-raised: #232820; /* buttons, selected nav/segment, position card, summary, tooltip */
-  --color-border: #363d30; /* default border and divider; range-bar axis */
-  --color-text: #eaeaea; /* main text; range-bar "now" marker */
-  --color-text-muted: #9b9b9b; /* secondary text, labels */
-  --color-accent: #76b900; /* brand mark, primary button, focus ring, selected nav bar, range band */
-  --color-on-accent: #0a1400; /* text on the accent colour (primary button) */
+  --color-bg: #001512; /* page background, sidebar; inputs and inner boxes */
+  --color-glow: #02611a; /* centre of the static glow at the top of the page (P7-D5) */
+  --color-surface: #012f22; /* cards */
+  --color-surface-raised: #06392a; /* buttons, hovered nav, selected segment, position card, summary, tooltip */
+  --color-nav-active: #015c33; /* selected nav item (P7-D5) */
+  --color-border: #064a36; /* default border and divider; range-bar axis */
+  --color-border-control: #0b6847; /* border of secondary buttons: brighter than a card's, so a button stays visible on every card (P7-D5) */
+  --color-sidebar-border: #092e26; /* edge between the sidebar and the page (P7-D5) */
+  --color-text: #ffffff; /* main text; range-bar "now" marker */
+  --color-text-muted: #a0c3ba; /* secondary text, labels */
+  --color-accent: #1ff97f; /* brand mark, primary button, focus ring, range band */
+  --color-on-accent: #000302; /* text on the accent colour (primary button) */
 
   /* ---- colours: status ---- */
-  --color-success: #76b900; /* same green as --color-accent, on purpose: one green on screen, not two (P7-D4) */
+  --color-success: #1ff97f; /* same green as --color-accent, on purpose: one green on screen, not two (P7-D4) */
   --color-warning: #e5a33c; /* also the disclaimer text */
-  --color-danger: #ef6a5e;
+  --color-danger: #ff8577;
   --color-info: #8fb3d9;
 
   /* ---- colours: translucent status fills and borders (P7-D1: fill alpha 0.1; border alpha 0.4, danger button 0.55) ---- */
-  --color-success-bg: rgba(118, 185, 0, 0.1); /* .banner-ok */
-  --color-success-border: rgba(118, 185, 0, 0.4); /* .banner-ok, .badge-ok, .tx-ok */
-  --color-warning-bg: rgba(229, 163, 60, 0.1); /* .banner-warn */
+  --color-success-bg: rgba(31, 249, 127, 0.1); /* .banner-ok, .badge-ok */
+  --color-success-border: rgba(31, 249, 127, 0.4); /* .banner-ok, .badge-ok, .tx-ok */
+  --color-warning-bg: rgba(229, 163, 60, 0.1); /* .banner-warn, .badge-warn */
   --color-warning-border: rgba(229, 163, 60, 0.4); /* .banner-warn, .badge-warn, .tx-warn, .disclaimer */
-  --color-danger-bg: rgba(239, 106, 94, 0.1); /* .banner-bad */
-  --color-danger-border: rgba(239, 106, 94, 0.4); /* .banner-bad, .badge-bad, .tx-bad */
-  --color-danger-border-button: rgba(239, 106, 94, 0.55); /* .btn-danger only */
-  --color-info-bg: rgba(143, 179, 217, 0.1); /* .banner-info */
+  --color-danger-bg: rgba(255, 133, 119, 0.1); /* .banner-bad, .badge-bad */
+  --color-danger-border: rgba(255, 133, 119, 0.4); /* .banner-bad, .badge-bad, .tx-bad */
+  --color-danger-border-button: rgba(255, 133, 119, 0.55); /* .btn-danger only */
+  --color-info-bg: rgba(143, 179, 217, 0.1); /* .banner-info, .badge-info */
   --color-info-border: rgba(143, 179, 217, 0.4); /* .banner-info, .badge-info */
-  --color-range-band: rgba(118, 185, 0, 0.18); /* liquidity range band fill */
+  --color-range-band: rgba(31, 249, 127, 0.18); /* liquidity range band fill */
   --color-shadow: rgba(0, 0, 0, 0.45); /* tooltip drop shadow */
 
   /* ---- type ---- */
@@ -105,9 +109,10 @@
   --border-width: 1px;
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
-  --shadow-nav-active: inset 3px 0 0 var(--color-accent); /* bar left of the selected nav item (3 px: stroke width, not spacing) */
   --shadow-tooltip: 0 8px 24px var(--color-shadow);
   --opacity-disabled: 0.45; /* disabled buttons */
+  /* P7-D5: one static gradient at the top of the page: no image, no blur filter, no animation; painted in a 260 px strip only */
+  --glow-page: radial-gradient(ellipse min(480px, 60vw) 240px at 50% 0, var(--color-glow), transparent) top / 100% 260px no-repeat;
 
   /* ---- motion: none yet (no transition or animation in the app) ---- */
 }

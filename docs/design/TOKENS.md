@@ -8,50 +8,55 @@ File này chỉ là bảng tra cho người thiết kế. Nó không phải đ�
 - `tokens.css` khai báo các biến CSS (custom property) trong `:root { --... }`. `src/main.tsx` nạp nó trước `styles.css` và `styles-indexer.css`.
 - `styles.css` và `styles-indexer.css` chỉ dùng `var(--token)`, không viết thẳng mã màu hay cỡ chữ (trừ các giá trị bố cục liệt kê ở cuối file này).
 - Tên token nói nó **dùng để làm gì** (`--color-text-muted`, `--color-danger`), không nói nó trông thế nào (không có `--gray-3` hay `--blue`).
-- P7-D4 đổi bảng màu sang xanh NVIDIA (`#76b900`): chỉ đổi giá trị 22 token màu (`--color-shadow` giữ nguyên), không đổi token khác, bố cục hay HTML.
+- P7-D5 đổi bảng màu sang xanh ngọc (`#1ff97f` trên nền `#001512`), đo từ ảnh mẫu Owner chọn. Thêm bốn token màu (`--color-glow`, `--color-nav-active`, `--color-border-control`, `--color-sidebar-border`) và `--glow-page`, bỏ `--shadow-nav-active`. Quầng sáng đầu trang là một gradient CSS tĩnh: không ảnh, không `filter`, không chuyển động.
+- P7-D4 đổi bảng màu sang xanh NVIDIA (`#76b900`, đã thay ở P7-D5): chỉ đổi giá trị 22 token màu (`--color-shadow` giữ nguyên), không đổi token khác, bố cục hay HTML.
 - P7-6c-5 gom giá trị mà không đổi giá trị nào. P7-D1 (gồm phụ lục D1A, D1B) dọn bảng token và CÓ đổi pixel: hai mức alpha viền, một mức alpha nền, sáu cỡ chữ `rem` theo bậc gần nhất, khoảng cách `px` theo nhịp 4 px, gộp token trùng giá trị. Bố cục không đổi; kiểm bằng Playwright (không cuộn ngang, chiều cao trang Thanh khoản) và bằng chiều cao 5 trang ở 360 px không vượt main, chứ không bằng ảnh giống từng byte.
-- **Tổng: 84 token** (màu 23, chữ 17, khoảng cách 29, kích thước 4, bo góc 5, viền/bóng/độ mờ 6). Đếm: `grep -cE "^\s*--[a-z0-9-]+:" apps/web/src/styles/tokens.css`.
-- Ảnh xem trước link `public/og.png` KHÔNG đọc token. Bảng màu của nó nằm riêng trong `apps/web/scripts/og-image.ts`. Đổi token không đổi ảnh đó. Từ P7-D4A (Owner duyệt), `og-image.ts` dùng cùng bảng màu mới (bg `#12150f`, panel `#191d16`, line `#363d30`, text `#eaeaea`, muted `#9b9b9b`, accent `#76b900`, warn `#e5a33c`) và `public/og.png` được sinh lại; `apps/web/test/og-image.test.ts:59` khóa bốn mã `#12150f`, `#191d16`, `#76b900`, `#e5a33c`. `public/favicon.svg` cũng dùng `#191d16`, `#76b900`, `#9b9b9b`. Khi đổi token màu, nhớ đổi tay cả ba chỗ này (og-image.ts, dòng 59 của test, favicon.svg) rồi chạy lại `node scripts/og-image.ts`.
+- **Tổng: 88 token** (màu 27, chữ 17, khoảng cách 29, kích thước 4, bo góc 5, viền/bóng/độ mờ 6). Đếm: `grep -cE "^\s*--[a-z0-9-]+:" apps/web/src/styles/tokens.css`.
+- Ảnh xem trước link `public/og.png` KHÔNG đọc token. Bảng màu của nó nằm riêng trong `apps/web/scripts/og-image.ts`. Đổi token không đổi ảnh đó. Từ P7-D5, `og-image.ts` dùng bảng màu mới (bg `#001512`, panel `#012f22`, line `#064a36`, text `#ffffff`, muted `#a0c3ba`, accent `#1ff97f`, warn `#e5a33c`) và `public/og.png` được sinh lại; `apps/web/test/og-image.test.ts:59` khóa bốn mã `#001512`, `#012f22`, `#1ff97f`, `#e5a33c`. `public/favicon.svg` cũng dùng `#012f22`, `#1ff97f`, `#a0c3ba`. Khi đổi token màu, nhớ đổi tay cả ba chỗ này (og-image.ts, dòng 59 của test, favicon.svg) rồi chạy lại `node scripts/og-image.ts`.
 
-## Màu (23)
+## Màu (27)
 ### Nền và chữ
 | Token | Giá trị | Dùng cho |
 |---|---|---|
-| `--color-bg` | `#12150f` | Nền trang; nền ô nhập và các khối bên trong (token box, quote, segmented control) |
-| `--color-surface` | `#191d16` | Sidebar, card |
-| `--color-surface-raised` | `#232820` | Nút, mục nav đang chọn, segment đang chọn, thẻ vị thế, dòng tóm tắt swap, tooltip |
-| `--color-border` | `#363d30` | Viền và đường kẻ mặc định; trục của thanh khoảng giá |
-| `--color-text` | `#eaeaea` | Chữ chính; vạch "giá hiện tại" trên thanh khoảng giá |
-| `--color-text-muted` | `#9b9b9b` | Chữ phụ, nhãn, tiêu đề cột bảng |
-| `--color-accent` | `#76b900` | Dấu ◆ của brand, nút chính, vòng focus, vạch nav đang chọn, viền dải khoảng giá, chữ và gạch chân thuật ngữ glossary (`[data-testid^="term-"]`, P7-D4; trừ term nằm trong `.disclaimer`, `.banner-warn`, `.banner-bad`: ở đó term lấy màu của khối, P7-D4A) |
-| `--color-on-accent` | `#0a1400` | Chữ trên nền accent (nút chính) |
+| `--color-bg` | `#001512` | Nền trang và sidebar; nền ô nhập và các khối bên trong (token box, quote, segmented control) |
+| `--color-glow` | `#02611a` | Tâm quầng sáng tĩnh ở đầu trang (`--glow-page`, P7-D5) |
+| `--color-surface` | `#012f22` | Card |
+| `--color-surface-raised` | `#06392a` | Nút, mục nav khi rê chuột, segment đang chọn, thẻ vị thế, dòng tóm tắt swap, tooltip |
+| `--color-nav-active` | `#015c33` | Mục nav đang chọn (P7-D5) |
+| `--color-border` | `#064a36` | Viền và đường kẻ mặc định; trục của thanh khoảng giá |
+| `--color-border-control` | `#0b6847` | Viền nút phụ (`.btn`, `.btn-ghost`): sáng hơn viền card để nút không chìm (P7-D5) |
+| `--color-sidebar-border` | `#092e26` | Đường ngăn giữa sidebar và trang (P7-D5) |
+| `--color-text` | `#ffffff` | Chữ chính; vạch "giá hiện tại" trên thanh khoảng giá |
+| `--color-text-muted` | `#a0c3ba` | Chữ phụ, nhãn, tiêu đề cột bảng |
+| `--color-accent` | `#1ff97f` | Dấu ◆ của brand, nút chính, vòng focus, viền dải khoảng giá, chữ và gạch chân thuật ngữ glossary (`[data-testid^="term-"]`, P7-D4; trừ term nằm trong `.disclaimer`, `.banner-warn`, `.banner-bad`: ở đó term lấy màu của khối, P7-D4A) |
+| `--color-on-accent` | `#000302` | Chữ trên nền accent (nút chính) |
 
 ### Trạng thái
 | Token | Giá trị | Dùng cho |
 |---|---|---|
-| `--color-success` | `#76b900` | Chữ badge OK, chấm "đã xác minh". Cùng mã với `--color-accent` (xem ghi chú dưới bảng) |
+| `--color-success` | `#1ff97f` | Chữ badge OK, chấm "đã xác minh". Cùng mã với `--color-accent` (xem ghi chú dưới bảng) |
 | `--color-warning` | `#e5a33c` | Chữ badge cảnh báo, chữ dòng disclaimer |
-| `--color-danger` | `#ef6a5e` | Chữ lỗi, badge lỗi, viền ô nhập sai, giao dịch thất bại, cảnh báo đốt NFT trên thẻ vị thế |
+| `--color-danger` | `#ff8577` | Chữ lỗi, badge lỗi, viền ô nhập sai, giao dịch thất bại, cảnh báo đốt NFT trên thẻ vị thế |
 | `--color-info` | `#8fb3d9` | Chữ badge thông tin |
 
-**Một sắc xanh (P7-D4, cố ý):** màu thành công `--color-success` dùng CHUNG mã xanh `#76b900` với màu nhấn `--color-accent`, để màn hình chỉ có một sắc xanh chứ không phải hai. Nền và viền mờ của trạng thái OK (`--color-success-bg`, `--color-success-border`) và dải khoảng giá (`--color-range-band`) cũng lấy cùng bộ RGB `118, 185, 0`. Đừng "sửa" chỗ này thành hai mã xanh khác nhau.
+**Một sắc xanh (P7-D4, giữ ở P7-D5, cố ý):** màu thành công `--color-success` dùng CHUNG mã xanh `#1ff97f` với màu nhấn `--color-accent`, để màn hình chỉ có một sắc xanh chứ không phải hai. Nền và viền mờ của trạng thái OK (`--color-success-bg`, `--color-success-border`) và dải khoảng giá (`--color-range-band`) cũng lấy cùng bộ RGB `31, 249, 127`. Đừng "sửa" chỗ này thành hai mã xanh khác nhau.
 
-**Đỏ sáng hơn (P7-D4A):** `--color-danger` đổi từ `#e8524a` sang `#ef6a5e`. Lý do: đỏ cũ chỉ đạt 4.11:1 trên `--color-surface-raised` (`#232820`), dưới chuẩn AA 4.5:1, mà chữ đỏ trên nền đó là cảnh báo đốt NFT không hoàn tác được (thẻ vị thế `.pos`, `p.err`). Đỏ mới đạt 4.94:1 trên `#232820`, 5.61:1 trên thẻ `#191d16`, 6.05:1 trên nền trang `#12150f`. Ba token nền/viền đỏ đổi theo (RGB `239, 106, 94`, giữ alpha).
+**Đỏ sáng hơn (P7-D5):** `--color-danger` đổi từ `#ef6a5e` sang `#ff8577`. Trên `--color-surface-raised` mới (`#06392a`) đỏ cũ chỉ đạt 4.24:1, dưới chuẩn AA 4.5:1, mà chữ đỏ trên nền đó là cảnh báo đốt NFT không hoàn tác được (thẻ vị thế `.pos`, `p.err`). Đỏ mới đạt 5.46:1 trên `#06392a`, 6.20:1 trên thẻ `#012f22`, 7.95:1 trên nền trang `#001512`. Bốn token nền/viền đỏ đổi RGB theo (`255, 133, 119`, giữ alpha). Ảnh mẫu không có màu cảnh báo hay lỗi: vàng `#e5a33c` và xanh dương `#8fb3d9` giữ nguyên.
 
 ### Nền mờ và viền mờ theo trạng thái
 Quy tắc (P7-D1): nền mờ alpha `0.1` cho cả bốn trạng thái; viền alpha `0.4` cho mọi viền thường (banner, badge, khối giao dịch, disclaimer); alpha `0.55` chỉ cho viền nút nguy hiểm. Khi đổi bảng màu, chỉ cần đổi bộ ba số RGB, giữ alpha.
 | Token | Giá trị | Dùng cho |
 |---|---|---|
-| `--color-success-bg` | `rgba(118, 185, 0, 0.1)` | Nền banner OK (/activity) |
-| `--color-success-border` | `rgba(118, 185, 0, 0.4)` | Viền banner OK, badge OK, khối giao dịch thành công |
-| `--color-warning-bg` | `rgba(229, 163, 60, 0.1)` | Nền banner cảnh báo |
+| `--color-success-bg` | `rgba(31, 249, 127, 0.1)` | Nền banner OK (/activity), nền badge OK |
+| `--color-success-border` | `rgba(31, 249, 127, 0.4)` | Viền banner OK, badge OK, khối giao dịch thành công |
+| `--color-warning-bg` | `rgba(229, 163, 60, 0.1)` | Nền banner cảnh báo, nền badge cảnh báo |
 | `--color-warning-border` | `rgba(229, 163, 60, 0.4)` | Viền banner cảnh báo, badge cảnh báo, khối giao dịch cảnh báo, disclaimer |
-| `--color-danger-bg` | `rgba(239, 106, 94, 0.1)` | Nền banner lỗi |
-| `--color-danger-border` | `rgba(239, 106, 94, 0.4)` | Viền banner lỗi, badge lỗi, khối giao dịch lỗi |
-| `--color-danger-border-button` | `rgba(239, 106, 94, 0.55)` | Chỉ viền nút nguy hiểm (`.btn-danger`) |
-| `--color-info-bg` | `rgba(143, 179, 217, 0.1)` | Nền banner thông tin (/activity) |
+| `--color-danger-bg` | `rgba(255, 133, 119, 0.1)` | Nền banner lỗi, nền badge lỗi |
+| `--color-danger-border` | `rgba(255, 133, 119, 0.4)` | Viền banner lỗi, badge lỗi, khối giao dịch lỗi |
+| `--color-danger-border-button` | `rgba(255, 133, 119, 0.55)` | Chỉ viền nút nguy hiểm (`.btn-danger`) |
+| `--color-info-bg` | `rgba(143, 179, 217, 0.1)` | Nền banner thông tin (/activity), nền badge thông tin |
 | `--color-info-border` | `rgba(143, 179, 217, 0.4)` | Viền banner thông tin, badge thông tin |
-| `--color-range-band` | `rgba(118, 185, 0, 0.18)` | Nền dải khoảng giá của vị thế |
+| `--color-range-band` | `rgba(31, 249, 127, 0.18)` | Nền dải khoảng giá của vị thế |
 | `--color-shadow` | `rgba(0, 0, 0, 0.45)` | Màu bóng đổ của tooltip |
 
 ## Chữ (17)
@@ -169,7 +174,7 @@ Quy tắc (P7-D1): khoảng cách dùng `px`, theo nhịp 4 px (4/8/12/16/20...)
 | `--border-width` | `1px` | Mọi viền và đường kẻ |
 | `--focus-ring-width` | `2px` | Vòng focus bàn phím |
 | `--focus-ring-offset` | `2px` | Khoảng giữa vòng focus và phần tử |
-| `--shadow-nav-active` | `inset 3px 0 0 var(--color-accent)` | Vạch bên trái mục nav đang chọn (3 px là độ dày nét, không phải khoảng cách: giữ) |
+| `--glow-page` | `radial-gradient(ellipse min(480px, 60vw) 240px at 50% 0, var(--color-glow), transparent) top / 100% 260px no-repeat` | Quầng sáng tĩnh ở đầu trang; chỉ vẽ trong dải cao 260px (P7-D5) |
 | `--shadow-tooltip` | `0 8px 24px var(--color-shadow)` | Bóng đổ tooltip |
 | `--opacity-disabled` | `0.45` | Nút bị tắt |
 
@@ -182,7 +187,7 @@ Web app hiện không có `transition` hay `animation`, nên chưa có token chu
 - Khoảng cách (−6): `--steps-list-indent` (→ `--list-indent` 20px); `--indexer-space-1..4` (→ `--space-xs`/`--space-md`/`--space-xl`/`--space-2xl`, cùng 4/8/12/16 px, P7-D1A); `--banner-padding` (→ `--box-padding`, cùng `10px 12px`, P7-D1A).
 
 ## Giá trị lẻ còn giữ (P7-D1) và lý do
-1. `--checkbox-offset: 3px`, `--term-underline-offset: 3px`, vạch nav `--shadow-nav-active` (`inset 3px`): hình học/độ dày nét, không phải khoảng cách giữa khối (xem từng dòng ở trên).
+1. `--checkbox-offset: 3px`, `--term-underline-offset: 3px`: hình học, không phải khoảng cách giữa khối (xem từng dòng ở trên).
 2. `--stacked-cell-padding: 3px 0`: hình học ô bảng dày ở chế độ xếp chồng dưới 480 px. 1 px nhân với số ô (/lab có 292 ô ở 360 px: 4px thay 3px làm trang dài thêm 584 px) nên không áp nhịp 4 (P7-D1B).
 3. Hình học thanh khoảng giá (`.rangebar*` trong `styles.css`: 28/13/6/16/2 px): các số đi với nhau; xem mục dưới.
 4. `--font-size-mono: max(12px, 0.85em)`: sàn 12 px tính bằng `px` có chủ đích.
