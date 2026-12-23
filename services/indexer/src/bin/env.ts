@@ -4,6 +4,7 @@
  *   LIQSENTRY_DATABASE_URL   postgres://indexer_writer:...@host:port/db   (required)
  *   LIQSENTRY_MANIFEST       path of the deployment manifest JSON           (required)
  *   LIQSENTRY_RPC_URL        overrides the manifest's rpcUrl                (optional)
+ *   LIQSENTRY_RPC_FALLBACK_URLS  more nodes, used one at a time when the first fails (optional; rpc-urls.ts)
  *   LIQSENTRY_CHAIN_ID       default 31337
  *   LIQSENTRY_RATE_LIMIT_RETRIES  extra tries after "rate limited" (HTTP 429 etc.), default 4, 0..20
  *   LIQSENTRY_DB_TLS         off (default) | verify: TLS with certificate and host name checked (src/db/tls.ts)
@@ -14,6 +15,7 @@ import { parseManifest, type IndexerConfig } from '../ingest/config.ts';
 import { RpcClient } from '../ingest/rpc.ts';
 import { MAX_TRUSTED_PROXY_HOPS } from '../api/client-ip.ts';
 import { resolveDbSsl } from '../db/tls.ts';
+import { FALLBACK_VAR, parseRpcFallbacks } from './rpc-urls.ts';
 import { DbConnectError, UsageError } from './usage-error.ts';
 
 export { UsageError };
@@ -39,7 +41,8 @@ export function resolveApiOrigin(env: Env): string {
 /** LIQSENTRY_TRUSTED_PROXY_HOPS (P7-1): how many reverse proxies in front of the read API append to X-Forwarded-For. Default 0 = the TCP peer. */
 export const resolveTrustedProxyHops = (env: Env): number => intEnv(env, 'LIQSENTRY_TRUSTED_PROXY_HOPS', 0, 0, MAX_TRUSTED_PROXY_HOPS) as number;
 
-export type Tools = { cfg: IndexerConfig; rpc: RpcClient; db: Client };
+/** `rpcs`: LIQSENTRY_RPC_URL (or the manifest's url) first, then the fallbacks; `rpc` is the first of them. */
+export type Tools = { cfg: IndexerConfig; rpc: RpcClient; rpcs: RpcClient[]; db: Client };
 export async function openTools(env: Env = process.env, signal?: AbortSignal): Promise<Tools> {
   const databaseUrl = need(env, 'LIQSENTRY_DATABASE_URL');
   let raw: unknown;
@@ -51,9 +54,12 @@ export async function openTools(env: Env = process.env, signal?: AbortSignal): P
   }
   const cfg = parseManifest(raw, { expectedChainId: intEnv(env, 'LIQSENTRY_CHAIN_ID', 31337, 1, 2 ** 31 - 1) as number });
   const rateLimitRetries = intEnv(env, 'LIQSENTRY_RATE_LIMIT_RETRIES', undefined, 0, 20);
-  const rpc = new RpcClient({ url: env['LIQSENTRY_RPC_URL'] ?? cfg.rpcUrl, ...(signal === undefined ? {} : { signal }), ...(rateLimitRetries === undefined ? {} : { rateLimitRetries }) });
+  const client = (url: string): RpcClient => new RpcClient({ url, ...(signal === undefined ? {} : { signal }), ...(rateLimitRetries === undefined ? {} : { rateLimitRetries }) });
+  const primary = env['LIQSENTRY_RPC_URL'] ?? cfg.rpcUrl;
+  const rpc = client(primary);
+  const rpcs = [rpc, ...parseRpcFallbacks(env[FALLBACK_VAR], primary).map(client)];
   const ssl = resolveDbSsl(env, 'LIQSENTRY_DATABASE_URL', databaseUrl); // LIQSENTRY_DB_TLS: off (default) | verify
   const db = new Client({ connectionString: databaseUrl, application_name: 'liqsentry-indexer', ssl });
   await db.connect().catch((e: Error) => { throw new DbConnectError(`database: cannot connect (${e.name})`); });
-  return { cfg, rpc, db };
+  return { cfg, rpc, rpcs, db };
 }

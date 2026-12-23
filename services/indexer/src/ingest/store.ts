@@ -212,3 +212,20 @@ export async function rewind(c: Client, ns: number, a: RewindArgs): Promise<void
     throw e;
   }
 }
+
+/**
+ * The live namespace of this exact deployment, without opening or changing anything; undefined when there is none yet. For a pass that
+ * failed before openNamespace (P7-E1).
+ */
+export async function findNamespace(c: Client, cfg: IndexerConfig): Promise<number | undefined> {
+  const r = await c.query<{ id: string }>(
+    "SELECT id FROM indexer.namespaces WHERE chain_id = $1 AND deployment_block_hash = $2 AND manifest_digest = $3 AND status = 'active'",
+    [cfg.chainId, cfg.deploymentBlockHash, cfg.manifestDigest],
+  );
+  return r.rows[0] === undefined ? undefined : Number(r.rows[0].id);
+}
+
+/** "The worker is alive but cannot read the chain": DEGRADED + why. Only over SYNCING / DEGRADED: a RESYNC_REQUIRED is never cleared by an outage. */
+export async function markDegraded(c: Client, ns: number, errorClass: string): Promise<void> {
+  await c.query("UPDATE indexer.sync_state SET status = 'DEGRADED', last_error_class = $2, updated_at = now() WHERE ns = $1 AND status IN ('SYNCING', 'DEGRADED')", [ns, errorClass]);
+}

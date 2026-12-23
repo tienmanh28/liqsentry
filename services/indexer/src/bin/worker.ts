@@ -6,9 +6,11 @@
  *   LIQSENTRY_MAX_ITERATIONS (unlimited; for tests)
  *   LIQSENTRY_NODE_BEHIND_POLLS (3: on chain 31337 only, this many polls in a row of "the node is behind us" = an Anvil revert)
  *   LIQSENTRY_RATE_LIMIT_RETRIES (4: see env.ts)
+ *   LIQSENTRY_RPC_FALLBACK_URLS (none: see rpc-urls.ts): after a pass that failed because of the node, the next pass reads from the next node
  */
 import { passEvent } from '../ingest/error-detail.ts';
 import { runLoop } from '../ingest/loop.ts';
+import { RpcPool } from '../ingest/rpc-pool.ts';
 import { newWorkerState, runOnce } from '../ingest/worker.ts';
 import { intEnv, openTools, UsageError } from './env.ts';
 
@@ -24,15 +26,20 @@ async function main(): Promise<number> {
     intEnv(env, 'LIQSENTRY_NODE_BEHIND_POLLS', undefined, 1, 1_000),
   ];
   const ac = new AbortController();
-  const { cfg, rpc, db } = await openTools(env, ac.signal);
+  const { cfg, rpcs, db } = await openTools(env, ac.signal);
+  const nodes = new RpcPool(rpcs);
   const state = newWorkerState();
   for (const sig of ['SIGTERM', 'SIGINT'] as const) process.once(sig, () => { out({ event: 'signal', signal: sig }); ac.abort(); });
-  out({ event: 'start', chainId: cfg.chainId });
+  out({ event: 'start', chainId: cfg.chainId, rpcNodes: nodes.size });
   try {
     const r = await runLoop({
       signal: ac.signal, intervalMs, ...(maxIterations === undefined ? {} : { maxIterations }),
-      run: (signal) => runOnce({ cfg, rpc, db, signal, state, ...(regressPolls === undefined ? {} : { regressPolls }), ...(maxRange === undefined ? {} : { maxRange }), ...(maxLogRange === undefined ? {} : { maxLogRange }), ...(window === undefined ? {} : { window }) }),
-      onResult: (x, i) => out(passEvent(x, i)),
+      run: (signal) => runOnce({ cfg, rpc: nodes.current, db, signal, state, ...(regressPolls === undefined ? {} : { regressPolls }), ...(maxRange === undefined ? {} : { maxRange }), ...(maxLogRange === undefined ? {} : { maxLogRange }), ...(window === undefined ? {} : { window }) }),
+      onResult: (x, i) => {
+        out(passEvent(x, i));
+        const moved = nodes.after(x);
+        if (moved !== undefined) out({ event: 'rpc_switch', ...moved, of: nodes.size, because: x.errorClass });
+      },
     });
     out({ event: 'stop', reason: r.stopped, iterations: r.iterations });
     return 0;

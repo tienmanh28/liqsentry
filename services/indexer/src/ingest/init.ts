@@ -17,8 +17,8 @@
  */
 import type { Client } from 'pg';
 import type { IndexerConfig } from './config.ts';
-import { verifyChain } from './config.ts';
-import type { RpcClient } from './rpc.ts';
+import { ConfigError, verifyChain } from './config.ts';
+import { RpcError, type RpcClient } from './rpc.ts';
 import { openNamespace, readCheckpoint, tryLock, unlock } from './store.ts';
 
 export class InitError extends Error {
@@ -97,4 +97,23 @@ export async function initNamespace(db: Client, rpc: RpcClient, cfg: IndexerConf
   } finally {
     await unlock(db, cfg.chainId).catch(() => undefined);
   }
+}
+
+/**
+ * initNamespace on the first node that can answer (P7-E1). Only "this node cannot answer" moves on to the next one: an RpcError, or a
+ * FALLBACK node that no longer has the deployment block (pruned). Every other refusal (wrong chain, wrong hash, no code, another
+ * deployment, lock held, database error) is about us, not about the node, and is thrown at once. All nodes failed: the first error.
+ */
+export async function initNamespaceOnAny(db: Client, rpcs: readonly RpcClient[], cfg: IndexerConfig): Promise<InitResult & { rpcNode: number }> {
+  let first: unknown;
+  for (const [i, rpc] of rpcs.entries()) {
+    try {
+      return { ...(await initNamespace(db, rpc, cfg)), rpcNode: i };
+    } catch (e) {
+      const cannotAnswer = e instanceof RpcError || (i > 0 && e instanceof ConfigError && e.code === 'deployment_block_missing');
+      if (!cannotAnswer) throw e;
+      first ??= e;
+    }
+  }
+  throw first;
 }

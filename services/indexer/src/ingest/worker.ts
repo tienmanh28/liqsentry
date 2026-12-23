@@ -20,7 +20,7 @@ import { ConfigError, verifyChain, type IndexerConfig } from './config.ts';
 import { DecodeError, decodeLogs } from './decode.ts';
 import { failureDetail, type FailureDetail } from './error-detail.ts';
 import { RpcError, type RpcClient } from './rpc.ts';
-import { CasLost, StoreConflict, knownTokenIds, openNamespace, readCheckpoint, rewind, setStatus, tryLock, unlock, writeBatch } from './store.ts';
+import { CasLost, StoreConflict, findNamespace, knownTokenIds, markDegraded, openNamespace, readCheckpoint, rewind, setStatus, tryLock, unlock, writeBatch } from './store.ts';
 
 export type RunStatus = 'SYNCING' | 'DEGRADED' | 'RESYNC_REQUIRED' | 'BLOCKED_CONFIG' | 'LOCK_HELD';
 export type RunResult = {
@@ -202,6 +202,12 @@ async function fail(o: RunOptions, res: RunResult, e: unknown): Promise<RunResul
   if (errorClass === undefined) throw e;
   endStreak(o, errorClass);
   if (res.ns !== null) await setStatus(o.db, res.ns, 'DEGRADED', errorClass);
+  else {
+    // P7-E1: the node failed before the namespace was opened (verifyChain is the first thing a pass does). Without this the row kept its old
+    // time and the API could only say STALE ("the worker is silent"), which is not what happened.
+    const ns = await findNamespace(o.db, o.cfg);
+    if (ns !== undefined) await markDegraded(o.db, ns, errorClass);
+  }
   const failure = failureDetail(e);
   return { ...res, status: 'DEGRADED', errorClass, message: msg, ...(failure === undefined ? {} : { failure }) };
 }
