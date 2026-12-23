@@ -18,7 +18,7 @@ export const OG_HEIGHT = 630;
 export const OG_FILE = join(import.meta.dirname, '..', 'public', 'og.png');
 
 /** the web app's palette (src/styles.css :root) */
-const C = { bg: '#12150f', panel: '#191d16', line: '#363d30', text: '#eaeaea', muted: '#9b9b9b', accent: '#76b900', warn: '#e5a33c' } as const;
+const C = { bg: '#001512', panel: '#012f22', line: '#064a36', text: '#ffffff', muted: '#a0c3ba', accent: '#1ff97f', warn: '#e5a33c' } as const;
 
 /** the card, as one self-contained HTML page */
 export function ogHtml(): string {
