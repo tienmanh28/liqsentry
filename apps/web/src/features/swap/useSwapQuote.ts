@@ -4,7 +4,7 @@ import { quoteRiskFlags, type QuoteResult } from '../../../../../packages/sdk/sr
 import type { Shared } from '../../App.tsx';
 import type { PoolConfig } from '../../config/runtime.ts';
 import { QUOTE_SOURCE } from '../../app/riskSignals.ts';
-import { balanceOf, getQuote, isQuoteStale, parseTokenAmount, planSwap, QUOTE_LIMITS } from '../../app/swap.ts';
+import { balanceOf, getQuote, headForQuote, isQuoteStale, parseTokenAmount, planSwap, QUOTE_LIMITS } from '../../app/swap.ts';
 import type { Slippage } from '../../lib/slippage.ts';
 import { errorText, sdkErrorText } from '../../lib/errors.ts';
 import { isQuoteOutdated, useQuoteOutdated } from '../../lib/quoteClock.ts';
@@ -34,7 +34,7 @@ export function useSwapQuote({ s, pool, tokenIn, tokenOut, mode, amount, slip, r
   const [quoteRevert, setQuoteRevert] = useState<HookRevert | undefined>();
   /** Browser time (ms) at which the quote was fetched; see lib/quoteClock.ts. */
   const [quotedAt, setQuotedAt] = useState<number | undefined>();
-  const [head, setHead] = useState<Head | undefined>();
+  const [polledHead, setPolledHead] = useState<Head | undefined>();
   const [balances, setBalances] = useState<{ in: bigint; out: bigint } | undefined>();
   const [preview, setPreview] = useState<SwapPreview | undefined>();
 
@@ -50,7 +50,7 @@ export function useSwapQuote({ s, pool, tokenIn, tokenOut, mode, amount, slip, r
     let live = true;
     const tick = async () => {
       const b = await client.getBlock({ blockTag: 'latest' });
-      if (live) setHead((h) => (h !== undefined && h.number === b.number ? h : { number: b.number, timestamp: b.timestamp }));
+      if (live) setPolledHead((h) => (h !== undefined && h.number === b.number ? h : { number: b.number, timestamp: b.timestamp }));
       if (s.account !== undefined) {
         const [bi, bo] = await Promise.all([balanceOf(client, tokenIn, s.account), balanceOf(client, tokenOut, s.account)]);
         if (live) setBalances({ in: bi, out: bo });
@@ -64,6 +64,7 @@ export function useSwapQuote({ s, pool, tokenIn, tokenOut, mode, amount, slip, r
     };
   }, [client, tokenIn, tokenOut, s.account, s.refreshKey]);
 
+  const head = quote !== undefined && polledHead !== undefined ? headForQuote(quote, polledHead) : polledHead;
   const chainStale = quote !== undefined && head !== undefined && isQuoteStale(quote, head);
   const clockStale = useQuoteOutdated(quote === undefined ? undefined : quotedAt);
   const stale = chainStale || clockStale;

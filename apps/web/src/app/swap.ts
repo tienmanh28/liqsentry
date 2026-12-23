@@ -51,6 +51,15 @@ export async function getQuote(
     : quoteExactOutputSingle(client, cfg.deployment, { ...base, amountOut: p.amount });
 }
 
+/**
+ * The page polls the head every few seconds, while a quote reads the latest block, so a quote can come from a block the page has not
+ * seen yet. The chain is then at least at the block of the quote: use that block as the head (age zero). `quoteAge` refuses a quote
+ * newer than the head, and a throw while rendering removes the whole page (P7-D7).
+ */
+export function headForQuote(q: QuoteResult, polled: { number: bigint; timestamp: bigint }): { number: bigint; timestamp: bigint } {
+  return polled.number < q.blockNumber ? { number: q.blockNumber, timestamp: q.blockTimestamp } : polled;
+}
+
 export function isQuoteStale(q: QuoteResult, head: { number: bigint; timestamp: bigint }): boolean {
   return quoteAge(q, head, QUOTE_LIMITS).stale;
 }
