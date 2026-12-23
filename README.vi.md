@@ -40,12 +40,14 @@ chứng ghi lại đã đo gì và khi nào, và test chạy trên CI.
 | Swap được phép (Dễ hiểu) | Swap bị chặn (Dễ hiểu) |
 |---|---|
 | ![Form swap với kết luận "được phép" ở chế độ Dễ hiểu](docs/images/01-swap-allowed-easy.png) | ![Form swap với kết luận "bị chặn" ở chế độ Dễ hiểu](docs/images/03-swap-blocked-easy.png) |
-| Bán 0,5 mWETH: hook cho swap này đi qua (kết luận lấy từ `eth_call` V4Quoter của đúng swap này tại block 12.322.787). | Bán 500 MockUSDC lấy mWETH: "Hook sẽ chặn swap này vì làm lệch thêm quá M. Swap ngược chiều vẫn có thể qua." (block 12.322.862) |
+| Bán 0,5 mWETH: hook cho swap này đi qua (kết luận lấy từ `eth_call` V4Quoter của đúng swap này tại block 12.397.140). | Bán 500 MockUSDC lấy mWETH: "Hook sẽ chặn swap này vì làm lệch thêm quá M. Swap ngược chiều vẫn có thể qua." (block 12.397.141) |
 
 | Swap được phép (Chuyên sâu) | Swap bị chặn (Chuyên sâu) |
 |---|---|
 | ![Chế độ Chuyên sâu của swap được phép: oracle, giá pool, độ lệch, chiều và phí](docs/images/02-swap-allowed-expert.png) | ![Chế độ Chuyên sâu của swap bị chặn: lỗi hook WorseningSwapBlocked với hai tham số](docs/images/04-swap-blocked-expert.png) |
-| Oracle 1.473,95 · pool 1.522,97 · lệch 333 bps · chiều improving · phí 10 bps (block 12.322.847). | `WorseningSwapBlocked`, selector `0xdbbb4541`; hai tham số là spot price18 và oracle price18 (kết quả từ một `eth_call` V4Quoter của đúng swap này tại block 12.322.853; không gửi giao dịch nào). |
+| Oracle 1.489,64 · pool 1.522,97 · lệch 224 bps · chiều improving · phí 10 bps (block 12.397.140). | `WorseningSwapBlocked`, selector `0xdbbb4541`; hai tham số là spot price18 và oracle price18 (kết quả từ một `eth_call` V4Quoter của đúng swap này tại block 12.397.141; không gửi giao dịch nào). |
+
+Ảnh chụp ngày 23/12/2026, trừ hai ảnh Lịch sử (12/12/2026) còn màu giao diện cũ.
 
 ## Cách hoạt động
 
@@ -114,14 +116,22 @@ Dữ liệu đồng bộ tới block 12.322.879, chậm 0 khối.
 
 ### 3. Tính lại độ lệch 333 bps từ tham số của revert
 
-Swap bị chặn ở [ảnh 04](#tradeguard) hiện lỗi hook `WorseningSwapBlocked` với hai tham số
-`1522974696659658899566` (spot price18) và `1473958000910000000000` (oracle price18):
+Ngày 12/12/2026, tại block 12.322.853, hook trả lời một swap mô phỏng bằng lỗi `WorseningSwapBlocked` với hai tham số
+`1522974696659658899566` (spot price18) và `1473958000910000000000` (oracle price18)
+([ảnh chụp](docs/evidence/p7/swap-blocked-2026-12-12-block-12322853.png)):
 
 ```
 1.522,974696659658899566 / 1.473,958000910 = 1,033255  →  332,6 bps  >  M = 200 bps
 ```
 
 Hook làm tròn độ lệch lên (`deviationBps` trong `src/tradeguard/libraries/DeviationMath.sol:27-31`), nên giao diện hiện 333 bps.
+
+Swap bị chặn ở [ảnh 04](#tradeguard) (23/12/2026, block 12.397.141) kiểm được theo cùng cách, với tham số oracle
+`1489640821720000000000`; giao diện hiện 224 bps:
+
+```
+1.522,974696659658899566 / 1.489,640821720 = 1,022377  →  223,8 bps  >  M = 200 bps
+```
 
 ## Thêm màn hình
 
@@ -217,7 +227,7 @@ SDK và test chưa bao phủ: token thu phí khi chuyển (fee-on-transfer) và 
 | Swap ở 360 px | Lab ở 360 px |
 |---|---|
 | ![Trang Swap trên màn hình điện thoại rộng 360 px](docs/images/10-mobile-swap.png) | ![Trang Lab trên màn hình điện thoại rộng 360 px](docs/images/11-mobile-lab.png) |
-| Thanh điều hướng gập thành ba hàng, các thẻ xếp dọc; không có thanh cuộn ngang. | Báo cáo Lab ở cùng độ rộng. |
+| Menu thành hai hàng ô, các thẻ xếp dọc; không có thanh cuộn ngang. | Báo cáo Lab ở cùng độ rộng. |
 
 ## Chạy trên máy
 
