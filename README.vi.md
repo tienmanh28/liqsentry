@@ -28,6 +28,7 @@ chứng ghi lại đã đo gì và khi nào, và test chạy trên CI.
 
 - Web: https://liqsentry.pages.dev (Sepolia, chain 11155111; nối bằng ví thử)
 - API chỉ đọc: https://liqsentry-api.onrender.com (ví dụ `/v1/health`, `/v1/sync`)
+- Bản phát hành mới nhất: https://github.com/tienmanh28/liqsentry/releases/latest (thay đổi ghi ở [`CHANGELOG.md`](CHANGELOG.md))
 
 <a id="tradeguard"></a>
 ## TradeGuard làm gì

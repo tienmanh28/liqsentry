@@ -1,9 +1,26 @@
 # Changelog
 
-Định dạng theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dự án chưa có phiên bản phát hành; mọi thay đổi dưới đây nằm ở `Unreleased`.
+Định dạng theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Số phiên bản theo [Semantic Versioning](https://semver.org/), áp dụng cho cả repo:
+
+- **PATCH** (1.0.x): sửa lỗi, tài liệu, giao diện, cập nhật thư viện; không thêm tính năng.
+- **MINOR** (1.x.0): thêm tính năng, cái cũ vẫn chạy như trước.
+- **MAJOR** (x.0.0): triển khai lại contract (địa chỉ mới), hoặc đổi API hay SDK làm mã đang dùng phải sửa.
+
+Thay đổi mới ghi vào `Unreleased`; khi phát hành thì chuyển xuống dưới số phiên bản. Một phiên bản đã phát hành thì không sửa nội dung nữa: có lỗi thì ra phiên bản mới.
 Đây là nhật ký thay đổi, không phải đặc tả (nguồn sự thật: `LIQSENTRY_MASTER_SPEC.md`) và không tuyên bố điều gì về mức độ đáng tin của hệ thống.
 
 ## [Unreleased]
+
+Chưa có thay đổi.
+
+## [1.0.0] - 2026-12-24
+
+Bản phát hành đầu tiên: gồm mọi thay đổi bên dưới. Chỉ chạy trên Sepolia testnet với token thử. Phát hành không đổi trạng thái review ghi ở từng mục: mới self-review, chưa có review độc lập, `Not audited.`
+
+### Phiên bản
+#### Changed
+- `apps/web`, `packages/sdk`, `services/indexer`: `version` 0.1.0 → 1.0.0, từ nay ba gói dùng chung một số phiên bản. Không đổi thư viện hay mã chạy.
+- `README.md`, `README.vi.md`: link tới bản phát hành mới nhất. `docs/releases/v1.0.0.md`: ghi chú phát hành. `AGENTS.md`: cách ra phiên bản mới.
 
 ### P7-E2 — số khối chậm đo theo chain hiện tại, và ba ảnh README cuối (24/12/2026; self-review; chưa Owner PASS)
 #### Fixed
@@ -218,3 +235,6 @@ Phiên audit P7 (16/12/2026) là self-review của Claude Code, không thỏa đ
 #### Fixed
 - `crossCheck` giữ mọi phản hồi receipts đến hết lô (nguy cơ OOM với heap 96 MB) (p7-52, review F1, High).
 - Bloom hỏng không còn thắng lỗi của block sớm hơn (p7-54, F2); lọc `detail` rộng hơn (p7-53, F5); `sanitizeDetail` cắt đầu vào ở 1000 ký tự, không còn bình phương trên chuỗi dài (p7-55).
+
+[Unreleased]: https://github.com/tienmanh28/liqsentry/compare/v1.0.0...main
+[1.0.0]: https://github.com/tienmanh28/liqsentry/releases/tag/v1.0.0

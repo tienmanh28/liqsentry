@@ -27,6 +27,7 @@ measured and when, and the tests run in CI.
 
 - Web app: https://liqsentry.pages.dev (Sepolia, chain 11155111; connect a test wallet)
 - Read-only API: https://liqsentry-api.onrender.com (for example `/v1/health`, `/v1/sync`)
+- Latest release: https://github.com/tienmanh28/liqsentry/releases/latest (changes in [`CHANGELOG.md`](CHANGELOG.md))
 
 ## What TradeGuard does
 

@@ -1,6 +1,6 @@
 {
   "name": "@liqsentry/web",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "LiqSentry local Web3 MVP (React + Vite) on top of packages/sdk. Local Anvil only; not production.",
   "type": "module",

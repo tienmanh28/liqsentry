@@ -61,5 +61,8 @@ script/local/p4_run.sh     # TradeGuard trên Anvil mới (cũng có p203_run.sh
 - Review/PoC: làm trong `git worktree` ngoài repo, không sửa repo chính.
 - STOP khi: cần key/ký vượt quyền; test đỏ chưa rõ nguyên nhân; finding Critical/High;
   deviation ảnh hưởng hook permissions/fee/oracle/chain; **disk trống < 3 GB**.
+- Phiên bản: SemVer cho cả repo, luật ở đầu `CHANGELOG.md`. Thay đổi mới ghi vào `Unreleased`. Khi Owner bảo ra bản mới:
+  chuyển mục đó xuống dưới số mới, đổi `version` ở ba `package.json` và lock, thêm `docs/releases/vX.Y.Z.md`.
+  Chỉ Owner tạo tag và GitHub Release; không sửa bản đã phát hành.
 - **Sau MỖI bước hoàn thành (không đợi cuối phiên), cập nhật
   `~/liqsentry-clean-checks/HANDOFF.md`.**
