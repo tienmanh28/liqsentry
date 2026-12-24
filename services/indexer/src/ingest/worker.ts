@@ -155,6 +155,7 @@ async function pass(o: RunOptions, res: RunResult): Promise<RunResult> {
     const { kept, dropped } = decodeLogs(logs, cfg, await knownTokenIds(db, ns, ids));
     const txMeta = await fetchTxMeta(rpc, kept.map((d) => d.log.txHash));
     const last = headers[headers.length - 1] as (typeof headers)[number];
+    head = await headNow(rpc, head);
     await writeBatch(db, ns, {
       blocks: headers.map((h) => ({ hash: h.hash, height: h.number, parentHash: h.parentHash, time: h.time })),
       decoded: kept, txMeta, expectHash: cp.hash, expectRevision: cp.revision, observedHead: head, observedHeadHash: last.number === head ? last.hash : null,
@@ -165,6 +166,16 @@ async function pass(o: RunOptions, res: RunResult): Promise<RunResult> {
     res.indexedHeight = last.number;
     res.indexedHash = last.hash;
   }
+}
+
+/**
+ * P7-E2: the node's head as of NOW, asked before every batch is written. A catch-up can run for minutes; measured against the head of its
+ * first second the last batch said "lag 0" while the chain was 49 blocks further (24/12/2026). Only ever raised: a balanced endpoint may
+ * answer from a node a little behind, and the blocks up to the known head still have to be read.
+ */
+async function headNow(rpc: RpcClient, known: bigint): Promise<bigint> {
+  const now = BigInt(await rpc.call<string>('eth_blockNumber', []));
+  return now > known ? now : known;
 }
 
 async function stop(o: RunOptions, res: RunResult, status: RunStatus, errorClass: string, message: string, head?: bigint, headHash?: string): Promise<RunResult> {

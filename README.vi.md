@@ -15,7 +15,8 @@ theo giá Chainlink trước khi swap chạy.
 > Token (MockWETH, MockUSDC) là token thử, không có giá trị. Mã nguồn mới chỉ được tự review,
 > chưa có review độc lập. Bản demo chạy trên hosting miễn phí: lần tải đầu sau khi dịch vụ ngủ có
 > thể mất vài chục giây (hai lần đo khởi động lạnh: 28,6 s và 39,7 s; runbook hosting cho phép tới
-> 120 s).
+> 120 s). Sau một kỳ ngủ dài, trang Lịch sử còn phải đọc bù cho kịp chain (một lần đo: khoảng 18.300 khối trong
+> khoảng 43 phút) và nói rõ điều đó trong lúc chờ; Swap và Thanh khoản đọc thẳng từ chain.
 
 Đây là dự án portfolio, không phải dịch vụ được bảo trì. Bản demo trên Sepolia chạy trên hosting miễn
 phí, có thể chậm, cũ hoặc ngừng chạy. Ai cũng mint được cả hai token demo và ai cũng đốt được mWETH ở
@@ -47,7 +48,7 @@ chứng ghi lại đã đo gì và khi nào, và test chạy trên CI.
 | ![Chế độ Chuyên sâu của swap được phép: oracle, giá pool, độ lệch, chiều và phí](docs/images/02-swap-allowed-expert.png) | ![Chế độ Chuyên sâu của swap bị chặn: lỗi hook WorseningSwapBlocked với hai tham số](docs/images/04-swap-blocked-expert.png) |
 | Oracle 1.489,64 · pool 1.522,97 · lệch 224 bps · chiều improving · phí 10 bps (block 12.397.140). | `WorseningSwapBlocked`, selector `0xdbbb4541`; hai tham số là spot price18 và oracle price18 (kết quả từ một `eth_call` V4Quoter của đúng swap này tại block 12.397.141; không gửi giao dịch nào). |
 
-Ảnh chụp ngày 23/12/2026, trừ hai ảnh Lịch sử (12/12/2026) còn màu giao diện cũ.
+Ảnh chụp ngày 23 và 24/12/2026.
 
 ## Cách hoạt động
 
@@ -112,7 +113,7 @@ Tổng nạp bằng tổng rút, đúng đến từng wei:
 | 05:52:24 | 1.000.000.000.000.000.000 | Trước khi #43057 mở: chỉ có 1e18 thanh khoản ban đầu lúc deploy |
 | 09:49:12 | 1.000.191.946.048.625.951 | = 1e18 + 191.946.048.625.951, đúng phần của #43057 sau khi mở và tăng |
 
-Dữ liệu đồng bộ tới block 12.322.879, chậm 0 khối.
+Dữ liệu đồng bộ tới block 12.403.242, chậm 0 khối (24/12/2026).
 
 ### 3. Tính lại độ lệch 333 bps từ tham số của revert
 

@@ -14,7 +14,8 @@ liquidity-management layer on top of the official Uniswap v4 contracts**, with a
 > The tokens (MockWETH, MockUSDC) are test tokens with no value. The code has been self-reviewed
 > only; there has been no independent review. The demo runs on free hosting: the first load after
 > the service sleeps can take tens of seconds (two cold starts measured 28.6 s and 39.7 s; the
-> hosting runbook allows up to 120 s).
+> hosting runbook allows up to 120 s). After a long sleep the History page also has to catch up with the chain (one run: about
+> 18,300 blocks in about 43 minutes) and says so while it does; Swap and Liquidity read the chain directly.
 
 This is a portfolio project, not a maintained service. The Sepolia demo runs on free hosting and may
 be slow, out of date or offline. Anyone can mint both demo tokens and anyone can burn mWETH from any
@@ -41,7 +42,7 @@ measured and when, and the tests run in CI.
 | Selling 0.5 mWETH: the hook lets this swap through (verdict from a V4Quoter `eth_call` of this exact swap at block 12,397,140). | Selling 500 MockUSDC for mWETH: "The hook will block this swap because it widens the gap past M. A swap the other way may still go through." (block 12,397,141) |
 
 Screenshots show the Vietnamese UI; the app ships with an English mode (EN toggle, top right). They were taken on
-2026-12-23, except the two History pictures (2026-12-12), which still show the earlier colours.
+2026-12-23 and 2026-12-24.
 
 | Swap allowed (Expert mode) | Swap blocked (Expert mode) |
 |---|---|
@@ -111,7 +112,7 @@ Deposits equal withdrawals, to the wei:
 | 05:52:24 | 1,000,000,000,000,000,000 | Before #43057 opened: only the 1e18 initial liquidity from the deploy |
 | 09:49:12 | 1,000,191,946,048,625,951 | = 1e18 + 191,946,048,625,951, the share of #43057 after open and increase |
 
-Data synced through block 12,322,879, lag 0 blocks.
+Data synced through block 12,403,242, lag 0 blocks (2026-12-24).
 
 ### 3. The 333 bps deviation, recomputed from the revert arguments
 
