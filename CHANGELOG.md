@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+### P7-E2 — số khối chậm đo theo chain hiện tại, và ba ảnh README cuối (24/12/2026; self-review; chưa Owner PASS)
+#### Fixed
+- Worker hỏi lại đỉnh chain trước mỗi lần ghi (`services/indexer/src/ingest/worker.ts`, `headNow`). Trước đó đỉnh chỉ đọc một lần lúc bắt đầu lượt chạy, nên cuối một lần đọc bù dài trang ghi "đã đồng bộ, chậm 0 khối" trong khi chain đã đi trước 49 khối (thấy trên bản hosted ngày 24/12/2026). Test mới: `services/indexer/test/anvil/live-head.anvil.ts`.
+#### Changed
+- `docs/images/` 05, 06 và 08 chụp lại ngày 24/12/2026; đủ 11 ảnh theo giao diện mới. `README.md`, `README.vi.md`: số block theo ảnh mới, thêm thời gian đọc bù đo thật sau một kỳ ngủ dài.
+- `docs/deploy/RUNBOOK-P7-5-HOSTING.md`, `docs/deploy/INCIDENT-2026-12-23-rpc-rate-limit.md`: ghi lần chạy thật đầu tiên của RPC dự phòng.
+
 ### P7-E1 — RPC dự phòng và API không chết theo RPC (24/12/2026; self-review; chưa Owner PASS)
 Sự cố đêm 23/12: Tenderly giới hạn máy chủ Render, trang Lịch sử ngừng rồi API không lên. Diễn biến và bằng chứng: `docs/deploy/INCIDENT-2026-12-23-rpc-rate-limit.md`. Thay đổi này mở lại rủi ro TM-NEW-03 đã chấp nhận ngày 16/12/2026.
 #### Added

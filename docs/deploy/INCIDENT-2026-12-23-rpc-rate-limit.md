@@ -31,8 +31,15 @@ RPC duy nhất của worker (`https://sepolia.gateway.tenderly.co`, công khai, 
 
 Test mới: `services/indexer/test/unit/rpc-fallback.test.ts`, `services/indexer/test/anvil/rpc-fallback.anvil.ts`, `services/indexer/test/anvil/hosted-rpc-down.anvil.ts` (diễn lại đêm 24/12: mọi RPC trả 429 lúc khởi động), `apps/web/e2e/api-silent.spec.ts`. Trên mã cũ, 7 trên 8 test Anvil và test web đỏ; test còn lại canh `RESYNC_REQUIRED` và đỏ khi cố ý bỏ điều kiện đó.
 
-## 5. Còn mở
-- `sepolia.drpc.org` chưa chạy từ Render: ngày 06/12 nó báo lỗi gói miễn phí, ngày 24/12 trả đủ receipts từ máy Owner. publicnode từng thiếu receipts từ Render (sự cố 06/12). Nếu cả ba cùng hỏng, dữ liệu cũ đi và trang nói rõ như vậy.
+## 5. Chạy thật sau khi sửa (24/12/2026, bản `f8231f5`)
+Nguồn: log Render và output script do Owner gửi. Một lần chạy, không phải benchmark.
+- 13:47 deploy (56 giây). 13:48:29 pass đầu vẫn `rpc_rate_limited`, HTTP 429: Tenderly còn giới hạn Render sau hơn 14 giờ. Cùng giây đó `rpc_switch` từ 0 sang 1. API đã mở từ 13:48:13.
+- 13:55:13 chậm 18149 khối; 14:38 đã đồng bộ: khoảng 18 300 khối trong khoảng 43 phút.
+- Trong lúc đó web hiện `degraded` năm lần, mỗi lần 40 giây đến 2 phút rồi tự chạy tiếp. Đêm trước một lần như vậy là dừng hẳn.
+- Phát hiện thêm: khi lần đọc bù kết thúc, trang ghi "chậm 0 khối" ở khối 12401544 trong khi chain đã ở 12401593. Worker chỉ hỏi đỉnh chain một lần lúc bắt đầu lượt chạy, nên lượt dài so với con số cũ. Sửa ở P7-E2: hỏi lại trước mỗi lần ghi (`services/indexer/src/ingest/worker.ts`, hàm `headNow`; test `services/indexer/test/anvil/live-head.anvil.ts`).
+
+## 6. Còn mở
+- Chưa có log cho biết `sepolia.drpc.org` và publicnode mỗi bên phục vụ được bao nhiêu từ Render (publicnode từng thiếu receipts, sự cố 06/12). Nếu cả ba cùng hỏng, dữ liệu cũ đi và trang nói rõ như vậy.
 - Thêm node là thêm bên phải tin (AS-4): một node nói dối nhất quán vẫn không bị phát hiện.
 - Đọc bù sau kỳ ngủ dài vẫn tốn nhiều lời gọi; chưa giảm số lời gọi mỗi khối.
 - Quét logs của bảng LP trên web vẫn chỉ có một RPC.
