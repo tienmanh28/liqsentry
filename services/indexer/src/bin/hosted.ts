@@ -6,7 +6,8 @@
  *   1. plan: read the public deployment file + environment, fail (exit 2) before starting anything if something is wrong;
  *   2. init-namespace: verify the chain and open (or confirm) the namespace; retried (3 tries, 5 s apart) unless it was refused (exit 2);
  *      while another worker pass holds the chain lock (init exit 3, e.g. the old container during a deploy) it is asked again with a
- *      growing pause (5 s doubling, at most 30 s) for about 5 minutes in all, see src/hosted/init-retry.ts;
+ *      growing pause (5 s doubling, at most 30 s) for about 5 minutes in all, see src/hosted/init-retry.ts; when no RPC node answers
+ *      (init exit 4) step 3 starts anyway, so an RPC outage never takes the API down with it;
  *   3. start `worker` (indexer_writer + RPC) and `api` (api_reader, listens on 0.0.0.0:$PORT) with a minimal environment each.
  * SIGTERM / SIGINT stop both and exit 0; if one dies the other is stopped and this exits non-zero (the platform restarts the service).
  * Options (tests): --deployment-file <path>, --stage-delay-ms <n> (pause between init tries).
@@ -33,7 +34,7 @@ async function main(argv: string[]): Promise<number> {
   const manifest = writeTempManifest(plan.manifest);
   try {
     const specs = childSpecs(plan, manifest.path, deploymentFile);
-    out({ event: 'plan', chainId: plan.chainId, port: plan.port, tls: plan.tls, intervalMs: plan.workerEnv['LIQSENTRY_INTERVAL_MS'], trustedProxyHops: plan.apiEnv['LIQSENTRY_TRUSTED_PROXY_HOPS'] });
+    out({ event: 'plan', chainId: plan.chainId, port: plan.port, tls: plan.tls, rpcNodes: 1 + plan.rpcFallbacks.length, intervalMs: plan.workerEnv['LIQSENTRY_INTERVAL_MS'], trustedProxyHops: plan.apiEnv['LIQSENTRY_TRUSTED_PROXY_HOPS'] });
     const init = await initWithRetry({ run: () => runStage(specs.init, { log: out }), log: out, delayMs: delay });
     if (init === 'interrupted') return 0;
     if (init === 'refused') return 2;

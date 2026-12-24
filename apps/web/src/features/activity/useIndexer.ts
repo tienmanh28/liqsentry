@@ -46,15 +46,14 @@ export function useIndexer(expectedChainId: string | undefined): IndexerLink {
       const r = await probe.sync();
       if (cancelled) return;
       setLoaded(true);
-      setReceivedAt(Date.now());
       setNow(Date.now());
-      if (r.ok) {
-        setMeta(r.meta);
-        setFailure(null);
-      } else {
-        setFailure(r.failure);
-        if (r.failure.kind === 'resync_required') setMeta(r.failure.meta);
+      // The age belongs to the meta on screen: a poll that brought no new meta must not make the old one look fresh (P7-E1).
+      const fresh = r.ok ? r.meta : r.failure.kind === 'resync_required' ? r.failure.meta : null;
+      if (fresh !== null) {
+        setMeta(fresh);
+        setReceivedAt(Date.now());
       }
+      setFailure(r.ok ? null : r.failure);
     };
     void poll();
     const id = setInterval(() => void poll(), SYNC_POLL_MS);

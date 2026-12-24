@@ -40,7 +40,7 @@ Một web service Render chạy hai tiến trình trong cùng container (`node s
 | `LIQSENTRY_TRUSTED_PROXY_HOPS` | `render.yaml` | không | `0` (xem mục 9) |
 | `LIQSENTRY_DATABASE_URL` | hỏi ở dashboard | **CÓ** | `<URL postgres của role indexer_writer, endpoint direct, mật khẩu ở trong>` |
 | `LIQSENTRY_API_DATABASE_URL` | hỏi ở dashboard | **CÓ** | `<URL postgres của role api_reader, endpoint direct, mật khẩu ở trong>` |
-| `LIQSENTRY_RPC_URL` | hỏi ở dashboard | **CÓ** (có thể chứa khóa nhà cung cấp) | RPC **phải hỗ trợ `eth_getBlockReceipts` theo block hash cho block cũ, từ IP của Render** (mục 5A). Đã kiểm chứng: `https://sepolia.gateway.tenderly.co` (công khai, không khóa). Nếu dùng nhà cung cấp có khóa: `https://<nhà-cung-cấp-rpc>/<khóa>` |
+| `LIQSENTRY_RPC_URL` | hỏi ở dashboard | **CÓ** (có thể chứa khóa nhà cung cấp) | RPC **phải hỗ trợ `eth_getBlockReceipts` theo block hash cho block cũ, từ IP của Render** (mục 5A). Đã kiểm chứng: `https://sepolia.gateway.tenderly.co` (công khai, không khóa; bị giới hạn khi đọc bù dài, sự cố 23/12/2026). Nếu dùng nhà cung cấp có khóa: `https://<nhà-cung-cấp-rpc>/<khóa>`. **RPC dự phòng (P7-E1):** không cần đặt gì, mã tự dùng danh sách công khai ở `services/indexer/src/bin/rpc-urls.ts`; muốn đổi thì đặt `LIQSENTRY_RPC_FALLBACK_URLS` (các URL https cách nhau bằng dấu phẩy, hoặc `none` để tắt) |
 | `LIQSENTRY_DEPLOYMENT_BLOCK_HASH` | hỏi ở dashboard | không (dữ liệu chain công khai) | `0x<64 ký tự hex>` (mục 4) |
 | `LIQSENTRY_API_ORIGIN` | hỏi ở dashboard | không | `https://liqsentry.pages.dev` (một origin, https, không có `/` cuối) |
 | `PORT` | Render tự đặt | không | (không đặt tay) |
@@ -255,7 +255,7 @@ Thí nghiệm gợi ý, chỉ đọc: đặt `LIQSENTRY_TRUSTED_PROXY_HOPS=1`, t
 
 - **RAM.** Đo cục bộ (Anvil + Postgres): worker ~135 MB, tổng đỉnh khi bắt kịp ~324 MB, nhàn rỗi ~311–326 MB, trên trần 512 MB của Render. Cả hai tiến trình chạy với `--max-old-space-size=96 --max-semi-space-size=2`. **Đây là số cục bộ, không phải số trên Render**; nếu Render báo hết bộ nhớ (OOM) thì dịch vụ khởi động lại, hãy báo lại.
 - **Không đặt bộ ping/giám sát giữ thức chạy mãi.** Nó sẽ giữ Render thức (tốn 750 giờ) và giữ Neon thức (cạn 100 CU-giờ). Ngoại lệ có hạn: vòng curl tự dừng khi `READY` ở mục 9.
-- **RPC công khai** có thể giới hạn tốc độ hoặc dải `eth_getLogs`: worker đã có thử lại khi 429; nếu bị từ chối vì dải quá rộng, đặt `LIQSENTRY_MAX_LOG_RANGE` (đang dùng 1000). RPC của worker còn phải hỗ trợ `eth_getBlockReceipts` (mục 5A). Không có cam kết dịch vụ (SLA).
+- **RPC công khai** có thể giới hạn tốc độ hoặc dải `eth_getLogs`: worker đã có thử lại khi 429, và từ P7-E1 chuyển sang RPC kế tiếp nếu vẫn bị giới hạn; nếu bị từ chối vì dải quá rộng, đặt `LIQSENTRY_MAX_LOG_RANGE` (đang dùng 1000). RPC của worker còn phải hỗ trợ `eth_getBlockReceipts` (mục 5A). Không có cam kết dịch vụ (SLA).
 - **Quay lại phiên bản trước (cơ bản; chưa diễn tập).** Auto-Deploy của Render đang Off nên bản đang chạy chỉ đổi khi bạn bấm deploy.
   Render: dashboard của dịch vụ → Deploy (hoặc Manual Deploy) → chọn deploy/commit trước đó rồi deploy lại (nếu dashboard chỉ cho "Deploy a specific commit", dán commit cũ). Cloudflare Pages: project → Deployments → chọn bản trước → rollback/promote bản đó thành production.
   Tên nút có thể khác theo giao diện hiện tại của nhà cung cấp và **chưa được thử ở đây**: đọc trang rollback của nhà cung cấp trước khi dùng. Database chỉ đi tới (migration cũ bất biến): không có "rollback database"; về dựng lại chỉ mục xem mục ngay dưới.
@@ -281,7 +281,7 @@ Thí nghiệm gợi ý, chỉ đọc: đặt `LIQSENTRY_TRUSTED_PROXY_HOPS=1`, t
 2. `LIQSENTRY_TRUSTED_PROXY_HOPS`: số hop của proxy Render chưa được đo; vẫn là `0` (mục 9; Owner giữ `0` cho bản demo, P7-F5G G2, 16/12/2026).
 3. Mức tiêu thụ CU-giờ Neon thật theo tháng; bộ nhớ/CPU thật dưới 0,1 CPU / 512 MB trong thời gian dài (số ở mục 10 là số cục bộ); chưa có đo chủ động trên Render (nhật ký của Owner không ghi OOM nhưng đó không phải phép đo).
 4. Thời gian bắt kịp sau một kỳ ngủ dài (~40 phút cho ~2,6 ngày là phép ước tính từ tốc độ đo, chưa quan sát); khởi động nguội mới có 2 mẫu.
-5. RPC của worker: chỉ một nhà cung cấp (Tenderly gateway) đã kiểm chứng; chưa có RPC dự phòng/failover (để P7-6c); chính sách của nhà cung cấp có thể đổi. Từ P7-6c-15 (LIM-16), khi worker đang DEGRADED `/v1/sync` trả `lagBlocks: null` kèm `lagUnknownReason` thay vì lag 0 như trước (phân tích gốc ở `P76A-REPORT.md` §7(ii)).
+5. RPC của worker: chỉ Tenderly gateway đã chạy thật từ Render. RPC dự phòng có từ P7-E1, nhưng `sepolia.drpc.org` mới thử từ máy Owner (24/12/2026, đủ receipts) và publicnode từng thiếu receipts từ Render (mục 5A); chính sách của nhà cung cấp có thể đổi. Từ P7-6c-15 (LIM-16), khi worker đang DEGRADED `/v1/sync` trả `lagBlocks: null` kèm `lagUnknownReason` thay vì lag 0 như trước (phân tích gốc ở `P76A-REPORT.md` §7(ii)).
 6. Hành vi `NODE_VERSION` của Pages khi tên trùng, rollback trên dashboard (mục 10) chưa diễn tập, `retire-namespace` cho hosted chưa có (mục 10).
 7. Mọi thứ trên chỉ là self-review; review độc lập đã làm cho P7-6a là **cùng họ mô hình** (điều kiện (a) về review độc lập vẫn mở). Bằng chứng "swap bị chặn" của web là một `eth_call` tại một block, không phải giao dịch đã xác nhận.
 8. Link preview (mục 7B): thẻ và ảnh mới kiểm bằng test và build cục bộ; chưa dán link thật vào Zalo/Facebook/LinkedIn/X để xem thẻ hiển thị, chưa kiểm `og.png` được Pages phát với `Content-Type: image/png`.
@@ -292,15 +292,15 @@ Quyết định mở dành cho Owner: hash block đặt bằng biến môi trư�
 
 - **Đường nhanh của `init` (từ P7-6a, PR #15).** Trước khi start API+worker, launcher chạy `init`. Nếu namespace của chuỗi đã có, đầy đủ (contracts, pools, sync_state) và khớp hoàn toàn manifest, `init` trả ready **không cần khóa chuỗi**, nên deploy không còn vướng worker cũ đang bắt kịp. Trước đó, deploy lúc worker đang bắt kịp thất bại với `chain lock`.
   Nếu namespace thiếu hay lệch, `init` đi đường cũ (có khóa): lúc đó có thể gặp `lock_held`, launcher chờ tối đa ~5 phút (5→10→20→30 s) và log `init_retry` có `waitedMs`.
-- **Dòng log cần tìm:** `namespace_ready` (init xong; `created` cho biết có tạo mới không) → `child_start` cho `worker` và `api` → các dòng `pass`.
+- **Dòng log cần tìm:** `namespace_ready` (init xong; `created` cho biết có tạo mới không, `rpcNode` là RPC thứ mấy trả lời, 0 là RPC chính) hoặc `init_skipped` (không RPC nào trả lời, vẫn mở API; P7-E1) → `child_start` cho `worker` và `api` → các dòng `pass`.
 - **`status LOCK_HELD` vài pass đầu sau deploy là bình thường.** Trong lúc Render chuyển bản, worker cũ còn giữ khóa chuỗi; worker mới báo `LOCK_HELD`, rồi nhận khóa khi bản cũ dừng. Đo thật: deploy `e8d3813` mất 59,6 giây. Chỉ lo khi `LOCK_HELD` kéo dài mãi (xem bảng mục 13).
-- Dòng `pass` lỗi (từ P7-6a) có thêm `method`, `kind`, `httpStatus`/`rpcCode`, `blockNumber`, `detail` (URL bị thay bằng `<url>`, dài tối đa 200 ký tự). Đó là chỗ đọc nguyên nhân thay vì chỉ thấy `errorClass`.
+- Dòng `pass` lỗi (từ P7-6a) có thêm `method`, `kind`, `httpStatus`/`rpcCode`, `blockNumber`, `detail` (URL bị thay bằng `<url>`, dài tối đa 200 ký tự). Đó là chỗ đọc nguyên nhân thay vì chỉ thấy `errorClass`. Dòng `rpc_switch` (P7-E1) nói worker vừa đổi từ RPC nào sang RPC nào và vì sao (chỉ số thứ tự, không in URL).
 
 ## 13. Triệu chứng → nguyên nhân → cách xử lý
 
 | Triệu chứng | Nguyên nhân thường gặp | Cách xử lý |
 |---|---|---|
-| `/v1/sync` `DEGRADED`; dòng `pass` có `errorClass` `rpc_error` / `IntegrityError receipts_missing` (kèm `method eth_getBlockReceipts`, `blockNumber`) | RPC của worker không trả receipts cho block cũ từ IP của Render (publicnode, sự cố 06/12/2026); hoặc RPC giới hạn/không hỗ trợ method | Đổi `LIQSENTRY_RPC_URL` sang RPC hỗ trợ `eth_getBlockReceipts` (mục 5A, Tenderly gateway đã kiểm chứng), lưu biến → Render khởi động lại dịch vụ. Không sửa mã để "bỏ qua" kiểm toàn vẹn |
+| `/v1/sync` `DEGRADED`; dòng `pass` có `errorClass` `rpc_error` / `rpc_rate_limited` / `IntegrityError receipts_missing` (kèm `method eth_getBlockReceipts`, `blockNumber`) | RPC của worker không trả receipts cho block cũ từ IP của Render (publicnode, sự cố 06/12/2026); hoặc RPC giới hạn (Tenderly, sự cố 23/12/2026)/không hỗ trợ method | Từ P7-E1 worker tự chuyển RPC (dòng `rpc_switch`): chờ vài phút. Nếu mọi RPC đều hỏng: đổi `LIQSENTRY_RPC_URL` sang RPC hỗ trợ `eth_getBlockReceipts` (mục 5A, Tenderly gateway đã kiểm chứng), lưu biến → Render khởi động lại dịch vụ. Không sửa mã để "bỏ qua" kiểm toàn vẹn |
 | `STALE` ngay sau khi mở web/smoke, nhịp tim cũ (hàng trăm giây) | Dịch vụ vừa thức; worker chỉ chạy khi thức và đang đọc bù | Bình thường. Chạy vòng curl ở mục 9 tới `READY` (~40 phút ước tính cho ~2,6 ngày ngủ; chưa đo). Nếu vẫn `STALE`/`DEGRADED` sau cả giờ: xem dòng `pass` cuối trong log |
 | Smoke `WARN indexer sync ... not READY yet` | Như trên | Chạy lại sau vài phút; `--require-synced` biến nó thành FAIL |
 | `status LOCK_HELD` vài pass sau deploy | Worker cũ còn giữ khóa chuỗi trong lúc Render chuyển bản | Bình thường (mục 12). Nếu kéo dài > vài phút: kiểm tra dịch vụ cũ đã dừng chưa (hai dịch vụ cùng DB?) |

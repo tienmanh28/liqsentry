@@ -4,11 +4,16 @@
  * while. That case alone is waited out, with a growing pause (first pause = the stage delay, doubled each time, at most
  * LOCK_BACKOFF_CAP_MS) for LOCK_WAIT_BUDGET_MS in all. The lock is never taken in another way nor released for someone else:
  * this only asks again later.
+ * init-namespace exits 4 when NO RPC node answered (P7-E1). Asking again here would only keep the port closed: the launcher goes on, the API
+ * serves what is stored and says how old it is, and the worker, which checks the chain and opens the namespace itself in every pass, keeps
+ * asking the nodes in turn. Until 24/12/2026 a rate-limited node meant no API at all.
  * Every other failure keeps the earlier rule: INIT_TRIES tries in all, `delayMs` apart; exit 2 (refused) stops at once.
  */
 export const INIT_TRIES = 3;
 /** init-namespace's exit code for "a worker pass holds the chain lock; try again" (src/bin/init-namespace.ts) */
 export const LOCK_HELD_EXIT = 3;
+/** init-namespace's exit code for "no RPC node answered" */
+export const RPC_DOWN_EXIT = 4;
 export const LOCK_WAIT_BUDGET_MS = 300_000;
 export const LOCK_BACKOFF_CAP_MS = 30_000;
 /** first pause after a held lock when the stage delay is 0 (a pause of 0 would never use up the budget) */
@@ -25,8 +30,8 @@ export type InitRetryOptions = {
   lockBudgetMs?: number;
   lockCapMs?: number;
 };
-/** 'ready': go on; 'interrupted': a stop signal came (exit 0); 'refused': exit 2; 'failed': exit 1 (as before) */
-export type InitRetryResult = 'ready' | 'interrupted' | 'refused' | 'failed';
+/** 'ready': go on; 'rpc_down': go on too, without the early check; 'interrupted': a stop signal came (exit 0); 'refused': exit 2; 'failed': exit 1 (as before) */
+export type InitRetryResult = 'ready' | 'rpc_down' | 'interrupted' | 'refused' | 'failed';
 
 /** pause before lock try number `n` (1 = first pause): delay * 2^(n-1), at most the cap */
 export function lockBackoffMs(n: number, delayMs: number, capMs = LOCK_BACKOFF_CAP_MS): number {
@@ -45,6 +50,10 @@ export async function initWithRetry(o: InitRetryOptions): Promise<InitRetryResul
     if (r.code === 2) {
       o.log({ event: 'init_refused' });
       return 'refused';
+    }
+    if (r.code === RPC_DOWN_EXIT) {
+      o.log({ event: 'init_skipped', reason: 'rpc_unavailable', attempts: attempt, message: 'no RPC node answered; starting anyway: the API serves the stored data and the worker keeps trying' });
+      return 'rpc_down';
     }
     let inMs: number;
     if (r.code === LOCK_HELD_EXIT) {

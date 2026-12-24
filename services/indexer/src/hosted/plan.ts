@@ -16,6 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAX_TRUSTED_PROXY_HOPS } from '../api/client-ip.ts';
+import { FALLBACK_VAR, hostedRpcFallbacks, isLoopbackHost, NO_FALLBACK } from '../bin/rpc-urls.ts';
 import { UsageError } from '../bin/usage-error.ts';
 
 type Env = Record<string, string | undefined>;
@@ -30,8 +31,6 @@ export const READER_ROLE = 'api_reader';
 /** Sepolia produces a block every 12 s: polling faster only spends the public RPC and keeps the database awake */
 export const HOSTED_INTERVAL_MS = '12000';
 export const DEFAULT_PORT = 10000;
-
-const isLoopbackHost = (h: string): boolean => h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1';
 
 function url(env: Env, name: string, protocols: string[]): URL {
   const v = env[name];
@@ -111,8 +110,9 @@ export type StorePlan = {
   manifest: Record<string, unknown>;
   writer: DbTarget;
   tls: 'verify' | 'off';
-  /** environment of the worker (and of init-namespace), without the manifest path: the caller adds LIQSENTRY_MANIFEST */
+  /** environment of the worker (and of init-namespace), without the manifest path and the fallback nodes: the caller adds LIQSENTRY_MANIFEST and rpcFallbackEnv(plan) */
   workerEnv: Record<string, string>;
+  rpcFallbacks: string[]; // nodes to read from when LIQSENTRY_RPC_URL fails (P7-E1): LIQSENTRY_RPC_FALLBACK_URLS, else the public nodes of the chain
 };
 export type HostedPlan = StorePlan & { port: number; apiOrigin: string; reader: DbTarget; apiEnv: Record<string, string> };
 
@@ -135,7 +135,7 @@ export function planStore(env: Env, pub: PublicDeployment = readPublicDeployment
   if (tlsValue !== 'verify' && tlsValue !== 'off') throw new UsageError('LIQSENTRY_DB_TLS: one of off, verify expected');
   if (tlsValue === 'off' && !isLoopbackHost(writer.host)) throw new UsageError('LIQSENTRY_DB_TLS=off is accepted only for a database on loopback; a hosted database needs verify');
   return {
-    chainId, manifest, writer, tls: tlsValue,
+    chainId, manifest, writer, tls: tlsValue, rpcFallbacks: hostedRpcFallbacks(env[FALLBACK_VAR], rpc.href, chainId),
     workerEnv: {
       LIQSENTRY_DATABASE_URL: writer.url, LIQSENTRY_RPC_URL: env['LIQSENTRY_RPC_URL'] as string, LIQSENTRY_CHAIN_ID: String(chainId), LIQSENTRY_DB_TLS: tlsValue,
       LIQSENTRY_INTERVAL_MS: env['LIQSENTRY_INTERVAL_MS'] === undefined || env['LIQSENTRY_INTERVAL_MS'] === '' ? HOSTED_INTERVAL_MS : env['LIQSENTRY_INTERVAL_MS'],
@@ -164,3 +164,6 @@ export function planHosted(env: Env, pub: PublicDeployment = readPublicDeploymen
     },
   };
 }
+
+/** The fallback nodes as the children read them; "none" is written out so that a child never applies a default of its own. */
+export const rpcFallbackEnv = (p: Pick<StorePlan, 'rpcFallbacks'>): Record<string, string> => ({ [FALLBACK_VAR]: p.rpcFallbacks.length === 0 ? NO_FALLBACK : p.rpcFallbacks.join(',') });

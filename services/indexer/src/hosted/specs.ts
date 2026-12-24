@@ -1,6 +1,6 @@
 /** The three commands of a hosted start, each with its own minimal environment (see plan.ts). Nothing is inherited from the supervisor. */
 import { join } from 'node:path';
-import type { HostedPlan } from './plan.ts';
+import { rpcFallbackEnv, type HostedPlan } from './plan.ts';
 import type { ChildSpec } from './supervisor.ts';
 
 const BIN = join(import.meta.dirname, '..', 'bin');
@@ -22,9 +22,9 @@ export function childSpecs(plan: HostedPlan, manifestPath: string, deploymentFil
     // init-namespace assembles the manifest itself from the same public file + hash
     init: {
       name: 'init', command: node, args: [join(BIN, 'init-namespace.ts'), ...(deploymentFile === undefined ? [] : ['--deployment-file', deploymentFile])],
-      env: { ...plan.workerEnv, LIQSENTRY_DEPLOYMENT_BLOCK_HASH: hash },
+      env: { ...plan.workerEnv, ...rpcFallbackEnv(plan), LIQSENTRY_DEPLOYMENT_BLOCK_HASH: hash },
     },
-    worker: { name: 'worker', command: node, args: [...NODE_FLAGS.worker, join(BIN, 'worker.ts')], env: { ...plan.workerEnv, LIQSENTRY_MANIFEST: manifestPath } },
+    worker: { name: 'worker', command: node, args: [...NODE_FLAGS.worker, join(BIN, 'worker.ts')], env: { ...plan.workerEnv, ...rpcFallbackEnv(plan), LIQSENTRY_MANIFEST: manifestPath } },
     api: { name: 'api', command: node, args: [...NODE_FLAGS.api, join(BIN, 'api.ts')], env: plan.apiEnv },
   };
 }

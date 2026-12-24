@@ -5,12 +5,22 @@
 
 ## [Unreleased]
 
+### P7-E1 — RPC dự phòng và API không chết theo RPC (24/12/2026; self-review; chưa Owner PASS)
+Sự cố đêm 23/12: Tenderly giới hạn máy chủ Render, trang Lịch sử ngừng rồi API không lên. Diễn biến và bằng chứng: `docs/deploy/INCIDENT-2026-12-23-rpc-rate-limit.md`. Thay đổi này mở lại rủi ro TM-NEW-03 đã chấp nhận ngày 16/12/2026.
+#### Added
+- Worker hosted có RPC dự phòng công khai (`services/indexer/src/bin/rpc-urls.ts`, đổi bằng `LIQSENTRY_RPC_FALLBACK_URLS`, tắt bằng `none`). Mỗi pass chỉ đọc một node; pass hỏng vì node thì pass sau sang node kế tiếp. Các kiểm tra toàn vẹn giữ nguyên. Log có thêm `rpc_switch`, `rpcNode`, `rpcNodes` (số thứ tự, không in URL).
+#### Fixed
+- Bản hosted vẫn mở API khi không RPC nào trả lời lúc khởi động (`init` thoát mã 4, log `init_skipped`), thay vì thoát và để người xem chờ mãi.
+- Worker ghi `DEGRADED` kèm lý do khi RPC hỏng ngay lời gọi đầu của pass; trước đó không ghi gì nên API chỉ báo `STALE`. Không ghi đè `RESYNC_REQUIRED`.
+- Web: trang Lịch sử không còn giữ "đã đồng bộ" khi API ngừng trả lời; sau một phút hiện "có thể đã cũ".
+- Test mới: `rpc-fallback.test.ts`, `rpc-fallback.anvil.ts`, `hosted-rpc-down.anvil.ts` (indexer), `api-silent.spec.ts` (web).
+
 ### P7-D8 — ảnh README theo giao diện mới (24/12/2026; self-review; chưa Owner PASS)
 #### Changed
 - `docs/images/`: chụp lại 9 trên 11 ảnh từ https://liqsentry.pages.dev ngày 23/12/2026 (không ví, chỉ đọc), nén còn 256 màu. Bốn ảnh 01–04 chụp liền nhau ở hai block 12397140 và 12397141, độ lệch 224 bps, nên cảnh "được phép" và "bị chặn" cùng một giá.
 - `README.md`, `README.vi.md`: số block, giá, độ lệch, câu chữ và mô tả menu theo ảnh mới; mục 3 giữ phép tính 333 bps ngày 12/12/2026 và thêm phép tính 224 bps cho ảnh 04 mới.
 - Ảnh 04 cũ là bằng chứng được `THREAT-MODEL.md` (TM-NEW-11) và `docs/deploy/CHECKLIST-P7-4.md` dẫn, nên chuyển sang `docs/evidence/p7/swap-blocked-2026-12-12-block-12322853.png` thay vì ghi đè; hai tài liệu đó và `docs/evidence/p7/README.md` trỏ tới chỗ mới.
-- Chưa làm: ảnh 05 và 06 (Lịch sử) còn màu cũ. Đêm 23/12 worker của bản hosted ngừng cập nhật lúc 23:27 (giờ Việt Nam) khi còn chậm khoảng 17.000 khối; đang tìm nguyên nhân.
+- Chưa làm: ảnh 05 và 06 (Lịch sử) còn màu cũ. Đêm 23/12 worker của bản hosted ngừng cập nhật lúc 23:27 (giờ Việt Nam) khi còn chậm khoảng 17.000 khối; nguyên nhân và cách sửa ở mục P7-E1.
 
 ### P7-D7 — hai lỗi ở trang Swap (23/12/2026; self-review; chưa Owner PASS)
 #### Fixed

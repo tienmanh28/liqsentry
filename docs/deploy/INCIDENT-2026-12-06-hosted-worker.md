@@ -52,5 +52,5 @@ RPC dự phòng/failover có ghim một node cho cả pass; sửa `/v1/sync` kh�
 
 *Cập nhật P7-F5a (16/12/2026), trạng thái từng ý:*
 - *Sửa `/v1/sync` lag 0 khi `DEGRADED`: **ĐÃ ĐÓNG** ở `9f5aaad` (LIM-16), xem mục 5.*
-- *RPC dự phòng/failover: **CHẤP NHẬN**, không làm (TM-NEW-03, `THREAT-MODEL.md` mục 6).*
+- *RPC dự phòng/failover: **CHẤP NHẬN**, không làm (TM-NEW-03, `THREAT-MODEL.md` mục 6).* *Cập nhật P7-E1 (24/12/2026): rủi ro này đã xảy ra ngày 23/12/2026, nên RPC dự phòng **đã làm**, ghim một node cho cả pass đúng như ý trên; xem `INCIDENT-2026-12-23-rpc-rate-limit.md`.*
 - *Thêm mẫu cold start và quan sát thời gian bắt kịp sau kỳ ngủ dài: **CHẤP NHẬN**, không làm (`THREAT-MODEL.md` mục 6, dòng INCIDENT §8).*

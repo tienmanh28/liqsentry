@@ -46,7 +46,7 @@ Configuration comes from environment variables only (no `.env` file is read):
 |---|---|
 | `LIQSENTRY_DATABASE_URL` | `postgres://indexer_writer:...@host:port/db` (required; writer role) |
 | `LIQSENTRY_MANIFEST` | path of the deployment manifest JSON (required) |
-| `LIQSENTRY_RPC_URL`, `LIQSENTRY_CHAIN_ID` | override the manifest RPC URL (optional); chain id (default 31337) |
+| `LIQSENTRY_RPC_URL`, `LIQSENTRY_RPC_FALLBACK_URLS`, `LIQSENTRY_CHAIN_ID` | override the manifest RPC URL (optional); more RPC nodes, comma-separated, used one at a time: a pass that failed because of the node makes the NEXT pass read from the next node (default none; the hosted launcher has a public list, `src/bin/rpc-urls.ts`); chain id (default 31337) |
 | `LIQSENTRY_INTERVAL_MS` | pause when caught up (2000) |
 | `LIQSENTRY_MAX_RANGE` | blocks per batch (500) |
 | `LIQSENTRY_MAX_LOG_RANGE` | cap of one `eth_getLogs` span (unlimited); a node that refuses a range as too wide/rich gets it bisected |
